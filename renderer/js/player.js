@@ -4,6 +4,7 @@
         clearTimeout(state.seekTimer); state.seekAcc = null;
         clearTimeout(state.slowTimer);
         clearTimeout(state.startTimer);
+        clearTimeout(state.healthyRecheckTimer);
         clearTimeout(state.nativeSeekCheckTimer);
         clearTimeout(state.postSeekCalibTimer);
         clearTimeout(state.actOneCalibTimer);
@@ -145,9 +146,46 @@
       }
 
       // ---- Fonte falhou: tenta a seguinte sozinha (sempre validando o título/episódio atual!) ----
+      // Uma fonte que já está a descarregar bem NÃO deve ser abandonada automaticamente
+      // (senão perde-se todo o progresso, ex: 40% descarregado e recomeça do zero noutra fonte).
+      function isCurrentSourceHealthy() {
+        const t = state.lastTel || {};
+        if (state.activePlayMode !== 'engine') return false;
+        const prog = Number(t.progress) || 0;
+        const dl = Number(t.downloaded) || 0;
+        const mbps = Number(t.mbps) || 0;
+        if (prog >= 0.05 || dl >= 150 * 1024 * 1024) return true;
+        if ((t.peers || 0) >= 2 && mbps >= 0.5) return true;
+        return false;
+      }
+
       async function tryNextSource(reason, manual) {
         const ctx = state.playingContext;
         if (!ctx || !ctx.item) return false;
+        if (!manual && reason !== 'start' && !String(reason).endsWith('-stalled') && isCurrentSourceHealthy()) {
+          const v = el.cineVideoPlayer;
+          const t = state.lastTel || {};
+          const pct = Math.round((Number(t.progress) || 0) * 100);
+          // Já descarregou bastante mas o vídeo não arranca: é problema de formato, não da fonte → modo compatibilidade
+          if (window.macstreamApp && !ctx.triedCompat && (v.readyState < 1 || reason === 'erro')) {
+            ctx.triedCompat = true;
+            state.pendingAudio = 0;
+            showToast(`Fonte a descarregar bem (${pct}%) — a abrir em modo compatibilidade em vez de mudar de fonte…`);
+            switchPlayerEngineMode('compat', pbCur());
+            return true;
+          }
+          showToast(`Fonte a descarregar (${pct}%) — mantém-se esta fonte. Usa "Outra fonte" se quiseres mudar.`);
+          const tok = state.playToken;
+          clearTimeout(state.healthyRecheckTimer);
+          state.healthyRecheckTimer = setTimeout(() => {
+            if (tok !== state.playToken) return;
+            if (el.cineVideoPlayer.readyState >= 3) return;
+            const t2 = state.lastTel || {};
+            const stalledDl = (Number(t2.downloaded) || 0) <= (Number(t.downloaded) || 0);
+            if (stalledDl) tryNextSource(reason + '-stalled');
+          }, 60000);
+          return true;
+        }
         ctx.tried = ctx.tried || new Set();
         const cur = ctx.stream || {};
         ctx.tried.add(cur.infoHash || cur.directUrl || cur.title);
@@ -207,20 +245,21 @@
         try { (state.subtitleTracks || []).forEach(en => { if (en.trackEl && en.code !== state.activeSubCode) mountSubtitleTrack(en, false); }); } catch (e) {}
       }
 
-      async function syncCompatKeyframeOffset(info, reqAt, token, seekEp) {
+      async function syncCompatKeyframeOffset(info, reqAt, token, seekEp, seekTok) {
         const E = window.macstreamApp && window.macstreamApp.engineUrl;
         if (!E || !info || !info.infoHash || !(reqAt > 0) || !state.compat) return;
         try {
           const r = await fetch(`${E}/keyframe/${info.infoHash}/${info.fileIdx}?t=${reqAt}`);
           if (!r.ok) return;
           const d = await r.json();
-          if (token !== state.playToken || seekEp !== state.seekEpoch || !state.compat) return;
+          if (token !== state.playToken || seekEp !== state.seekEpoch || !state.compat || (seekTok != null && seekTok !== state.compat.seekToken)) return;
           const kVal = (d && typeof d.start === 'number') ? d.start : (d && typeof d.t === 'number' ? d.t : null);
           if (d && d.ok && typeof kVal === 'number' && isFinite(kVal) && Math.abs(kVal - reqAt) < 18) {
             const actualK = +(Math.max(0, kVal).toFixed(3));
             if (Math.abs(state.compat.offset - actualK) >= 0.04) {
               state.compat.offset = actualK;
               state.compat.keyframeAligned = true;
+              if (seekTok != null && seekTok !== state.compat.seekToken) return;
               remountAllSubtitles();
             }
           }
@@ -255,6 +294,8 @@
         state.compat.offset = reqAt;
         state.compat.requestedOffset = reqAt;
         state.compat.keyframeAligned = (reqAt === 0);
+        state.compat.seekToken = (state.compat.seekToken || 0) + 1;
+        const seekTok = state.compat.seekToken;
 
         const badge = document.getElementById('playerFastSeekBadge');
         const badgeTxt = document.getElementById('playerFastSeekText');
@@ -267,7 +308,7 @@
         }
 
         remountAllSubtitles();
-        if (reqAt > 0) syncCompatKeyframeOffset(info, reqAt, token, seekEp);
+        if (reqAt > 0) syncCompatKeyframeOffset(info, reqAt, token, seekEp, seekTok);
 
         const newUrl = `${E}/transcode/${info.infoHash}/${info.fileIdx}?start=${reqAt}&audio=${audioIdx}&_ts=${Date.now()}`;
         const hideBadge = () => {
@@ -552,6 +593,13 @@
             state.seekingExact = false;
             const back = exact ? Math.max(0, resumeSeconds) : Math.max(0, resumeSeconds - 5);
             try { v.currentTime = back; } catch (e) {}
+            if (v.readyState < 2) {
+              const onCanSeek = () => {
+                if (token !== state.playToken) return;
+                try { if (Math.abs(v.currentTime - back) > 2) v.currentTime = back; } catch (e) {}
+              };
+              v.addEventListener('canplay', onCanSeek, { once: true });
+            }
             if (!exact) showPlayerOsd(`▶ Retomado aos ${formatTime(back)}`);
           }
           v.play().catch(() => {});
@@ -677,6 +725,7 @@
           // Telemetria em tempo real desde o instante 0
           clearInterval(state.telemetryTimer);
           const pollTelemetry = async () => {
+            if (document.hidden) return;
             try {
               const inf = state.engineInfo;
               const qStr = inf && inf.infoHash ? `?hash=${inf.infoHash}&fileIdx=${inf.fileIdx}` : (stream.infoHash ? `?hash=${stream.infoHash}` : '');
@@ -684,8 +733,6 @@
               const d = await r.json();
               const mbps = ((d.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
               const dlMB = ((d.downloaded || 0) / (1024 * 1024)).toFixed(1);
-              el.p2pDownSpeed.textContent = `↓ ${mbps} MB/s`;
-              el.p2pPeersCount.textContent = `👤 ${d.numPeers || 0} ${(d.numPeers || 0) === 1 ? 'fonte' : 'fontes'}`;
               state.lastTel = { mbps: parseFloat(mbps), peers: d.numPeers || 0, downloaded: d.downloaded || 0, ready: !!d.ready, remuxReady: !!d.remuxReady, remuxing: !!d.remuxing, mp4Url: d.mp4Url || null, pieceMap: d.pieceMap || [], progress: d.progress || 0, muxStartSec: d.muxStartSec, muxStartResolved: !!d.muxStartResolved };
               if (state.compat && d.muxStartResolved && typeof d.muxStartSec === 'number' && isFinite(d.muxStartSec)) {
                 const reqRef = state.compat.requestedOffset != null ? state.compat.requestedOffset : state.compat.offset;
@@ -695,10 +742,15 @@
                   remountAllSubtitles();
                 }
               }
-              const pctVal = Math.round((d.progress || 0) * 100);
-              el.p2pBufferPct.textContent = d.remuxReady ? `⚡ Cache 100%` : `💾 Cache ${pctVal}%`;
-              el.ecoHudLabel.textContent = `↓ ${mbps} MB/s`;
-              renderPlayerCacheMapBar(d.pieceMap);
+              const hudVisible = !el.playerModal || !el.playerModal.classList.contains('hud-hidden');
+              if (hudVisible) {
+                el.p2pDownSpeed.textContent = `↓ ${mbps} MB/s`;
+                el.p2pPeersCount.textContent = `👤 ${d.numPeers || 0} ${(d.numPeers || 0) === 1 ? 'fonte' : 'fontes'}`;
+                const pctVal = Math.round((d.progress || 0) * 100);
+                el.p2pBufferPct.textContent = d.remuxReady ? `⚡ Cache 100%` : `💾 Cache ${pctVal}%`;
+                el.ecoHudLabel.textContent = `↓ ${mbps} MB/s`;
+                renderPlayerCacheMapBar(d.pieceMap);
+              }
               if (!el.playerLoadingOverlay.classList.contains('hidden')) {
                 if (state.compat) el.playerLoadingText.textContent = describePlayerWaitStatus();
                 if (d.numPeers > 0) {
@@ -710,7 +762,7 @@
               }
             } catch (e) {}
           };
-          state.telemetryTimer = setInterval(pollTelemetry, 500);
+          state.telemetryTimer = setInterval(pollTelemetry, 1500);
 
           // Dispara em paralelo no browser a recolha e injeção do .torrent da fonte principal e apenas de alternativas válidas do MESMO episódio!
           if (stream.infoHash) fetchAndInjectBrowserTorrent(E, stream.infoHash).catch(() => {});
@@ -1545,8 +1597,8 @@
         } else btn.classList.add('hidden');
         // Cartão "A seguir": nos últimos 25 s
         if (ctx.item.type === 'series' && dur > 600 && dur - cur <= 25 && !ctx.upNextShown) { ctx.upNextShown = true; triggerUpNextEpisodePrompt(); }
-        // Auto-Preload do Próximo Episódio aos 75% do episódio (ou últimos 5 min) para Binge-Watching em 0ms!
-        if (ctx.item.type === 'series' && dur > 300 && ((cur / dur) >= 0.75 || (dur - cur) < 300) && !ctx.preloadStarted) {
+        // Auto-Preload do Próximo Episódio aos 75% do episódio (ou últimos 10 min) para Binge-Watching em 0ms!
+        if (ctx.item.type === 'series' && dur > 300 && ((cur / dur) >= 0.75 || (dur - cur) < 600) && !ctx.preloadStarted) {
           ctx.preloadStarted = true;
           preloadNextEpisode(ctx);
         }
@@ -1712,9 +1764,31 @@
         v0.addEventListener('ended', () => keep(false));
         // --- Guardar o ponto ao fechar ---
         const flush = () => {
-          const ctx = state.playingContext; const v = el.cineVideoPlayer;
+          const ctx = state.playingContext;
           if (!ctx || !ctx.item || el.playerModal.classList.contains('hidden')) return;
-          try { localStorage.setItem('ms_lastpos', JSON.stringify({ key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode), currentTime: pbCur(), duration: pbDur(), updatedAt: Date.now() })); } catch (e) {}
+          try {
+            saveCurrentPlaybackProgress();
+            if (typeof syncUserStateToDisk === 'function') syncUserStateToDisk(true);
+          } catch (e) {}
+          try {
+            localStorage.setItem('ms_lastpos', JSON.stringify({
+              key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode),
+              currentTime: pbCur(),
+              duration: pbDur(),
+              updatedAt: Date.now(),
+              item: ctx.item,
+              season: ctx.season,
+              episode: ctx.episode,
+              stream: ctx.stream ? {
+                title: ctx.stream.title,
+                resolution: ctx.stream.resolution,
+                directUrl: ctx.stream.directUrl,
+                magnetUri: ctx.stream.magnetUri,
+                infoHash: ctx.stream.infoHash,
+                fileIdx: ctx.stream.fileIdx
+              } : null
+            }));
+          } catch (e) {}
         };
         window.addEventListener('beforeunload', flush);
         window.addEventListener('pagehide', flush);

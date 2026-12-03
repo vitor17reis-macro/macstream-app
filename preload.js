@@ -13,5 +13,6 @@ contextBridge.exposeInMainWorld('macstreamApp', {
   icloudExportBackup: (payload) => ipcRenderer.invoke('icloud-export-backup', payload),
   icloudRestoreBackup: () => ipcRenderer.invoke('icloud-restore-backup'),
   encryptSecret: (s) => ipcRenderer.sendSync('secret-encrypt', String(s || '')),
-  decryptSecret: (s) => ipcRenderer.sendSync('secret-decrypt', String(s || ''))
+  decryptSecret: (s) => ipcRenderer.sendSync('secret-decrypt', String(s || '')),
+  saveUserStateSync: (payloadStr) => ipcRenderer.sendSync('save-user-state-sync', String(payloadStr || ''))
 });

@@ -174,7 +174,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
     }
   });
 
@@ -231,6 +232,19 @@ app.whenReady().then(() => {
   ipcMain.on('engine-url', (e) => { e.returnValue = `http://127.0.0.1:11471/${engineToken}`; });
   ipcMain.on('app-version', (e) => { e.returnValue = app.getVersion(); });
   ipcMain.on('cache-dir', (e) => { e.returnValue = episodeCacheDir; });
+  ipcMain.on('save-user-state-sync', (e, payloadStr) => {
+    try {
+      if (typeof payloadStr === 'string' && payloadStr.length < 10000000) {
+        const userStatePath = path.join(episodeCacheDir, 'user-state.json');
+        const tmp = userStatePath + '.tmp';
+        fs.writeFileSync(tmp, payloadStr);
+        fs.renameSync(tmp, userStatePath);
+        e.returnValue = true;
+        return;
+      }
+    } catch (err) {}
+    e.returnValue = false;
+  });
   ipcMain.handle('open-backups-folder', async () => {
     try {
       fs.mkdirSync(backupsDir, { recursive: true });

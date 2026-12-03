@@ -83,9 +83,80 @@
           const isHidden = el.iptvSidebarPanel.classList.contains('hidden');
           showToast(isHidden ? 'Painel de Pastas oculto (Tecla S para abrir)' : 'Pastas & Países visíveis');
         });
+        // Pílulas rápidas estilo Android TV no Cine (ligadas diretamente aos botões da sidebar)
+        const syncCinePills = (activeNav) => {
+          document.querySelectorAll('[data-cine-pill]').forEach(p => {
+            const isAct = p.getAttribute('data-cine-pill') === activeNav;
+            p.classList.toggle('active', isAct);
+            p.classList.toggle('text-white', isAct);
+            p.classList.toggle('text-slate-200', !isAct);
+          });
+        };
+        document.querySelectorAll('[data-cine-pill]').forEach(pill => {
+          pill.addEventListener('click', () => {
+            const targetNav = pill.getAttribute('data-cine-pill');
+            const dockBtn = document.querySelector(`.nav-dock-btn[data-nav="${targetNav}"]`);
+            if (dockBtn) dockBtn.click();
+            syncCinePills(targetNav);
+          });
+        });
+        syncCinePills('discover');
+        const toggleCineSidebarQuickBtn = document.getElementById('toggleCineSidebarQuickBtn');
+        const cineSidebarEl = document.getElementById('cineSidebar');
+        if (toggleCineSidebarQuickBtn && cineSidebarEl) {
+          toggleCineSidebarQuickBtn.addEventListener('click', () => {
+            cineSidebarEl.classList.toggle('hidden');
+            toggleCineSidebarQuickBtn.classList.toggle('active', !cineSidebarEl.classList.contains('hidden'));
+          });
+        }
+        const toggleAdvFiltersBtn = document.getElementById('toggleAdvancedFiltersBtn');
+        const advFiltersDrawer = document.getElementById('advancedFiltersDrawer');
+        if (toggleAdvFiltersBtn && advFiltersDrawer) {
+          toggleAdvFiltersBtn.addEventListener('click', () => {
+            advFiltersDrawer.classList.toggle('hidden');
+            toggleAdvFiltersBtn.classList.toggle('active', !advFiltersDrawer.classList.contains('hidden'));
+          });
+        }
+
         const iptvHeaderFoldersBtn = document.getElementById('iptvHeaderFoldersTrigger');
         if (iptvHeaderFoldersBtn) {
           iptvHeaderFoldersBtn.addEventListener('click', () => el.toggleIptvSidebarBtn.click());
+        }
+
+        // Pílulas rápidas estilo Android TV (🇵🇹 Portugal | ★ Favoritos | 📂 Países)
+        const tabPtBtn = document.getElementById('iptvTabPortugalBtn');
+        const tabFavsBtn = document.getElementById('iptvTabFavsBtn');
+        const tabGroupsBtn = document.getElementById('iptvTabGroupsBtn');
+        window.__msSyncIptvTabPills = () => {
+          const t = state.iptvNavTab || 'pt';
+          if (tabPtBtn) tabPtBtn.classList.toggle('active', t === 'pt');
+          if (tabFavsBtn) tabFavsBtn.classList.toggle('active', t === 'favs');
+          if (tabGroupsBtn) tabGroupsBtn.classList.toggle('active', t === 'groups');
+        };
+        if (tabPtBtn) {
+          tabPtBtn.addEventListener('click', () => {
+            state.iptvNavTab = 'pt';
+            state._iptvUserPickedCat = false;
+            populateIptvCategories();
+            window.__msSyncIptvTabPills();
+            renderIptvChannelList();
+          });
+        }
+        if (tabFavsBtn) {
+          tabFavsBtn.addEventListener('click', () => {
+            state.iptvNavTab = 'favs';
+            state.iptvSelectedCategory = 'FAVS';
+            el.iptvCategorySelect.value = 'FAVS';
+            window.__msSyncIptvTabPills();
+            renderIptvChannelList();
+          });
+        }
+        if (tabGroupsBtn) {
+          tabGroupsBtn.addEventListener('click', () => {
+            state.iptvNavTab = 'groups';
+            window.__msSyncIptvTabPills();
+            renderIptvChannelList();
+          });
         }
 
         // Header Multi-View Duplo Ecrã Toggle
@@ -647,11 +718,19 @@
               movies: 'Filmes para Streaming P2P (4K / 1080p)',
               series: 'Séries de TV e Temporadas Completas',
               continue: 'Continuar a ver',
-              library: 'A Minha Biblioteca & Favoritos'
+              library: 'A Minha Biblioteca & Favoritos',
+              profile: 'O Meu Perfil — Vistos & Em visualização'
             };
             el.catalogSectionHeading.textContent = headings[state.activeNav] || 'Catálogo';
             renderAllSections();
             document.getElementById('mainCatalogViewport').scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        });
+
+        document.querySelectorAll('.profile-tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.profileTab = btn.getAttribute('data-profile-tab') || 'all';
+            renderCatalogGrid();
           });
         });
 
@@ -1061,8 +1140,24 @@
 
         el.playerFullscreenBtn.addEventListener('click', togglePlayerFullscreen);
 
+        // Header More Actions Dropdown (···)
+        const moreActionsBtn = document.getElementById('headerMoreActionsBtn');
+        const moreActionsDropdown = document.getElementById('headerMoreActionsDropdown');
+        if (moreActionsBtn && moreActionsDropdown) {
+          moreActionsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            moreActionsDropdown.classList.toggle('hidden');
+          });
+          document.addEventListener('click', (e) => {
+            if (!moreActionsBtn.contains(e.target) && !moreActionsDropdown.contains(e.target)) {
+              moreActionsDropdown.classList.add('hidden');
+            }
+          });
+        }
+
         // Direct Magnet Modal
         el.openMagnetModalBtn.addEventListener('click', () => {
+          if (moreActionsDropdown) moreActionsDropdown.classList.add('hidden');
           el.magnetModal.classList.remove('hidden');
         });
         el.closeMagnetModalBtn.addEventListener('click', () => {
@@ -1384,7 +1479,7 @@
 
           if (isInput) return;
 
-          // IPTV Mode Shortcuts when Cine Player Modal is closed
+          // IPTV Mode Shortcuts when Cine Player Modal is closed (Estilo Comando TV Android / Mac)
           if (state.appMode === 'iptv' && el.playerModal.classList.contains('hidden')) {
             const k = ev.key.toLowerCase();
             if (ev.key === 'Backspace' || k === 'z') {
@@ -1405,12 +1500,36 @@
             } else if (k === 'f') {
               ev.preventDefault();
               el.iptvFullscreenBtn.click();
-            } else if (ev.key === 'ArrowUp') {
+            } else if (k === 'p') {
               ev.preventDefault();
-              el.iptvPrevChannelBtn.click();
-            } else if (ev.key === 'ArrowDown') {
+              el.iptvPipBtn.click();
+            } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
               ev.preventDefault();
-              el.iptvNextChannelBtn.click();
+              const items = Array.from(document.querySelectorAll('.iptv-channel-item'));
+              if (items.length > 0) {
+                const activeIdx = items.findIndex(it => it.classList.contains('channel-active') || it === document.activeElement);
+                let nextIdx = 0;
+                if (ev.key === 'ArrowUp') {
+                  nextIdx = activeIdx > 0 ? activeIdx - 1 : items.length - 1;
+                } else {
+                  nextIdx = activeIdx >= 0 && activeIdx < items.length - 1 ? activeIdx + 1 : 0;
+                }
+                const target = items[nextIdx];
+                if (target) {
+                  target.focus();
+                  target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                  const chId = target.getAttribute('data-ch-id');
+                  if (chId) playIptvChannelById(chId);
+                }
+              } else {
+                if (ev.key === 'ArrowUp') el.iptvPrevChannelBtn.click();
+                else el.iptvNextChannelBtn.click();
+              }
+            } else if (ev.key === 'Enter') {
+              if (document.activeElement && document.activeElement.classList.contains('iptv-channel-item')) {
+                ev.preventDefault();
+                document.activeElement.click();
+              }
             }
             return;
           }
@@ -1799,10 +1918,40 @@
 
         try {
           const lp = JSON.parse(localStorage.getItem('ms_lastpos') || 'null');
-          const r = lp && state.watchProgressMap[lp.key];
-          if (r && lp.updatedAt > (r.updatedAt || 0) && !r.completed) {
-            r.currentTime = lp.currentTime; if (lp.duration) r.duration = lp.duration; r.updatedAt = lp.updatedAt;
-            CineDB.put('watch_progress', r);
+          if (lp && lp.key && typeof lp.currentTime === 'number') {
+            let r = state.watchProgressMap[lp.key];
+            if (r) {
+              if (lp.updatedAt > (r.updatedAt || 0) && !r.completed) {
+                r.currentTime = lp.currentTime;
+                if (lp.duration) r.duration = lp.duration;
+                r.updatedAt = lp.updatedAt;
+                CineDB.put('watch_progress', r);
+              }
+            } else if (lp.item && !lp.completed) {
+              r = {
+                key: lp.key,
+                imdbId: lp.item.imdbId,
+                title: lp.item.title,
+                type: lp.item.type,
+                poster: lp.item.poster,
+                backdrop: lp.item.backdrop,
+                season: lp.season || 1,
+                episode: lp.episode || 1,
+                episodeTitle: '',
+                currentTime: lp.currentTime,
+                duration: lp.duration || 0,
+                completed: false,
+                updatedAt: lp.updatedAt || Date.now(),
+                streamTitle: lp.stream ? lp.stream.title : '',
+                streamResolution: lp.stream ? lp.stream.resolution : '',
+                streamDirect: Boolean(lp.stream && lp.stream.directUrl),
+                magnetUri: lp.stream ? lp.stream.magnetUri : '',
+                infoHash: lp.stream ? lp.stream.infoHash : '',
+                fileIdx: lp.stream ? lp.stream.fileIdx : undefined
+              };
+              state.watchProgressMap[lp.key] = r;
+              CineDB.put('watch_progress', r);
+            }
           }
           localStorage.removeItem('ms_lastpos');
         } catch (e) {}
@@ -1812,23 +1961,15 @@
           if (item && item.imdbId) state.libraryMap[item.imdbId] = item;
         });
 
-        const kvCh = await CineDB.get('kv', 'channels');
-        if (kvCh && Array.isArray(kvCh.value) && kvCh.value.length) {
-          state.iptvChannels = kvCh.value;
+        // Lazy-load dos canais IPTV: só carrega do IndexedDB ao entrar no modo TV Direto (poupa RAM no modo Cine)
+        state.iptvChannelsLoaded = false;
+        if (state.appMode === 'iptv' && typeof ensureIptvChannelsLoaded === 'function') {
+          await ensureIptvChannelsLoaded();
         } else {
-          const legacy = storage.get('macstream_channels', null);
-          if (Array.isArray(legacy) && legacy.length) {
-            state.iptvChannels = legacy;
-            saveChannels(legacy);
+          if (state.xtreamConfig.server && el.headerSubStatus) {
+            el.headerSubStatus.textContent = `${state.xtreamConfig.profileName || 'Xtream'} • Cine & IPTV`;
           }
-        }
-        if (state.xtreamConfig.server) {
-          el.headerSubStatus.textContent = `${state.xtreamConfig.profileName || 'Xtream'} • ${state.iptvChannels.length} canais IPTV + Cine`;
-        }
-
-        updateIptvCounts();
-        if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
-          state.iptvCurrentChannelId = state.iptvChannels[0].id;
+          updateIptvCounts();
         }
 
         if (window.macstreamApp) {
@@ -1849,9 +1990,36 @@
             switchPlayerEngineMode('compat', pbCur() || 0);
           });
         }
-        await hydrateUserStateFromDisk();
         bindEvents();
         renderAllSections();
+        hydrateUserStateFromDisk().then(() => {
+          renderAllSections();
+          if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
+        }).catch(() => {});
+        // Garantir que a cache em disco é sincronizada imediatamente no arranque (com retry rápido de 1s se o motor ainda estiver a abrir)
+        if (typeof pollEpisodeCache === 'function') {
+          let bootRetries = 0;
+          const guardedPoll = () => {
+            if (document.hidden) return;
+            if (el.playerModal && !el.playerModal.classList.contains('hidden')) return;
+            pollEpisodeCache();
+          };
+          guardedPoll();
+          const bootTimer = setInterval(() => {
+            bootRetries++;
+            if (bootRetries >= 6 || (Array.isArray(state.episodeCacheItems) && state.episodeCacheItems.length > 0)) {
+              clearInterval(bootTimer);
+              return;
+            }
+            guardedPoll();
+          }, 1000);
+          clearInterval(window.__msEpisodeCacheInterval);
+          window.__msEpisodeCacheInterval = setInterval(guardedPoll, 8000);
+          window.addEventListener('beforeunload', () => {
+            clearInterval(bootTimer);
+            clearInterval(window.__msEpisodeCacheInterval);
+          });
+        }
         syncUserStateToDisk(true);
         syncCatalogFromApis(false);
         startIptvWatchdogLoop();

@@ -117,6 +117,8 @@
           type,
           title: m.name,
           year: String(m.releaseInfo || m.year || '').slice(0, 4) || '—',
+          releaseInfo: m.releaseInfo || m.year || '',
+          status: m.status || '',
           rating: m.imdbRating || '—',
           runtime: m.runtime || '',
           genres: Array.isArray(m.genres) && m.genres.length ? m.genres : [type === 'series' ? 'Series' : 'Movie'],
@@ -177,6 +179,12 @@
         const libCount = Object.keys(state.libraryMap).length;
         el.dockLibraryBadge.textContent = String(libCount);
         el.dockLibraryBadge.classList.toggle('hidden', libCount === 0);
+        const pb = document.getElementById('dockProfileBadge');
+        if (pb) {
+          const n = new Set(Object.values(state.watchProgressMap || {}).filter(r => r && r.imdbId && (r.completed || (r.currentTime || 0) > 3)).map(r => r.imdbId)).size;
+          pb.textContent = String(n);
+          pb.classList.toggle('hidden', n === 0);
+        }
       }
 
       async function markCardEpisodeWatched(meta) {
@@ -285,29 +293,41 @@
           }
 
           const card = document.createElement('div');
-          card.className = 'ms-cw-card group';
+          card.className = 'ms-cw-card group rounded-2xl overflow-hidden border border-white/10 hover:border-indigo-500/50 bg-[#0e1322] shadow-lg hover:shadow-2xl hover:scale-[1.02] mac-transition relative flex flex-col justify-between';
 
           card.innerHTML = `
-            <div class="ms-cw-thumb">
-              <img src="${esc(prog.backdrop || prog.poster)}" alt="${esc(prog.title)}" loading="lazy" decoding="async" data-fb="${esc(localPosterSvg('Retomar', 480, 270))}" />
-              <div class="absolute inset-0 bg-gradient-to-t from-[#0b0f19] via-transparent to-black/35"></div>
-              <div class="absolute top-2 left-2.5">
-                ${cInfo ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/90 text-slate-950 font-mono font-bold text-[10px]">⚡ ${cachePct}%</span>` : ''}
+            <div class="ms-cw-thumb relative overflow-hidden aspect-video bg-slate-900">
+              <img src="${esc(prog.backdrop || prog.poster)}" alt="${esc(prog.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" data-fb="${esc(localPosterSvg('Retomar', 480, 270))}" />
+              <div class="absolute inset-0 bg-gradient-to-t from-[#0e1322] via-transparent to-black/40"></div>
+              
+              <!-- Play Icon Glow on Hover -->
+              <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                <div class="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white text-base shadow-xl transform scale-90 group-hover:scale-100 transition-transform">
+                  ▶
+                </div>
               </div>
-              <button type="button" class="mark-watched-card-btn opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-8 w-5 h-5 rounded-md bg-black/75 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[10px] flex items-center justify-center" title="Marcar como Visto">✓</button>
-              <button type="button" class="remove-progress-btn opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2 w-5 h-5 rounded-md bg-black/75 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] flex items-center justify-center" title="Remover de Continuar a Ver">✕</button>
+
+              <div class="absolute top-2 left-2.5 flex items-center gap-1.5">
+                ${cInfo ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 font-mono font-bold text-[10px] shadow-sm">⚡ ${cachePct}%</span>` : ''}
+              </div>
+              <div class="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 text-emerald-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto">✓</button>
+                <button type="button" class="remove-progress-btn w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-slate-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Remover de Continuar a Ver">✕</button>
+              </div>
+
+              <!-- Barra de Progresso colada à base do thumbnail -->
+              <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/50 overflow-hidden">
+                <div class="h-full bg-indigo-500 shadow-sm" style="width: ${prog.isNext ? 8 : pct}%"></div>
+              </div>
             </div>
-            <div class="p-2.5 space-y-1.5">
+            <div class="p-3 space-y-1.5">
               <div class="flex items-center justify-between gap-1.5">
-                <h4 class="text-xs font-bold text-white truncate">${esc(prog.title)}</h4>
-                ${prog.type === 'series' ? `<button type="button" class="cw-ep-picker-btn px-1.5 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/35 font-mono text-[10px] font-bold shrink-0" title="Escolher outro episódio ou temporada">${epCode} ▾</button>` : ''}
+                <h4 class="text-xs font-bold text-white truncate drop-shadow-xs">${esc(prog.title)}</h4>
+                ${prog.type === 'series' ? `<button type="button" class="cw-ep-picker-btn px-2 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/35 font-mono text-[10px] font-bold shrink-0 mac-transition" title="Escolher outro episódio ou temporada">${epCode} ▾</button>` : ''}
               </div>
               <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                <span class="truncate">${esc(prog.episodeTitle || prog.streamTitle || (prog.isNext ? 'Próximo episódio' : 'Retomar'))}</span>
-                <span class="font-mono text-[10px] text-slate-300 shrink-0">${prog.duration > 0 && !prog.isNext ? Math.max(1, Math.round((prog.duration - prog.currentTime) / 60)) + 'm rest.' : (prog.isNext ? 'Novo' : pct + '%')}</span>
-              </div>
-              <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full bg-indigo-500 rounded-full" style="width: ${prog.isNext ? 8 : pct}%"></div>
+                <span class="truncate text-[11px]">${esc(prog.episodeTitle || (prog.isNext ? 'Próximo episódio' : 'Retomar'))}</span>
+                <span class="font-mono text-[10px] text-slate-300 shrink-0 font-semibold">${prog.duration > 0 && !prog.isNext ? Math.max(1, Math.round((prog.duration - prog.currentTime) / 60)) + 'm rest.' : (prog.isNext ? 'Novo' : pct + '%')}</span>
               </div>
             </div>
             <!-- S1: Mini-seletor de Episódio Inline -->
@@ -417,13 +437,29 @@
           plot: ''
         };
 
-        // Os links diretos expiram e os seeders mudam: procura sempre uma fonte fresca com a mesma qualidade
+        // 1. Se o episódio já estiver em cache local ou tiver remux MP4 pronto, retoma imediatamente a 0ms!
+        const cached = findCacheEntryForItem(item.imdbId, item.type === 'series' ? (prog.season || 1) : null, item.type === 'series' ? (prog.episode || 1) : null, prog.infoHash);
         let stream = null;
-        try {
-          showToast('A procurar fonte para retomar...');
-          const streams = await fetchStreamsFor(item, prog.season || 1, prog.episode || 1);
-          stream = pickBestStream(streams, prog.streamResolution, Boolean(prog.streamDirect));
-        } catch (e) {}
+        if (cached && cached.infoHash) {
+          stream = {
+            addon: 'Cache Local MacStream',
+            title: cached.name || item.title,
+            filename: cached.name || '',
+            resolution: '1080p',
+            seeders: cached.numPeers || 60,
+            infoHash: cached.infoHash,
+            fileIdx: cached.fileIdx,
+            fromCache: true,
+            magnetUri: cached.magnet || buildMagnet(cached.infoHash, item.title, [])
+          };
+        } else {
+          // Os links diretos expiram e os seeders mudam: procura fonte fresca com a mesma qualidade
+          try {
+            showToast('A procurar fonte para retomar...');
+            const streams = await fetchStreamsFor(item, prog.season || 1, prog.episode || 1);
+            stream = pickBestStream(streams, prog.streamResolution, Boolean(prog.streamDirect));
+          } catch (e) {}
+        }
 
         if (!stream && (prog.magnetUri || prog.infoHash)) {
           stream = {
@@ -455,6 +491,82 @@
         });
       }
 
+      // ===== O Meu Perfil: títulos vistos e em visualização, agregados a partir do histórico =====
+      function buildProfileEntries() {
+        const byId = {};
+        Object.values(state.watchProgressMap || {}).forEach(r => {
+          if (!r || !r.imdbId) return;
+          if (!(r.completed || (r.currentTime || 0) > 3)) return;
+          const e = byId[r.imdbId] || (byId[r.imdbId] = { recs: [], last: r });
+          e.recs.push(r);
+          if ((r.updatedAt || 0) > (e.last.updatedAt || 0)) e.last = r;
+        });
+        return Object.entries(byId).map(([imdbId, e]) => {
+          const known = (typeof knownItem === 'function' && knownItem(imdbId)) || state.catalog.find(c => c.imdbId === imdbId) || null;
+          const type = (known && known.type) || e.last.type || 'movie';
+          let status;
+          let watchedEps = 0;
+          if (type === 'series') {
+            watchedEps = e.recs.filter(r => r.completed).length;
+            const map = state.episodesCache[imdbId] || (state.cwMaps && state.cwMaps[imdbId]);
+            if (!map) {
+              state.cwMaps = state.cwMaps || {};
+              if (state.cwMaps[imdbId] === undefined) {
+                state.cwMaps[imdbId] = null;
+                getSeriesEpisodesMap({ imdbId, type: 'series' })
+                  .then(m => {
+                    state.cwMaps[imdbId] = m;
+                    if (state.activeNav === 'profile') {
+                      clearTimeout(state._profileDebounce);
+                      state._profileDebounce = setTimeout(renderCatalogGrid, 300);
+                    }
+                  })
+                  .catch(() => {});
+              }
+            }
+            if (map && typeof isSeriesFullyWatched === 'function' && isSeriesFullyWatched(imdbId, map)) status = 'watched';
+            else if (map && e.last.completed && !computeAdjacentEpisode({ item: { imdbId }, season: e.last.season, episode: e.last.episode }, 1, map)) status = 'watched';
+            else status = 'watching';
+          } else {
+            status = e.recs.some(r => r.completed) ? 'watched' : 'watching';
+          }
+          return {
+            ...(known || {}),
+            imdbId,
+            type,
+            title: (known && known.title) || e.last.title || imdbId,
+            poster: (known && known.poster) || e.last.poster || '',
+            backdrop: (known && known.backdrop) || e.last.backdrop || '',
+            _profileStatus: status,
+            _profileWatchedEps: watchedEps,
+            _profileUpdatedAt: e.last.updatedAt || 0
+          };
+        }).sort((a, b) => b._profileUpdatedAt - a._profileUpdatedAt);
+      }
+
+      function renderProfilePanel(entries) {
+        const panel = document.getElementById('profilePanel');
+        if (!panel) return;
+        const isProfile = state.activeNav === 'profile';
+        panel.classList.toggle('hidden', !isProfile);
+        if (!isProfile) return;
+        const all = entries || buildProfileEntries();
+        const movies = all.filter(x => x.type !== 'series');
+        const series = all.filter(x => x.type === 'series');
+        const totalEps = series.reduce((n, s) => n + (s._profileWatchedEps || 0), 0);
+        const stat = (label, val, color) => `<div class="p-3 rounded-xl bg-[#131825] border mac-border"><p class="text-[10px] uppercase tracking-wider text-slate-400">${label}</p><p class="text-lg font-bold ${color}">${val}</p></div>`;
+        document.getElementById('profileStats').innerHTML =
+          stat('Filmes vistos', movies.filter(x => x._profileStatus === 'watched').length, 'text-white') +
+          stat('Séries terminadas', series.filter(x => x._profileStatus === 'watched').length, 'text-emerald-300') +
+          stat('Em visualização', all.filter(x => x._profileStatus === 'watching').length, 'text-amber-300') +
+          stat('Episódios vistos', totalEps, 'text-indigo-300');
+        const tab = state.profileTab || 'all';
+        document.querySelectorAll('.profile-tab-btn').forEach(b => {
+          const on = b.getAttribute('data-profile-tab') === tab;
+          b.className = 'profile-tab-btn px-2.5 py-1 rounded-lg ' + (on ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#131825] text-slate-300 border mac-border');
+        });
+      }
+
       function getFilteredCatalog() {
         let list = [...state.catalog];
 
@@ -467,6 +579,12 @@
           list = list.filter(i => activeIds.has(i.imdbId));
         } else if (state.activeNav === 'library') {
           list = Object.values(state.libraryMap);
+        } else if (state.activeNav === 'profile') {
+          const entries = buildProfileEntries();
+          renderProfilePanel(entries);
+          const tab = state.profileTab || 'all';
+          list = tab === 'all' ? entries : entries.filter(x => x._profileStatus === tab);
+          if (state.searchQuery.trim() === '' && state.activeGenre === 'ALL') return list;
         }
 
         if (state.activeGenre !== 'ALL') {
@@ -711,13 +829,34 @@
         return bd <= Math.max(2, Math.floor(t.length * 0.34)) ? best : '';
       }
 
+      function isSeriesFinished(item) {
+        if (!item || item.type !== 'series') return null;
+        const status = String(item.status || '').toLowerCase();
+        if (status === 'ended' || status === 'canceled' || status === 'cancelled') return true;
+        if (status === 'continuing' || status === 'returning series') return false;
+        const rel = String(item.releaseInfo || item.year || '').trim();
+        if (/^[0-9]{4}\s*[-–—]\s*[0-9]{4}$/.test(rel)) return true;
+        if (/^[0-9]{4}\s*[-–—]\s*$/.test(rel)) return false;
+        return null;
+      }
+
       function catCardInfo() {
         const info = {};
+        const watchedSeriesSet = new Set();
         Object.values(state.watchProgressMap).forEach(r => {
           if (!r || !r.imdbId) return;
           const o = info[r.imdbId] || (info[r.imdbId] = { done: false, part: null, ep: null });
           if (r.type === 'series') {
             if ((r.completed || r.currentTime > 60) && (!o.ep || epCmp(r.season || 1, r.episode || 1, o.ep.season || 1, o.ep.episode || 1) > 0)) o.ep = r;
+            if (!watchedSeriesSet.has(r.imdbId)) {
+              const map = state.episodesCache[r.imdbId] || (state.cwMaps && state.cwMaps[r.imdbId]);
+              if (map && typeof isSeriesFullyWatched === 'function' && isSeriesFullyWatched(r.imdbId, map)) {
+                watchedSeriesSet.add(r.imdbId);
+                o.done = true;
+              }
+            } else {
+              o.done = true;
+            }
           } else if (r.completed) o.done = true;
           else if (r.currentTime > 60 && r.duration > 0) o.part = r;
         });
@@ -766,8 +905,21 @@
         const cEntry = findCacheEntryForItem(item.imdbId);
         let mark = '';
         if (cEntry) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-bold text-[10px] pointer-events-none">⚡ ${Math.round((cEntry.progress || 0) * 100)}%</div>`;
-        else if (item.type === 'series' && st.ep) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-indigo-500 text-white font-bold text-[10px] pointer-events-none">▶ S${pad2(st.ep.season || 1)}E${pad2(st.ep.episode || 1)}</div>`;
         else if (st.done) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-bold text-[10px] pointer-events-none">✓ VISTO</div>`;
+        else if (item.type === 'series' && st.ep) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-indigo-500 text-white font-bold text-[10px] pointer-events-none">▶ S${pad2(st.ep.season || 1)}E${pad2(st.ep.episode || 1)}</div>`;
+
+        let typePill = item.type === 'series' ? 'Série' : 'Filme';
+        let pillColor = item.type === 'series' ? 'text-purple-300' : 'text-indigo-300';
+        if (item.type === 'series') {
+          const finished = isSeriesFinished(item);
+          if (finished === true) {
+            typePill = 'Série • Fim';
+            pillColor = 'text-slate-300';
+          } else if (finished === false) {
+            typePill = 'Série • Em curso';
+            pillColor = 'text-emerald-300';
+          }
+        }
 
         const card = document.createElement('div');
         card.className = 'poster-card group relative rounded-xl overflow-hidden bg-[#111726] border mac-border cursor-pointer flex flex-col';
@@ -776,7 +928,7 @@
             <img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover"
               data-fb="${esc(localPosterSvg(item.title, 300, 450))}" />
             <div class="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
-              <span class="px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase ${item.type === 'series' ? 'text-purple-300' : 'text-indigo-300'}">${item.type === 'series' ? 'Série' : 'Filme'}</span>
+              <span class="px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase ${pillColor}">${typePill}</span>
               <span class="px-1.5 py-0.5 rounded bg-black/80 text-amber-300 font-mono text-[10px] font-bold">★ ${esc(item.rating || '—')}</span>
             </div>
             ${mark}
@@ -809,11 +961,24 @@
 
         if (items.length === 0) {
           CAT.renderedKey = '';
+          if (CAT.loading) {
+            el.catalogGrid.innerHTML = Array.from({ length: 12 }, () => `
+              <div class="rounded-2xl overflow-hidden bg-white/[0.03] border border-white/5 animate-pulse">
+                <div class="aspect-[2/3] bg-slate-800/70"></div>
+                <div class="p-2.5 space-y-2">
+                  <div class="h-3 bg-slate-800/80 rounded w-3/4"></div>
+                  <div class="h-2.5 bg-slate-800/60 rounded w-1/2"></div>
+                </div>
+              </div>
+            `).join('');
+            if (remote) catStatus();
+            return;
+          }
           const typed = catParseSearch(state.searchQuery).text;
           const dym = typed.length >= 4 ? catDidYouMean(typed) : '';
           el.catalogGrid.innerHTML = `
             <div class="col-span-full py-14 text-center space-y-2">
-              <p class="text-sm font-semibold text-slate-300">${CAT.loading ? 'A procurar…' : 'Nenhum título encontrado para este filtro.'}</p>
+              <p class="text-sm font-semibold text-slate-300">Nenhum título encontrado para este filtro.</p>
               ${dym ? `<p class="text-xs text-slate-400">Querias dizer <button type="button" id="dymBtn" class="text-indigo-300 underline">${esc(dym)}</button>?</p>` : ''}
               <p class="text-xs text-slate-500">Experimenta outro nome, afrouxar os filtros ou colar um Magnet Link no topo.</p>
             </div>`;
@@ -1414,17 +1579,126 @@
         if (badge) badge.textContent = `${(state.episodeCacheItems || []).length} ep`;
       }
 
+      function buildCacheEntryRow(entry) {
+        const pct = Math.min(100, Math.round((entry.progress || 0) * 100));
+        const epTag = entry.season ? ` • S${pad2(entry.season)}E${pad2(entry.episode || 1)}` : '';
+        const speedMB = ((entry.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
+        const statusLabel = entry.remuxReady ? '⚡ 100% MP4 Pronto (0ms)' : (entry.remuxing ? '🔄 A otimizar MP4 (0ms)...' : (pct >= 100 ? '✓ 100% em Disco' : (entry.paused ? `⏸ Em Pausa (${pct}%)` : `⬇ ${pct}% (${speedMB} MB/s)`)));
+        const pMap = Array.isArray(entry.pieceMap) && entry.pieceMap.length ? entry.pieceMap.slice(0, 32) : new Array(32).fill(pct >= 100 ? 1 : (pct / 100));
+        const barsHtml = pMap.map(v => `<span style="flex:1;height:100%;background:${v >= 0.85 ? '#10b981' : (v > 0.1 ? '#f59e0b' : 'transparent')}"></span>`).join('');
+
+        const row = document.createElement('div');
+        row.className = 'p-2.5 rounded-xl bg-[#151d30] border border-indigo-500/30 space-y-2';
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-white truncate">${esc(entry.title || entry.name || 'Episódio em Cache')}${esc(epTag)}</p>
+              <p class="text-[10px] font-mono text-emerald-300 truncate">${esc(statusLabel)}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" class="cache-play-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">▶ Abrir</button>
+              ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-semibold" title="Pausar ou Continuar transferência">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
+              ${entry.season ? `<button type="button" class="cache-preload-next-btn px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-semibold" title="Pré-carregar episódio seguinte">⏭</button>` : ''}
+              ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[10px] font-semibold" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)">🧹 Série</button>` : ''}
+              <button type="button" class="cache-evict-btn px-1.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]" title="Apagar da cache">✕</button>
+            </div>
+          </div>
+          <div class="piece-map-mini" title="Blocos guardados no disco (${pct}%)">${barsHtml}</div>
+        `;
+
+        row.querySelector('.cache-play-btn').addEventListener('click', () => {
+          const rawId = entry.imdbId || ('cache-' + entry.infoHash);
+          const it = knownItem(entry.imdbId) || { imdbId: rawId, type: entry.season ? 'series' : 'movie', title: entry.title || entry.name, poster: entry.poster, backdrop: entry.backdrop };
+          if (entry.title && it.title !== entry.title) it.title = entry.title;
+          const s = entry.season || 1;
+          const e = entry.episode || 1;
+          const pKey = getProgressKey(entry.imdbId || it.imdbId, it.type, s, e);
+          const saved = state.watchProgressMap[pKey] || (entry.imdbId && state.watchProgressMap[getProgressKey(entry.imdbId, 'series', s, e)]);
+          launchVideoPlayer({
+            item: it,
+            season: s,
+            episode: e,
+            episodeTitle: '',
+            stream: { addon: 'Cache em Disco', title: entry.name || entry.title, filename: entry.name || '', resolution: '1080p', seeders: entry.numPeers || 50, infoHash: entry.infoHash, fileIdx: entry.fileIdx, fromCache: true, magnetUri: entry.magnet || buildMagnet(entry.infoHash, it.title, []) },
+            resumeSeconds: saved && !saved.completed ? saved.currentTime : 0
+          });
+        });
+
+        const tBtn = row.querySelector('.cache-toggle-dl-btn');
+        if (tBtn) {
+          tBtn.addEventListener('click', async () => {
+            const E = window.macstreamApp && window.macstreamApp.engineUrl;
+            if (E) {
+              if (entry.paused) await fetch(`${E}/resume-download?hash=${entry.infoHash}`).catch(() => {});
+              else await fetch(`${E}/pause?pauseSwarm=1`).catch(() => {});
+              setTimeout(pollEpisodeCache, 200);
+            } else {
+              entry.paused = !entry.paused;
+              renderEpisodeCacheSection();
+            }
+          });
+        }
+
+        const nBtn = row.querySelector('.cache-preload-next-btn');
+        if (nBtn) {
+          nBtn.addEventListener('click', async () => {
+            const it = knownItem(entry.imdbId) || { imdbId: entry.imdbId, type: 'series', title: entry.title, poster: entry.poster, backdrop: entry.backdrop };
+            const map = await getSeriesEpisodesMap(it);
+            const next = computeAdjacentEpisode({ item: it, season: entry.season || 1, episode: entry.episode || 1 }, 1, map);
+            if (next) preloadItemToCache(it, next.season, next.episode, next.title);
+            else showToast('Não há episódio seguinte disponível.', 'warn');
+          });
+        }
+
+        const sBtn = row.querySelector('.cache-evict-series-btn');
+        if (sBtn) {
+          sBtn.addEventListener('click', async () => {
+            const E = window.macstreamApp && window.macstreamApp.engineUrl;
+            if (E && entry.imdbId) {
+              await fetch(`${E}/cache-remove-series`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ imdbId: entry.imdbId })
+              }).catch(() => {});
+            } else {
+              state.localCacheSim = (state.localCacheSim || []).filter(x => x.imdbId !== entry.imdbId);
+              storage.set('ms_local_cache_sim', state.localCacheSim);
+            }
+            showToast(`🧹 Cache de "${entry.title || 'série'}" limpa (histórico mantido).`, 'success');
+            pollEpisodeCache();
+            renderContinueWatchingRow();
+            if (typeof refreshCacheLabel === 'function') refreshCacheLabel();
+          });
+        }
+
+        row.querySelector('.cache-evict-btn').addEventListener('click', async () => {
+          const E = window.macstreamApp && window.macstreamApp.engineUrl;
+          if (E) await fetch(`${E}/evict?hash=${entry.infoHash}&fileIdx=${entry.fileIdx || 0}`).catch(() => {});
+          else {
+            state.localCacheSim = (state.localCacheSim || []).filter(x => !(x.infoHash === entry.infoHash && (x.fileIdx || 0) === (entry.fileIdx || 0)));
+            storage.set('ms_local_cache_sim', state.localCacheSim);
+          }
+          showToast('Episódio apagado da cache.', 'info');
+          pollEpisodeCache();
+          renderContinueWatchingRow();
+        });
+
+        return row;
+      }
+
       function renderEpisodeCacheSection() {
         const grid = document.getElementById('episodeCacheGrid');
         const sizeBadge = document.getElementById('episodeCacheSizeBadge');
         if (!grid) return;
+        if (!renderEpisodeCacheSection._expanded) renderEpisodeCacheSection._expanded = new Set();
 
         const items = state.episodeCacheItems || [];
         const mb = (state.episodeCacheBytes || 0) / (1024 * 1024);
+        const limitGb = state.lowDiskSpace ? 4 : (state.cacheLimitGb || 10);
         if (sizeBadge) {
           const sizeTxt = (items.length || mb >= 1)
-            ? (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB no disco` : `${Math.max(1, Math.round(mb))} MB no disco`)
-            : '0 MB no disco';
+            ? (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB / ${limitGb} GB` : `${Math.max(1, Math.round(mb))} MB / ${limitGb} GB`)
+            : `0 MB / ${limitGb} GB`;
           if (state.lowDiskSpace) {
             sizeBadge.textContent = `⚠️ SSD < 10 GB • ${sizeTxt}`;
             sizeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35';
@@ -1432,115 +1706,88 @@
           } else {
             sizeBadge.textContent = sizeTxt;
             sizeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
-            sizeBadge.title = '';
+            sizeBadge.title = `Espaço ocupado na cache face ao limite de ${limitGb} GB`;
           }
         }
 
         grid.innerHTML = '';
 
-        // 1. Se houver episódios na pasta de cache, mostra todos os episódios em cache no painel direito do Dashboard
-        items.slice(0, 6).forEach(entry => {
-          const pct = Math.min(100, Math.round((entry.progress || 0) * 100));
-          const epTag = entry.season ? ` • S${pad2(entry.season)}E${pad2(entry.episode || 1)}` : '';
-          const speedMB = ((entry.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
-          let statusLabel = entry.remuxReady ? '⚡ 100% MP4 Pronto (0ms)' : (entry.remuxing ? '🔄 A otimizar MP4 (0ms)...' : (pct >= 100 ? '✓ 100% em Disco' : (entry.paused ? `⏸ Em Pausa (${pct}%)` : `⬇ ${pct}% (${speedMB} MB/s)`)));
-          const pMap = Array.isArray(entry.pieceMap) && entry.pieceMap.length ? entry.pieceMap.slice(0, 32) : new Array(32).fill(pct >= 100 ? 1 : (pct / 100));
-          const barsHtml = pMap.map(v => `<span style="flex:1;height:100%;background:${v >= 0.85 ? '#10b981' : (v > 0.1 ? '#f59e0b' : 'transparent')}"></span>`).join('');
+        // Agrupar por série/título para manter a Home compacta
+        const groups = new Map();
+        items.forEach(entry => {
+          const key = entry.imdbId || entry.title || entry.infoHash;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(entry);
+        });
 
-          const row = document.createElement('div');
-          row.className = 'p-2.5 rounded-xl bg-[#151d30] border border-indigo-500/30 space-y-2';
-          row.innerHTML = `
-            <div class="flex items-center justify-between gap-2">
+        Array.from(groups.entries()).slice(0, 6).forEach(([groupKey, groupEntries]) => {
+          if (groupEntries.length === 1) {
+            grid.appendChild(buildCacheEntryRow(groupEntries[0]));
+            return;
+          }
+
+          const first = groupEntries[0];
+          const isExpanded = renderEpisodeCacheSection._expanded.has(groupKey);
+          const readyCount = groupEntries.filter(e => e.remuxReady || (e.progress || 0) >= 1).length;
+          const wrapper = document.createElement('div');
+          wrapper.className = 'rounded-xl bg-[#151d30] border border-indigo-500/30 overflow-hidden';
+
+          const header = document.createElement('div');
+          header.className = 'p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-white/[0.03] transition-colors';
+          header.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs text-indigo-300 font-mono">${isExpanded ? '▾' : '▸'}</span>
               <div class="min-w-0">
-                <p class="text-xs font-bold text-white truncate">${esc(entry.title || entry.name || 'Episódio em Cache')}${esc(epTag)}</p>
-                <p class="text-[10px] font-mono text-emerald-300 truncate">${esc(statusLabel)}</p>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <button type="button" class="cache-play-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">▶ Abrir</button>
-                ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-semibold" title="Pausar ou Continuar transferência">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
-                ${entry.season ? `<button type="button" class="cache-preload-next-btn px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-semibold" title="Pré-carregar episódio seguinte">⏭</button>` : ''}
-                ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[10px] font-semibold" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)">🧹 Série</button>` : ''}
-                <button type="button" class="cache-evict-btn px-1.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]" title="Apagar da cache">✕</button>
+                <p class="text-xs font-bold text-white truncate">${esc(first.title || first.name || 'Série em Cache')} <span class="text-indigo-300 font-normal">(${groupEntries.length} eps)</span></p>
+                <p class="text-[10px] font-mono text-emerald-300 truncate">${readyCount}/${groupEntries.length} prontos em disco</p>
               </div>
             </div>
-            <div class="piece-map-mini" title="Blocos guardados no disco (${pct}%)">${barsHtml}</div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${first.imdbId ? `<button type="button" class="cache-group-evict-btn px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[10px] font-semibold" title="Apagar todos os episódios desta série">🧹 Série</button>` : ''}
+            </div>
           `;
 
-          row.querySelector('.cache-play-btn').addEventListener('click', () => {
-            const it = knownItem(entry.imdbId) || { imdbId: entry.imdbId || ('cache-' + entry.infoHash), type: entry.season ? 'series' : 'movie', title: entry.title || entry.name, poster: entry.poster, backdrop: entry.backdrop };
-            if (entry.title && it.title !== entry.title) it.title = entry.title;
-            const pKey = getProgressKey(it.imdbId, it.type, entry.season || 1, entry.episode || 1);
-            const saved = state.watchProgressMap[pKey];
-            launchVideoPlayer({
-              item: it,
-              season: entry.season || 1,
-              episode: entry.episode || 1,
-              episodeTitle: '',
-              stream: { addon: 'Cache em Disco', title: entry.name || entry.title, filename: entry.name || '', resolution: '1080p', seeders: entry.numPeers || 50, infoHash: entry.infoHash, fileIdx: entry.fileIdx, fromCache: true, magnetUri: entry.magnet || buildMagnet(entry.infoHash, it.title, []) },
-              resumeSeconds: saved && !saved.completed ? saved.currentTime : 0
-            });
+          header.addEventListener('click', (e) => {
+            if (e.target.closest('.cache-group-evict-btn')) return;
+            if (renderEpisodeCacheSection._expanded.has(groupKey)) renderEpisodeCacheSection._expanded.delete(groupKey);
+            else renderEpisodeCacheSection._expanded.add(groupKey);
+            renderEpisodeCacheSection();
           });
 
-          const tBtn = row.querySelector('.cache-toggle-dl-btn');
-          if (tBtn) {
-            tBtn.addEventListener('click', async () => {
+          const grpEvictBtn = header.querySelector('.cache-group-evict-btn');
+          if (grpEvictBtn) {
+            grpEvictBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;
-              if (E) {
-                if (entry.paused) await fetch(`${E}/resume-download?hash=${entry.infoHash}`).catch(() => {});
-                else await fetch(`${E}/pause?pauseSwarm=1`).catch(() => {});
-                setTimeout(pollEpisodeCache, 200);
-              } else {
-                entry.paused = !entry.paused;
-                renderEpisodeCacheSection();
-              }
-            });
-          }
-
-          const nBtn = row.querySelector('.cache-preload-next-btn');
-          if (nBtn) {
-            nBtn.addEventListener('click', async () => {
-              const it = knownItem(entry.imdbId) || { imdbId: entry.imdbId, type: 'series', title: entry.title, poster: entry.poster, backdrop: entry.backdrop };
-              const map = await getSeriesEpisodesMap(it);
-              const next = computeAdjacentEpisode({ item: it, season: entry.season || 1, episode: entry.episode || 1 }, 1, map);
-              if (next) preloadItemToCache(it, next.season, next.episode, next.title);
-              else showToast('Não há episódio seguinte disponível.');
-            });
-          }
-
-          const sBtn = row.querySelector('.cache-evict-series-btn');
-          if (sBtn) {
-            sBtn.addEventListener('click', async () => {
-              const E = window.macstreamApp && window.macstreamApp.engineUrl;
-              if (E && entry.imdbId) {
+              if (E && first.imdbId) {
                 await fetch(`${E}/cache-remove-series`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ imdbId: entry.imdbId })
+                  body: JSON.stringify({ imdbId: first.imdbId })
                 }).catch(() => {});
               } else {
-                state.localCacheSim = (state.localCacheSim || []).filter(x => x.imdbId !== entry.imdbId);
+                state.localCacheSim = (state.localCacheSim || []).filter(x => x.imdbId !== first.imdbId);
                 storage.set('ms_local_cache_sim', state.localCacheSim);
               }
-              showToast(`🧹 Cache de "${entry.title || 'série'}" limpa (histórico mantido).`);
+              showToast(`🧹 Cache de "${first.title || 'série'}" limpa.`, 'success');
               pollEpisodeCache();
               renderContinueWatchingRow();
               if (typeof refreshCacheLabel === 'function') refreshCacheLabel();
             });
           }
 
-          row.querySelector('.cache-evict-btn').addEventListener('click', async () => {
-            const E = window.macstreamApp && window.macstreamApp.engineUrl;
-            if (E) await fetch(`${E}/evict?hash=${entry.infoHash}&fileIdx=${entry.fileIdx || 0}`).catch(() => {});
-            else {
-              state.localCacheSim = (state.localCacheSim || []).filter(x => !(x.infoHash === entry.infoHash && (x.fileIdx || 0) === (entry.fileIdx || 0)));
-              storage.set('ms_local_cache_sim', state.localCacheSim);
-            }
-            showToast('Episódio apagado da cache.');
-            pollEpisodeCache();
-            renderContinueWatchingRow();
-          });
+          wrapper.appendChild(header);
 
-          grid.appendChild(row);
+          if (isExpanded) {
+            const list = document.createElement('div');
+            list.className = 'px-2.5 pb-2.5 space-y-2 border-t border-white/5 pt-2';
+            groupEntries.forEach(entry => {
+              list.appendChild(buildCacheEntryRow(entry));
+            });
+            wrapper.appendChild(list);
+          }
+
+          grid.appendChild(wrapper);
         });
 
         // 2. Preenche a Central de Séries com até 2 séries ativas do teu histórico (excluindo séries terminadas)
@@ -1885,6 +2132,8 @@
         if (openBanner) openBanner.classList.toggle('hidden', !isHomePure);
         if (catSec) catSec.classList.toggle('hidden', isHomePure);
         if (backBtn) backBtn.classList.toggle('hidden', state.activeNav !== 'discover');
+        const pp = document.getElementById('profilePanel');
+        if (pp && state.activeNav !== 'profile') pp.classList.add('hidden');
       }
 
       function renderAllSections() {
@@ -1919,9 +2168,16 @@
 
         el.detailBackdrop.src = item.backdrop || item.poster || '';
         el.detailPoster.src = item.poster || '';
-        el.detailTypeBadge.textContent = item.type === 'series' ? 'SÉRIE TV' : 'FILME';
+        let detailTypeTxt = item.type === 'series' ? 'SÉRIE TV' : 'FILME';
+        if (item.type === 'series') {
+          const finished = isSeriesFinished(item);
+          if (finished === true) detailTypeTxt = 'SÉRIE • TERMINADA';
+          else if (finished === false) detailTypeTxt = 'SÉRIE • EM EXIBIÇÃO';
+        }
+        el.detailTypeBadge.textContent = detailTypeTxt;
         el.detailImdbBadge.textContent = `★ ${item.rating || '—'} IMDb`;
-        el.detailYearRuntime.textContent = [item.year, item.runtime].filter(Boolean).join(' • ');
+        const yr = item.releaseInfo || item.year;
+        el.detailYearRuntime.textContent = [yr, item.runtime].filter(Boolean).join(' • ');
         el.detailImdbIdTag.textContent = item.imdbId;
         el.detailTitle.textContent = item.title;
         el.detailGenres.textContent = Array.isArray(item.genres) ? item.genres.join(' • ') : '';
@@ -2546,25 +2802,38 @@
           el.streamsListContainer.appendChild(warn);
         }
 
+        const cachedKeys = new Set((state.episodeCacheItems || []).map(c => `${c.infoHash || ''}:${c.fileIdx != null ? c.fileIdx : ''}`));
+        const isStreamCached = (st) => !!(st.fromCache || st.cached || (st.infoHash && (cachedKeys.has(`${st.infoHash}:${st.fileIdx != null ? st.fileIdx : ''}`) || cachedKeys.has(`${st.infoHash}:`))));
+
+        filtered.sort((a, b) => (isStreamCached(b) ? 1 : 0) - (isStreamCached(a) ? 1 : 0));
+
         filtered.forEach(st => {
+          const inCache = isStreamCached(st);
           const resColor = st.resolution === '4K'
             ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
             : (st.resolution === '1080p' ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40');
 
           let hint;
-          if (st.directUrl) hint = `☁️ Link direto${st.cached ? ' (em cache)' : ''} • reproduz já no browser`;
+          if (inCache) hint = '⚡ Já guardado em disco • arranque imediato';
+          else if (st.directUrl) hint = `☁️ Link direto${st.cached ? ' (em cache)' : ''} • reproduz já no browser`;
           else if (st.isWebRtcNative) hint = '🌐 WebRTC direto no browser';
           else hint = window.macstreamApp ? '🧲 Torrent • motor interno da app (TCP/UDP/DHT)' : '🧲 Torrent • Stremio local ou WebTorrent (só peers WebRTC)';
 
+          const packBadge = st.isPack
+            ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-semibold" title="Season Pack: descarrega apenas este episódio">📦 Pack (só 1 ep)</span>'
+            : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-white/10 text-[10px] font-semibold">🎬 Episódio único</span>' : '');
+
           const card = document.createElement('div');
-          card.className = 'p-3 rounded-xl border cursor-pointer mac-transition space-y-2 group bg-[#0b0f19]/90 hover:bg-[#0b0f19] mac-border hover:border-indigo-500/60';
+          card.className = `p-3 rounded-xl border cursor-pointer mac-transition space-y-2 group ${inCache ? 'bg-emerald-950/25 border-emerald-500/45 hover:border-emerald-400/80' : 'bg-[#0b0f19]/90 hover:bg-[#0b0f19] mac-border hover:border-indigo-500/60'}`;
 
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${resColor}">${esc(st.resolution)}</span>
                 <span class="text-[11px] font-bold text-slate-200">${esc(st.addon)}</span>
+                ${inCache ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">⚡ Em Cache</span>' : ''}
                 ${st._tag ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 text-[10px] font-semibold">${esc(st._tag)}</span>` : ''}
+                ${packBadge}
                 ${st.hdr ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-semibold">${esc(st.hdr)}</span>` : ''}
                 ${st.codec ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">${esc(st.codec)}</span>` : ''}
                 ${st.subPtLabel ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${st.subPtMatch === 'exact' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-blue-500/15 text-blue-300 border-blue-500/30'}">${esc(st.subPtLabel)}</span>` : ''}

@@ -70,7 +70,7 @@ function post(port, p, bodyObj) {
 }
 
 (async () => {
-  console.log('\n=== SUITE EXTRA: Segurança, Privacidade, P2P, Codecs & IPTV (54 Testes) ===');
+  console.log('\n=== SUITE EXTRA: Segurança, Privacidade, P2P, Codecs & IPTV (58 Testes) ===');
 
   const port = 25000 + Math.floor(Math.random() * 15000);
   const token = 'tok' + Math.random().toString(16).slice(2) + 'abcdef';
@@ -428,6 +428,80 @@ function post(port, p, bodyObj) {
       assert.ok(preloadJs.includes('icloudExportBackup') && preloadJs.includes('icloudRestoreBackup'));
       assert.ok(coreJs.includes('function buildSafeExportPayload()') && coreJs.includes('async function applyImportedUserState(st)'));
       assert.ok(eventsJs.includes('refreshICloudBackupStatus') && indexHtml.includes('id="icloudExportBtn"'));
+    });
+
+    await test('55. Anti-loop IPTV em findLighterOrAlternativeVariant e escalada com cooldown/direct-hls em iptv.js', async () => {
+      const i0 = iptvJs.indexOf('const SUPERSCRIPT_MAP');
+      const i1 = iptvJs.indexOf('// Agrupa automaticamente');
+      const mockState = {
+        iptvChannels: [
+          { id: '1', name: 'Sport.TV1 ᶠᴴᴰ', section: 'live' },
+          { id: '2', name: 'Sport.TV1 ᴴᴰ', section: 'live' },
+          { id: '3', name: 'Sport.TV1 ᴸᴼᵂ', section: 'live' },
+          { id: '4', name: 'Sport.TV1 ᴴ²⁶⁵', section: 'live' }
+        ]
+      };
+      const fns = new Function('state', 'esc', iptvJs.slice(i0, i1) + '; return { findLighterOrAlternativeVariant };')(mockState, x => x);
+      const tried = new Set(['1']);
+      const picks = [];
+      for (let k = 0; k < 6; k++) {
+        const cur = mockState.iptvChannels.find(c => c.id === Array.from(tried).pop());
+        const alt = fns.findLighterOrAlternativeVariant(cur, tried);
+        if (!alt) break;
+        picks.push(alt.id);
+        tried.add(alt.id);
+      }
+      assert.deepStrictEqual(picks, ['2', '3', '4']);
+      assert.strictEqual(fns.findLighterOrAlternativeVariant(mockState.iptvChannels[3], tried), null);
+      assert.ok(iptvJs.includes('mon.triedVariantIds') && iptvJs.includes('direct-hls') && iptvJs.includes('loadToken'));
+    });
+
+    await test('56. IPTV não silencia áudio em AbortError e watchdog para quando m.failed || m.retrying', async () => {
+      assert.ok(iptvJs.includes("err.name === 'NotAllowedError'"));
+      assert.ok(iptvJs.includes('m.retrying || m.failed'));
+      assert.ok(coreJs.includes('triedVariantIds: new Set()') && coreJs.includes('loadToken: 0'));
+    });
+
+    await test('57. /iptv-proxy liberta ligações por ecrã, suporta mode=hls e /iptv-remux drena stderr + DoH seguro', async () => {
+      assert.ok(engineJs.includes('closeIptvScreen(screenId)') && engineJs.includes("mode') === 'hls'"));
+      assert.ok(engineJs.includes('ff.stderr.on') && engineJs.includes('resolveViaDoh'));
+      const tsSrv = http.createServer((_req, res) => {
+        const pkt = Buffer.alloc(376, 0);
+        pkt[0] = 0x47; pkt[188] = 0x47;
+        res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+        res.end(pkt);
+      });
+      await new Promise(r => tsSrv.listen(0, '127.0.0.1', r));
+      try {
+        const out = await get(port, `/${token}/iptv-proxy?url=${encodeURIComponent(`http://127.0.0.1:${tsSrv.address().port}/live/u/p/99.m3u8`)}&mode=hls&screen=1`);
+        assert.strictEqual(out.status, 502);
+      } finally { tsSrv.close(); }
+    });
+
+    await test('58. evictCacheEntry apaga localPath de packs, pruneOrphanPackFiles limpa órfãos e dirSize usa blocks*512', async () => {
+      assert.ok(engineJs.includes('function pruneOrphanPackFiles()'));
+      assert.ok(engineJs.includes('st.blocks ? Math.min(st.size, st.blocks * 512) : st.size'));
+      assert.ok(engineJs.includes('fs.rmSync(localToRemove, { force: true })'));
+      const orphanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-orphan-'));
+      const hash = 'a'.repeat(40);
+      const packDir = path.join(orphanDir, hash);
+      fs.mkdirSync(packDir, { recursive: true });
+      const keepFile = path.join(packDir, 'ep01.mkv');
+      const orphanFile = path.join(packDir, 'ep99_orphan.mkv');
+      fs.writeFileSync(keepFile, 'keep');
+      fs.writeFileSync(orphanFile, 'orphan');
+      fs.writeFileSync(path.join(orphanDir, 'cache-state.json'), JSON.stringify({
+        items: { [`${hash}:0`]: { infoHash: hash, fileIdx: 0, localPath: keepFile, completed: true } }
+      }));
+      const e2 = startEngine({ port: 0, token: 'tokorphan12345678', cacheDir: orphanDir });
+      await new Promise(r => setTimeout(r, 150));
+      try {
+        assert.ok(fs.existsSync(keepFile), 'Ficheiro registado deve manter-se');
+        assert.ok(!fs.existsSync(orphanFile), 'Ficheiro órfão no pack deve ser removido no arranque');
+      } finally {
+        e2.stop();
+        try { fs.rmSync(orphanDir, { recursive: true, force: true }); } catch (e) {}
+      }
     });
   } finally {
     eng.stop();

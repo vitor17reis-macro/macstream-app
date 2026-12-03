@@ -1,0 +1,10 @@
+{
+  "name": "MacStream TV",
+  "short_name": "MacStream",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "orientation": "portrait-primary",
+  "icons": []
+}

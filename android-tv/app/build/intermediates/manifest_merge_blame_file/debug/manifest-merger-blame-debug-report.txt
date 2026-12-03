@@ -1,0 +1,114 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.macstream.tv"
+4    android:versionCode="2"
+5    android:versionName="3.1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="21"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:4:5-67
+11-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:5:5-79
+12-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:5:22-76
+13    <uses-permission android:name="android.permission.WAKE_LOCK" />
+13-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:6:5-68
+13-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:6:22-65
+14
+15    <!-- Permissões e flags específicas de Android TV -->
+16    <uses-feature
+16-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:9:5-11:36
+17        android:name="android.hardware.touchscreen"
+17-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:10:9-52
+18        android:required="false" />
+18-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:11:9-33
+19    <uses-feature
+19-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:12:5-14:36
+20        android:name="android.software.leanback"
+20-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:13:9-49
+21        android:required="false" />
+21-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:14:9-33
+22
+23    <permission
+23-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:22:5-24:47
+24        android:name="com.macstream.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+24-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:23:9-81
+25        android:protectionLevel="signature" />
+25-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:24:9-44
+26
+27    <uses-permission android:name="com.macstream.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+27-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:26:5-97
+27-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:26:22-94
+28
+29    <application
+29-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:16:5-37:19
+30        android:allowBackup="false"
+30-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:17:9-36
+31        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+31-->[androidx.core:core:1.9.0] /Users/vitorreis/.gradle/caches/transforms-3/75919e89ab9acfe92b320b18b5eba894/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
+32        android:banner="@drawable/banner"
+32-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:18:9-42
+33        android:debuggable="true"
+34        android:extractNativeLibs="true"
+35        android:hardwareAccelerated="true"
+35-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:23:9-43
+36        android:icon="@mipmap/ic_launcher"
+36-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:19:9-43
+37        android:label="@string/app_name"
+37-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:20:9-41
+38        android:theme="@style/Theme.MacStreamTV"
+38-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:21:9-49
+39        android:usesCleartextTraffic="true" >
+39-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:22:9-44
+40        <activity
+40-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:25:9-36:20
+41            android:name="com.macstream.tv.MainActivity"
+41-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:26:13-41
+42            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+42-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:27:13-133
+43            android:exported="true"
+43-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:28:13-36
+44            android:screenOrientation="landscape" >
+44-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:29:13-50
+45            <intent-filter>
+45-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:31:13-35:29
+46                <action android:name="android.intent.action.MAIN" />
+46-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:32:17-69
+46-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:32:25-66
+47
+48                <category android:name="android.intent.category.LAUNCHER" />
+48-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:33:17-77
+48-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:33:27-74
+49                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+49-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:34:17-86
+49-->/Users/vitorreis/Documents/macstream-app/android-tv/app/src/main/AndroidManifest.xml:34:27-83
+50            </intent-filter>
+51        </activity>
+52
+53        <provider
+53-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:24:9-32:20
+54            android:name="androidx.startup.InitializationProvider"
+54-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:25:13-67
+55            android:authorities="com.macstream.tv.androidx-startup"
+55-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:26:13-68
+56            android:exported="false" >
+56-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:27:13-37
+57            <meta-data
+57-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:29:13-31:52
+58                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+58-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:30:17-75
+59                android:value="androidx.startup" />
+59-->[androidx.emoji2:emoji2:1.2.0] /Users/vitorreis/.gradle/caches/transforms-3/4381fccdde393d19d04161b40313d198/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:31:17-49
+60            <meta-data
+60-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/vitorreis/.gradle/caches/transforms-3/985a628a1f5b5ddc7202e86f547851a5/transformed/jetified-lifecycle-process-2.4.1/AndroidManifest.xml:31:13-33:52
+61                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+61-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/vitorreis/.gradle/caches/transforms-3/985a628a1f5b5ddc7202e86f547851a5/transformed/jetified-lifecycle-process-2.4.1/AndroidManifest.xml:32:17-78
+62                android:value="androidx.startup" />
+62-->[androidx.lifecycle:lifecycle-process:2.4.1] /Users/vitorreis/.gradle/caches/transforms-3/985a628a1f5b5ddc7202e86f547851a5/transformed/jetified-lifecycle-process-2.4.1/AndroidManifest.xml:33:17-49
+63        </provider>
+64    </application>
+65
+66</manifest>

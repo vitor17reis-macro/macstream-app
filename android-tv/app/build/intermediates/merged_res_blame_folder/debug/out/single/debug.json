@@ -1,0 +1,42 @@
+[
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/drawable_bg_osd_panel.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/drawable/bg_osd_panel.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/drawable_banner.png.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/drawable/banner.png"
+    },
+    {
+        "merged": "com.macstream.tv.app-merged_res-25:/layout_activity_main.xml.flat",
+        "source": "com.macstream.tv.app-main-27:/layout/activity_main.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/drawable_bg_channel_card.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/drawable/bg_channel_card.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/layout_item_channel.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/layout/item_channel.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/layout_item_category.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/layout/item_category.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/drawable_bg_live_badge.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/drawable/bg_live_badge.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/layout_activity_main.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/layout/activity_main.xml"
+    },
+    {
+        "merged": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-merged_res-25:/drawable_bg_pill_btn.xml.flat",
+        "source": "/Users/vitorreis/.gradle/daemon/8.5/com.macstream.tv.app-main-27:/drawable/bg_pill_btn.xml"
+    }
+]

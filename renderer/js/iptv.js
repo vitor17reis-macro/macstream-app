@@ -139,10 +139,25 @@
         return matches.length > 0 ? matches : [channel];
       }
 
-      function findLighterOrAlternativeVariant(channel) {
-        const siblings = findSiblingVariants(channel).filter(c => String(c.id) !== String(channel.id));
+      function findLighterOrAlternativeVariant(channel, excludeIds) {
+        const excluded = excludeIds instanceof Set
+          ? excludeIds
+          : new Set(Array.isArray(excludeIds) ? excludeIds.map(String) : []);
+        if (channel && channel.id != null) excluded.add(String(channel.id));
+        const siblings = findSiblingVariants(channel).filter(c => !excluded.has(String(c.id)));
         if (siblings.length === 0) return null;
-        siblings.sort((a, b) => getVariantWeight(a.name) - getVariantWeight(b.name));
+        const fallbackRank = (c) => {
+          const n = decodeSuperscriptText(c.name || '').toLowerCase();
+          if (/\b(h265|hevc)\b/.test(n)) return 60; // Evita H265 como primeiro fallback em Intel Macs
+          if (/\b(hd|720p)\b/.test(n)) return 10;
+          if (/\bsd\b/.test(n)) return 20;
+          if (/\b(low|480p|360p)\b/.test(n)) return 30;
+          const w = getVariantWeight(c.name);
+          if (w === 3) return 25;
+          if (w === 5) return 40;
+          return 50;
+        };
+        siblings.sort((a, b) => fallbackRank(a) - fallbackRank(b));
         return siblings[0];
       }
 
@@ -292,18 +307,29 @@
           const ap = pinnedSet.has(a) ? 0 : 1;
           const bp = pinnedSet.has(b) ? 0 : 1;
           if (ap !== bp) return ap - bp;
+          const aPt = /portugal/i.test(a) ? 0 : 1;
+          const bPt = /portugal/i.test(b) ? 0 : 1;
+          if (aPt !== bPt) return aPt - bPt;
           return a.localeCompare(b);
         });
         const prev = state.iptvSelectedCategory;
-        el.iptvCategorySelect.innerHTML = `<option value="ALL">Todas as Pastas (${secList.length})</option>`;
+        const favCount = (state.iptvFavorites || []).length;
+        el.iptvCategorySelect.innerHTML = `
+          <option value="FAVS">★ Favoritos (${favCount})</option>
+          <option value="ALL">Todas as Pastas (${secList.length})</option>
+        `;
         rawCats.forEach(cat => {
           const opt = document.createElement('option');
           opt.value = cat;
           opt.textContent = (pinnedSet.has(cat) ? '📌 ' : '') + cleanCategoryDisplayName(cat);
           el.iptvCategorySelect.appendChild(opt);
         });
-        if (rawCats.includes(prev)) {
+        const defaultPt = rawCats.find(c => /^🇵🇹\s*portugal$/i.test(cleanCategoryDisplayName(c)) || /^portugal$/i.test(cleanCategoryDisplayName(c))) || rawCats.find(c => /portugal/i.test(c) && !/low/i.test(c));
+        if (prev === 'FAVS' || rawCats.includes(prev)) {
           el.iptvCategorySelect.value = prev;
+        } else if (defaultPt && !state._iptvUserPickedCat && state.iptvActiveSection === 'live') {
+          state.iptvSelectedCategory = defaultPt;
+          el.iptvCategorySelect.value = defaultPt;
         } else {
           state.iptvSelectedCategory = 'ALL';
           el.iptvCategorySelect.value = 'ALL';
@@ -321,11 +347,16 @@
           ? state.iptvChannels
           : getIptvSectionChannels();
 
-        if (state.iptvActivePortal && state.iptvActivePortal !== 'ALL') {
-          list = list.filter(c => matchesIptvPortal(c.category, c.name, state.iptvActivePortal));
-        }
-        if (state.iptvSelectedCategory !== 'ALL') {
-          list = list.filter(c => (c.category || 'Geral') === state.iptvSelectedCategory);
+        if (state.iptvSelectedCategory === 'FAVS') {
+          const favSet = new Set(state.iptvFavorites || []);
+          list = state.iptvChannels.filter(c => favSet.has(String(c.id)));
+        } else {
+          if (state.iptvActivePortal && state.iptvActivePortal !== 'ALL') {
+            list = list.filter(c => matchesIptvPortal(c.category, c.name, state.iptvActivePortal));
+          }
+          if (state.iptvSelectedCategory !== 'ALL') {
+            list = list.filter(c => (c.category || 'Geral') === state.iptvSelectedCategory);
+          }
         }
         const combinedQuery = (state.searchQuery.trim() + ' ' + (state.iptvLocalFilter || '').trim()).trim().toLowerCase();
         if (combinedQuery) {
@@ -425,9 +456,24 @@
           });
 
         wsPortals.innerHTML = '';
+
+        // Categoria 0: ★ FAVORITOS (Acesso Imediato no Topo estilo Android TV)
+        const favCount = (state.iptvFavorites || []).length;
+        const favBtn = document.createElement('button');
+        favBtn.type = 'button';
+        favBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between text-xs font-semibold rounded-lg mb-1 transition ' +
+          (state.iptvSelectedCategory === 'FAVS' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'text-slate-300 hover:bg-white/5');
+        favBtn.innerHTML = `<span class="flex items-center gap-1.5"><span class="text-amber-400">★</span> Favoritos</span><span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300">${favCount}</span>`;
+        favBtn.addEventListener('click', () => {
+          state.iptvSelectedCategory = 'FAVS';
+          el.iptvCategorySelect.value = 'FAVS';
+          renderIptvChannelList();
+        });
+        wsPortals.appendChild(favBtn);
+
         const allBtn = document.createElement('button');
         allBtn.type = 'button';
-        allBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between text-xs font-semibold ' +
+        allBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between text-xs font-semibold rounded-lg mb-1 transition ' +
           (state.iptvSelectedCategory === 'ALL' ? 'bg-indigo-600 text-white' : 'text-slate-200 hover:bg-white/5');
         allBtn.innerHTML = `<span>🌐 Todas as Pastas</span><span class="text-[10px] font-mono opacity-85">${secList.length}</span>`;
         allBtn.addEventListener('click', () => {
@@ -679,6 +725,36 @@
         const groups = groupIptvChannelVariants(filtered);
         el.iptvChannelListContainer.innerHTML = '';
 
+        // Modo "📂 Países" estilo Android TV: lista de categorias diretamente na coluna esquerda
+        if (state.iptvNavTab === 'groups' && state.searchQuery.trim() === '') {
+          const secList = getIptvSectionChannels();
+          const countsByCat = {};
+          secList.forEach(c => { const k = c.category || 'Geral'; countsByCat[k] = (countsByCat[k] || 0) + 1; });
+          const cats = Object.keys(countsByCat).sort((a, b) => {
+            const aPt = /portugal/i.test(a) ? 0 : 1;
+            const bPt = /portugal/i.test(b) ? 0 : 1;
+            return aPt !== bPt ? aPt - bPt : a.localeCompare(b);
+          });
+          cats.forEach(cat => {
+            const card = document.createElement('div');
+            card.className = 'tv-category-card flex items-center justify-between cursor-pointer';
+            card.innerHTML = `
+              <span class="text-sm font-bold text-white truncate">${esc(cleanCategoryDisplayName(cat))}</span>
+              <span class="text-xs font-bold text-indigo-400 shrink-0">${countsByCat[cat]}</span>
+            `;
+            card.addEventListener('click', () => {
+              state.iptvNavTab = 'cat';
+              state.iptvSelectedCategory = cat;
+              state._iptvUserPickedCat = true;
+              el.iptvCategorySelect.value = cat;
+              if (typeof window.__msSyncIptvTabPills === 'function') window.__msSyncIptvTabPills();
+              renderIptvChannelList();
+            });
+            el.iptvChannelListContainer.appendChild(card);
+          });
+          return;
+        }
+
         if (state.iptvSeriesDrill && state.iptvActiveSection === 'series') {
           const back = document.createElement('div');
           back.className = 'px-3 py-2.5 cursor-pointer bg-indigo-600/15 hover:bg-indigo-600/25 text-xs font-semibold text-indigo-300 mac-transition';
@@ -716,24 +792,20 @@
             : '';
 
           const row = document.createElement('div');
-          row.className = 'group px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-white/5 mac-transition ' + (isCurrent ? 'channel-active' : '');
+          row.className = 'tv-channel-card flex items-center gap-2.5 cursor-pointer iptv-channel-item ' + (isCurrent ? 'channel-active' : '');
+          row.setAttribute('data-ch-id', String(ch.id));
+          row.setAttribute('tabindex', '0');
           row.innerHTML = `
-            <div class="flex items-center gap-2.5 min-w-0 flex-1">
-              ${renderChannelLogoHtml(ch)}
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                  <p class="text-xs font-semibold truncate ${isCurrent ? 'text-indigo-300' : 'text-slate-100'}">${esc(grp.displayName)}</p>
-                  <div class="shrink-0">${varPillsHtml}</div>
-                </div>
-                <div class="flex items-center gap-2 mt-0.5">
-                  <p class="text-[11px] ${ch.epgNow ? 'text-slate-400' : 'text-slate-500'} truncate flex-1">${esc(epgSubText)}</p>
-                  ${epgPct > 0 ? `<div class="w-10 h-1 bg-slate-800 rounded-full overflow-hidden shrink-0"><div class="h-full bg-indigo-400" style="width:${epgPct}%"></div></div>` : ''}
-                </div>
+            <span class="w-6 text-right text-xs font-bold text-slate-400 shrink-0">${idx + 1}</span>
+            ${renderChannelLogoHtml(ch)}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <p class="text-[14px] font-bold truncate ${isCurrent ? 'text-indigo-200' : 'text-white'}">${esc(grp.displayName)}</p>
               </div>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button type="button" data-row-2nd="${esc(ch.id)}" class="opacity-0 group-hover:opacity-100 transition-opacity px-1.5 py-0.5 rounded bg-white/10 hover:bg-indigo-600 text-[10px] font-mono text-slate-300 hover:text-white" title="Abrir no 2.º Ecrã (Multiview)">2.º</button>
-              <button type="button" data-row-fav="${esc(ch.id)}" class="${isFav ? 'opacity-100 text-amber-400' : 'opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-200'} transition-opacity p-1 rounded-lg text-xs">${isFav ? '★' : '☆'}</button>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold shrink-0">AO VIVO</span>
+                <p class="text-[11px] ${ch.epgNow ? 'text-indigo-300' : 'text-slate-400'} truncate flex-1">${esc(epgSubText)}</p>
+              </div>
             </div>
           `;
           row.addEventListener('click', (ev) => {
@@ -814,7 +886,7 @@
         iptvMon[key].healingLockUntil = Date.now() + 3500;
       }
 
-      function playIptvChannelById(channelId) {
+      function playIptvChannelById(channelId, opts = {}) {
         const ch = findIptvChannel(channelId);
         if (!ch) return;
 
@@ -824,8 +896,20 @@
           return;
         }
 
+        const mon = iptvMon.screen1;
+        clearTimeout(mon.retryTimer);
+        mon.retryTimer = null;
+        mon.retrying = false;
+        mon.failed = false;
+        if (!opts.isFailover) {
+          mon.triedVariantIds = new Set([String(ch.id)]);
+          mon.consecutiveHeals = 0;
+        } else {
+          if (!(mon.triedVariantIds instanceof Set)) mon.triedVariantIds = new Set();
+          mon.triedVariantIds.add(String(ch.id));
+        }
+
         state.iptvCurrentChannelId = ch.id;
-        iptvMon.screen1.consecutiveHeals = 0;
         resetIptvScreenMonitor('screen1');
         pushIptvHistory(ch.id);
         updateCurrentIptvChannelInfoUI();
@@ -837,66 +921,119 @@
         loadIptvStreamOnVideo(el.iptvPrimaryVideo, ch, true);
       }
 
-      function playSecondaryIptvChannelById(channelId) {
+      function playSecondaryIptvChannelById(channelId, opts = {}) {
         const ch = findIptvChannel(channelId);
         if (!ch || (ch.section === 'series' && ch.xtreamStreamId && !ch.url)) return;
+        const mon = iptvMon.screen2;
+        clearTimeout(mon.retryTimer);
+        mon.retryTimer = null;
+        mon.retrying = false;
+        mon.failed = false;
+        if (!opts.isFailover) {
+          mon.triedVariantIds = new Set([String(ch.id)]);
+          mon.consecutiveHeals = 0;
+        } else {
+          if (!(mon.triedVariantIds instanceof Set)) mon.triedVariantIds = new Set();
+          mon.triedVariantIds.add(String(ch.id));
+        }
         state.iptvSecondaryChannelId = ch.id;
-        iptvMon.screen2.consecutiveHeals = 0;
         resetIptvScreenMonitor('screen2');
         el.secondaryChannelSelect.value = ch.id;
         el.secondaryChannelTitle.textContent = ch.name;
         loadIptvStreamOnVideo(el.iptvSecondaryVideo, ch, false);
       }
 
-      function showIptvPlaybackProblem(isPrimary) {
+      function showIptvPlaybackProblem(isPrimary, expectedToken) {
         const ch = isPrimary ? getCurrentIptvChannel() : getSecondaryIptvChannel();
         const videoElem = isPrimary ? el.iptvPrimaryVideo : el.iptvSecondaryVideo;
-        clearTimeout(videoElem && videoElem._startupTimer);
-        const app = window.macstreamApp;
+        const mon = iptvMon[isPrimary ? 'screen1' : 'screen2'];
+        if (expectedToken != null && expectedToken !== mon.loadToken) return;
+        if (mon.retrying) return;
 
-        // Escalada Automática Rápida (Respeitando max_connections=1 do Xtream):
-        // Stage 0 -> Stage 1 (Remux FFmpeg .ts -> MP4) -> Stage 2 (Proxy VLC + MPEG-TS) -> Stage 3 (Proxy VLC + HLS.js) -> Stage 4 (Variante Irmã mais leve)
+        clearTimeout(videoElem && videoElem._startupTimer);
+        clearTimeout(videoElem && videoElem._stableTimer);
+        if (isPrimary) destroyPrimaryIptvEngines();
+        else destroySecondaryIptvEngines();
+
+        const app = window.macstreamApp;
+        const screenNum = isPrimary ? 1 : 2;
+        if (app && app.engineUrl) {
+          fetch(`${app.engineUrl}/iptv-close?screen=${screenNum}`).catch(() => {});
+        }
+        if (videoElem) {
+          videoElem.onerror = null;
+          videoElem.pause();
+          videoElem.removeAttribute('src');
+          videoElem.load();
+        }
+
+        // Escalada Automática com cooldown para libertar slot max_connections=1 no servidor Xtream:
+        // Stage 1 (Remux FFmpeg) -> Stage 2 (Proxy VLC TS) -> Stage 3 (Proxy VLC HLS) -> Stage 4 (Direct Chromium DoH + HLS) -> Stage 5 (Variante Irmã não tentada)
         if (ch && (ch.section || 'live') === 'live') {
           const stageKey = isPrimary ? '_autoStage1' : '_autoStage2';
           const curStage = ch[stageKey] || 0;
-          if (app && app.engineUrl) {
-            if (curStage === 0) {
-              ch[stageKey] = 1;
-              showScreenHealStatus(isPrimary, '🔥 A ligar via Remux FFmpeg H.264/AAC...', 2600);
-              loadIptvStreamOnVideo(videoElem, ch, isPrimary, 'remux');
-              return;
-            }
-            if (curStage === 1) {
-              ch[stageKey] = 2;
-              showScreenHealStatus(isPrimary, '🛡️ A ligar via Proxy Local VLC (MPEG-TS)...', 2600);
-              loadIptvStreamOnVideo(videoElem, ch, isPrimary, 'proxy-ts');
-              return;
-            }
-            if (curStage === 2) {
-              ch[stageKey] = 3;
-              showScreenHealStatus(isPrimary, '⚡ A ligar via Proxy Local VLC (HLS)...', 2600);
-              loadIptvStreamOnVideo(videoElem, ch, isPrimary, 'proxy-hls');
-              return;
-            }
+          const autoMode = (state.iptvEngineMode || 'auto') === 'auto';
+          const curTok = mon.loadToken;
+
+          const scheduleStage = (nextStage, mode, label) => {
+            ch[stageKey] = nextStage;
+            mon.retrying = true;
+            showScreenHealStatus(isPrimary, label, 2800);
+            mon.retryTimer = setTimeout(() => {
+              if (curTok !== mon.loadToken || state.appMode !== 'iptv') return;
+              mon.retrying = false;
+              loadIptvStreamOnVideo(videoElem, ch, isPrimary, mode);
+            }, 900);
+          };
+
+          if (autoMode) {
+            if (curStage === 0 && app && app.engineUrl) return scheduleStage(1, 'remux', '🔥 A ligar via Remux FFmpeg H.264/AAC...');
+            if (curStage <= 1 && app && app.engineUrl) return scheduleStage(2, 'proxy-ts', '🛡️ A ligar via Proxy Local VLC (MPEG-TS)...');
+            if (curStage <= 2 && app && app.engineUrl) return scheduleStage(3, 'proxy-hls', '⚡ A ligar via Proxy Local VLC (HLS)...');
+            if (curStage <= 3) return scheduleStage(4, 'direct-hls', '🌐 A ligar via Electron Direto (DoH + HLS)...');
           }
-          if (curStage <= 3) {
-            ch[stageKey] = 4;
-            const alt = findLighterOrAlternativeVariant(ch);
-            if (alt && String(alt.id) !== String(ch.id)) {
-              showScreenHealStatus(isPrimary, `🔀 A mudar para sinal alternativo (${stripQualitySuffixFromName(alt.name)} ${extractVariantQualityTag(alt.name)})...`, 3000);
-              if (isPrimary) playIptvChannelById(alt.id);
-              else playSecondaryIptvChannelById(alt.id);
-              return;
+
+          if (state.autoFailoverVariant !== false) {
+            if (!(mon.triedVariantIds instanceof Set)) mon.triedVariantIds = new Set();
+            mon.triedVariantIds.add(String(ch.id));
+            if (mon.triedVariantIds.size < 4) {
+              const alt = findLighterOrAlternativeVariant(ch, mon.triedVariantIds);
+              if (alt && String(alt.id) !== String(ch.id)) {
+                mon.retrying = true;
+                showScreenHealStatus(isPrimary, `🔀 A mudar para sinal alternativo (${stripQualitySuffixFromName(alt.name)} ${extractVariantQualityTag(alt.name)})...`, 3000);
+                mon.retryTimer = setTimeout(() => {
+                  if (curTok !== mon.loadToken || state.appMode !== 'iptv') return;
+                  mon.retrying = false;
+                  if (isPrimary) playIptvChannelById(alt.id, { isFailover: true });
+                  else playSecondaryIptvChannelById(alt.id, { isFailover: true });
+                }, 1200);
+                return;
+              }
             }
           }
         }
+
+        // Terminal stop: todas as variantes/motores esgotados — não entra em ciclo infinito
+        mon.failed = true;
+        mon.retrying = false;
+        showScreenHealStatus(isPrimary, '⚠ Sem sinal em todas as variantes — verifica ligação ou escolhe outro canal', 4500);
         if (isPrimary) el.safariBlockBanner.classList.remove('hidden');
-        else showScreenHealStatus(false, '⚠ Falha no sinal do 2.º Ecrã', 3500);
       }
 
       function loadIptvStreamOnVideo(videoElem, ch, isPrimary, modeOverride) {
         if (!ch || !videoElem) return;
+        const mon = iptvMon[isPrimary ? 'screen1' : 'screen2'];
+        const loadToken = ++mon.loadToken;
+        clearTimeout(mon.retryTimer);
+        mon.retryTimer = null;
+        mon.retrying = false;
+        mon.failed = false;
         clearTimeout(videoElem._startupTimer);
+        clearTimeout(videoElem._stableTimer);
+        if (videoElem._playingCleanup) {
+          try { videoElem._playingCleanup(); } catch (_) {}
+          videoElem._playingCleanup = null;
+        }
         if (!modeOverride) {
           ch[isPrimary ? '_autoStage1' : '_autoStage2'] = 0;
         }
@@ -927,9 +1064,10 @@
           if (app && app.engineUrl && isLive) {
             // Para servidores Xtream em direto, começa com Remux FFmpeg (.ts -> MP4 H.264/AAC) ou Proxy HLS
             effectiveMode = isXtreamLive ? 'remux' : 'proxy-hls';
-            ch[isPrimary ? '_autoStage1' : '_autoStage2'] = isXtreamLive ? 1 : 0;
+            ch[isPrimary ? '_autoStage1' : '_autoStage2'] = isXtreamLive ? 1 : 3;
           } else {
-            effectiveMode = 'hlsjs';
+            effectiveMode = 'direct-hls';
+            ch[isPrimary ? '_autoStage1' : '_autoStage2'] = 4;
           }
         } else if (wanted === 'proxy') {
           effectiveMode = isXtreamLive ? 'proxy-ts' : 'proxy-hls';
@@ -949,21 +1087,23 @@
           streamUrl = `${app.engineUrl}/iptv-remux?url=${encodeURIComponent(rawUrl)}&screen=${screenNum}&_t=${Date.now()}`;
           engine = 'remux';
         } else if ((effectiveMode === 'proxy-ts' || effectiveMode === 'proxy-hls') && app && app.engineUrl) {
-          streamUrl = `${app.engineUrl}/iptv-proxy?url=${encodeURIComponent(rawUrl)}&screen=${screenNum}&_t=${Date.now()}`;
+          const modeQs = effectiveMode === 'proxy-hls' ? '&mode=hls' : '';
+          streamUrl = `${app.engineUrl}/iptv-proxy?url=${encodeURIComponent(rawUrl)}&screen=${screenNum}${modeQs}&_t=${Date.now()}`;
           if (effectiveMode === 'proxy-ts' || /\.ts(\?|$)/i.test(rawUrl)) {
             engine = (window.mpegts && window.mpegts.isSupported()) ? 'ts' : 'native';
           } else {
             engine = (window.Hls && window.Hls.isSupported()) ? 'hls' : 'native';
           }
         } else {
-          // Fecha qualquer stream antigo no motor local se mudou para modo direto
+          // Fecha qualquer stream antigo no motor local se mudou para modo direto (Electron DoH + VLC UA)
           if (app && app.engineUrl) {
             fetch(`${app.engineUrl}/iptv-close?screen=${screenNum}`).catch(() => {});
           }
           const isHls = /\.m3u8(\?|$)/i.test(streamUrl);
           const isTs = /\.ts(\?|$)/i.test(streamUrl);
           const nativeHls = Boolean(videoElem.canPlayType('application/vnd.apple.mpegurl'));
-          if (!isHls && !isTs) engine = 'native';
+          if (effectiveMode === 'direct-hls') engine = (window.Hls && window.Hls.isSupported()) ? 'hls' : 'native';
+          else if (!isHls && !isTs) engine = 'native';
           else if (isTs) engine = 'ts';
           else if (effectiveMode === 'hlsjs' || !nativeHls) engine = 'hls';
           else engine = 'native';
@@ -971,7 +1111,7 @@
 
         const labels = {
           native: ['Nativo HTML5', 'Nativo'],
-          hls: [streamUrl.includes('/iptv-proxy') ? 'Proxy VLC + HLS' : 'HLS.js Buffer', streamUrl.includes('/iptv-proxy') ? 'Proxy HLS' : 'HLS.js'],
+          hls: [streamUrl.includes('/iptv-proxy') ? 'Proxy VLC + HLS' : 'Electron DoH + HLS.js', streamUrl.includes('/iptv-proxy') ? 'Proxy HLS' : 'HLS.js'],
           ts: [streamUrl.includes('/iptv-proxy') ? 'Proxy VLC + MPEG-TS' : 'MPEG-TS (.ts)', streamUrl.includes('/iptv-proxy') ? 'Proxy TS' : 'MPEG-TS'],
           remux: ['FFmpeg Live Remux (H.264/AAC)', 'Auto Remux']
         };
@@ -980,21 +1120,57 @@
           el.osdEngineTag.textContent = labels[engine][1];
         }
 
-        // Watchdog de Arranque Rápido (5.2s): se o vídeo continuar a 0:00 (readyState < 2), escala automaticamente para o motor seguinte!
+        const safePlay = () => {
+          if (loadToken !== mon.loadToken) return;
+          const p = videoElem.play();
+          if (p && p.catch) {
+            p.catch((err) => {
+              if (loadToken !== mon.loadToken) return;
+              // Só silencia se o Chromium bloquear autoplay (NotAllowedError) — nunca em AbortError por troca de fonte!
+              if (err && err.name === 'NotAllowedError') {
+                videoElem.muted = true;
+                videoElem.play().catch(() => {});
+              }
+            });
+          }
+        };
+
+        // Watchdog de Arranque: 9.5s para Remux FFmpeg (probe + keyframe), 7.5s para TS/HLS/Direct
         if (isLive) {
+          const timeoutMs = engine === 'remux' ? 9500 : 7500;
           videoElem._startupTimer = setTimeout(() => {
-            if (state.appMode !== 'iptv') return;
+            if (loadToken !== mon.loadToken || state.appMode !== 'iptv') return;
             const curCh = isPrimary ? getCurrentIptvChannel() : getSecondaryIptvChannel();
             if (!curCh || String(curCh.id) !== String(ch.id)) return;
             if (videoElem.readyState < 2 && (videoElem.currentTime || 0) < 0.1) {
-              showIptvPlaybackProblem(isPrimary);
+              showIptvPlaybackProblem(isPrimary, loadToken);
             }
-          }, 5200);
-          videoElem.addEventListener('playing', () => clearTimeout(videoElem._startupTimer), { once: true });
+          }, timeoutMs);
+          const onPlaying = () => {
+            if (loadToken !== mon.loadToken) return;
+            clearTimeout(videoElem._startupTimer);
+            mon.failed = false;
+            clearTimeout(videoElem._stableTimer);
+            videoElem._stableTimer = setTimeout(() => {
+              if (loadToken === mon.loadToken && !videoElem.paused && videoElem.readyState >= 2) {
+                mon.triedVariantIds = new Set([String(ch.id)]);
+                mon.consecutiveHeals = 0;
+              }
+            }, 5000);
+          };
+          videoElem.addEventListener('playing', onPlaying);
+          videoElem._playingCleanup = () => videoElem.removeEventListener('playing', onPlaying);
         }
 
+        let errored = false;
+        const failOnce = () => {
+          if (errored || loadToken !== mon.loadToken) return;
+          errored = true;
+          showIptvPlaybackProblem(isPrimary, loadToken);
+        };
+
         if (engine === 'ts') {
-          if (!(window.mpegts && window.mpegts.isSupported())) { showIptvPlaybackProblem(isPrimary); return; }
+          if (!(window.mpegts && window.mpegts.isSupported())) { failOnce(); return; }
           try {
             const player = window.mpegts.createPlayer(
               { type: 'mse', isLive, url: streamUrl },
@@ -1002,12 +1178,11 @@
             );
             player.attachMediaElement(videoElem);
             player.load();
-            const p = player.play();
-            if (p && p.catch) p.catch(() => { videoElem.muted = true; videoElem.play().catch(() => {}); });
-            player.on(window.mpegts.Events.ERROR, () => { showIptvPlaybackProblem(isPrimary); });
+            safePlay();
+            player.on(window.mpegts.Events.ERROR, failOnce);
             if (isPrimary) primaryIptvMpegts = player; else secondaryIptvMpegts = player;
           } catch (e) {
-            showIptvPlaybackProblem(isPrimary);
+            failOnce();
           }
           return;
         }
@@ -1017,30 +1192,21 @@
           if (isPrimary) primaryIptvHls = hls; else secondaryIptvHls = hls;
           let recoveries = 0;
           hls.on(window.Hls.Events.ERROR, (ev, data) => {
-            if (!data || !data.fatal) return;
-            if (recoveries++ >= 1) { showIptvPlaybackProblem(isPrimary); return; }
+            if (loadToken !== mon.loadToken || !data || !data.fatal) return;
+            if (recoveries++ >= 1) { failOnce(); return; }
             if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-            else showIptvPlaybackProblem(isPrimary);
+            else failOnce();
           });
           hls.loadSource(streamUrl);
           hls.attachMedia(videoElem);
-          hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-            const p = videoElem.play();
-            if (p && p.catch) p.catch(() => { videoElem.muted = true; videoElem.play().catch(() => {}); });
-          });
+          hls.on(window.Hls.Events.MANIFEST_PARSED, safePlay);
           return;
         }
 
         // Reprodução direta / Remux MP4 contínuo
-        videoElem.onerror = () => { showIptvPlaybackProblem(isPrimary); };
+        videoElem.onerror = failOnce;
         videoElem.src = streamUrl;
-        const p = videoElem.play();
-        if (p && p.catch) {
-          p.catch(() => {
-            videoElem.muted = true;
-            videoElem.play().catch(() => {});
-          });
-        }
+        safePlay();
       }
 
       function formatClock(ts) {
@@ -1116,7 +1282,8 @@
 
       function watchIptvScreen(key, videoElem, isPrimary) {
         const m = iptvMon[key];
-        if (Date.now() < m.healingLockUntil) return;
+        if (Date.now() < m.healingLockUntil || m.retrying || m.failed) return;
+        if (isPrimary && el.safariBlockBanner && !el.safariBlockBanner.classList.contains('hidden')) return;
 
         const ch = isPrimary ? getCurrentIptvChannel() : getSecondaryIptvChannel();
         // Só faz auto-cura em emissões em direto (recarregar um filme VOD faria perder a posição)
@@ -1147,19 +1314,29 @@
         el.metricRetries.textContent = String(state.retryCount);
 
         if (m.consecutiveHeals > 6) {
+          m.failed = true;
           showScreenHealStatus(isPrimary, '⚠ Sem sinal estável — tenta outro canal', 4000);
+          if (isPrimary && el.safariBlockBanner) el.safariBlockBanner.classList.remove('hidden');
           return;
         }
 
         if (m.consecutiveHeals >= 2 && state.autoFailoverVariant) {
-          const lighter = findLighterOrAlternativeVariant(ch);
-          if (lighter) {
-            m.consecutiveHeals = 0;
-            showScreenHealStatus(isPrimary, `🔀 Auto-Failover para ${lighter.name}...`, 3500);
-            if (isPrimary) playIptvChannelById(lighter.id);
-            else playSecondaryIptvChannelById(lighter.id);
-            return;
+          if (!(m.triedVariantIds instanceof Set)) m.triedVariantIds = new Set();
+          m.triedVariantIds.add(String(ch.id));
+          if (m.triedVariantIds.size < 4) {
+            const lighter = findLighterOrAlternativeVariant(ch, m.triedVariantIds);
+            if (lighter) {
+              m.consecutiveHeals = 0;
+              showScreenHealStatus(isPrimary, `🔀 Auto-Failover para ${lighter.name}...`, 3500);
+              if (isPrimary) playIptvChannelById(lighter.id, { isFailover: true });
+              else playSecondaryIptvChannelById(lighter.id, { isFailover: true });
+              return;
+            }
           }
+          m.failed = true;
+          showScreenHealStatus(isPrimary, '⚠ Sem sinal estável em todas as variantes', 4000);
+          if (isPrimary && el.safariBlockBanner) el.safariBlockBanner.classList.remove('hidden');
+          return;
         }
         showScreenHealStatus(isPrimary, '↻ Auto-Cura: A reconectar emissão...', 3000);
         loadIptvStreamOnVideo(videoElem, ch, isPrimary);
@@ -1193,6 +1370,11 @@
             if (state.multiViewActive) watchIptvScreen('screen2', el.iptvSecondaryVideo, false);
           }
         }, 1000);
+      }
+
+      function stopIptvWatchdogLoop() {
+        clearInterval(iptvWatchdogInterval);
+        iptvWatchdogInterval = null;
       }
 
       function buildXtreamApiUrl(action, extra = '') {

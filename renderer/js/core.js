@@ -39,13 +39,13 @@
         { imdbId: 'tt4633694', type: 'movie', title: 'Spider-Man: Into the Spider-Verse', year: 2018, rating: '8.4', runtime: '117 min', genres: ['Animation', 'Action', 'Adventure'],
           plot: 'Miles Morales torna-se o Homem-Aranha do seu universo e cruza-se com versões do herói vindas de outras dimensões.',
           cast: 'Shameik Moore, Jake Johnson, Hailee Steinfeld' },
-        { imdbId: 'tt0903747', type: 'series', title: 'Breaking Bad', year: 2008, rating: '9.5', runtime: '49 min / ep', genres: ['Crime', 'Drama', 'Thriller'], seasonsCount: 5,
+        { imdbId: 'tt0903747', type: 'series', title: 'Breaking Bad', year: 2008, releaseInfo: '2008–2013', status: 'Ended', rating: '9.5', runtime: '49 min / ep', genres: ['Crime', 'Drama', 'Thriller'], seasonsCount: 5,
           plot: 'Um professor de química com cancro terminal alia-se a um antigo aluno para produzir metanfetamina e garantir o futuro da família.',
           cast: 'Bryan Cranston, Aaron Paul, Anna Gunn' },
-        { imdbId: 'tt0944947', type: 'series', title: 'Game of Thrones', year: 2011, rating: '9.2', runtime: '57 min / ep', genres: ['Drama', 'Action', 'Adventure'], seasonsCount: 8,
+        { imdbId: 'tt0944947', type: 'series', title: 'Game of Thrones', year: 2011, releaseInfo: '2011–2019', status: 'Ended', rating: '9.2', runtime: '57 min / ep', genres: ['Drama', 'Action', 'Adventure'], seasonsCount: 8,
           plot: 'Famílias nobres disputam o Trono de Ferro dos Sete Reinos enquanto uma ameaça antiga desperta no Norte.',
           cast: 'Emilia Clarke, Kit Harington, Peter Dinklage' },
-        { imdbId: 'tt4574334', type: 'series', title: 'Stranger Things', year: 2016, rating: '8.6', runtime: '51 min / ep', genres: ['Sci-Fi', 'Drama', 'Thriller'], seasonsCount: 5,
+        { imdbId: 'tt4574334', type: 'series', title: 'Stranger Things', year: 2016, releaseInfo: '2016–', status: 'Continuing', rating: '8.6', runtime: '51 min / ep', genres: ['Sci-Fi', 'Drama', 'Thriller'], seasonsCount: 5,
           plot: 'Quando um rapaz desaparece, uma pequena cidade descobre experiências secretas, forças sobrenaturais e uma menina com poderes estranhos.',
           cast: 'Millie Bobby Brown, Finn Wolfhard, Winona Ryder' },
         { imdbId: 'tt11280740', type: 'series', title: 'Severance', year: 2022, rating: '8.7', runtime: '50 min / ep', genres: ['Sci-Fi', 'Drama', 'Thriller'], seasonsCount: 2,
@@ -523,8 +523,8 @@
 
       // Per-Screen Watchdog State for IPTV Live Mode
       const iptvMon = {
-        screen1: { lastTime: -1, stallSeconds: 0, consecutiveHeals: 0, healingLockUntil: 0 },
-        screen2: { lastTime: -1, stallSeconds: 0, consecutiveHeals: 0, healingLockUntil: 0 }
+        screen1: { lastTime: -1, stallSeconds: 0, consecutiveHeals: 0, healingLockUntil: 0, loadToken: 0, retryTimer: null, retrying: false, failed: false, triedVariantIds: new Set() },
+        screen2: { lastTime: -1, stallSeconds: 0, consecutiveHeals: 0, healingLockUntil: 0, loadToken: 0, retryTimer: null, retrying: false, failed: false, triedVariantIds: new Set() }
       };
 
       let primaryIptvHls = null;
@@ -775,9 +775,39 @@
       // =======================================================================
       // 5. UTILITY HELPERS
       // =======================================================================
-      function showToast(msg) {
+      function humanizeError(err) {
+        const raw = String((err && err.message) || err || '').trim();
+        if (!raw) return 'Ocorreu um erro inesperado.';
+        if (/ECONNREFUSED|ERR_CONNECTION_REFUSED/i.test(raw)) return 'Não foi possível ligar ao serviço local. Tenta novamente.';
+        if (/ETIMEDOUT|timeout|timed out/i.test(raw)) return 'A ligação demorou demasiado tempo a responder.';
+        if (/ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(raw)) return 'Servidor não encontrado. Verifica a tua ligação à internet.';
+        if (/AbortError|aborted/i.test(raw)) return 'Operação cancelada.';
+        if (/\b403\b|Forbidden/i.test(raw)) return 'Acesso bloqueado pelo servidor (403).';
+        if (/\b404\b|Not Found/i.test(raw)) return 'Conteúdo ou fonte não encontrada (404).';
+        if (/\b5\d{2}\b/.test(raw)) return 'O servidor remoto está temporariamente indisponível.';
+        return raw;
+      }
+
+      function showToast(msg, type = 'info') {
         el.toastMessage.textContent = msg;
-        el.toastBanner.classList.remove('hidden');
+        if (el.toastBanner) {
+          el.toastBanner.classList.remove(
+            'hidden',
+            'border-indigo-500/40', 'bg-slate-900/95',
+            'border-emerald-500/50', 'bg-emerald-950/90',
+            'border-amber-500/50', 'bg-amber-950/90',
+            'border-rose-500/50', 'bg-rose-950/90'
+          );
+          if (type === 'success') {
+            el.toastBanner.classList.add('border-emerald-500/50', 'bg-emerald-950/90');
+          } else if (type === 'warn') {
+            el.toastBanner.classList.add('border-amber-500/50', 'bg-amber-950/90');
+          } else if (type === 'error') {
+            el.toastBanner.classList.add('border-rose-500/50', 'bg-rose-950/90');
+          } else {
+            el.toastBanner.classList.add('border-indigo-500/40', 'bg-slate-900/95');
+          }
+        }
         clearTimeout(showToast._timer);
         showToast._timer = setTimeout(() => {
           el.toastBanner.classList.add('hidden');
@@ -861,6 +891,11 @@
         const run = async () => {
           try {
             const payload = buildLocalUserStatePayload(replaceLibrary);
+            if (immediate && app.saveUserStateSync) {
+              try {
+                app.saveUserStateSync(JSON.stringify(payload, null, 2));
+              } catch (se) {}
+            }
             const r = await fetch(`${app.engineUrl}/user-state`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -876,7 +911,31 @@
           } catch (e) {}
         };
         if (immediate) run();
-        else _diskSyncTimer = setTimeout(run, 650);
+        else _diskSyncTimer = setTimeout(run, 2000);
+      }
+
+      async function ensureIptvChannelsLoaded() {
+        if (state.iptvChannelsLoaded) return;
+        state.iptvChannelsLoaded = true;
+        try {
+          const kvCh = await CineDB.get('kv', 'channels');
+          if (kvCh && Array.isArray(kvCh.value) && kvCh.value.length) {
+            state.iptvChannels = kvCh.value;
+          } else {
+            const legacy = storage.get('macstream_channels', null);
+            if (Array.isArray(legacy) && legacy.length) {
+              state.iptvChannels = legacy;
+              if (typeof saveChannels === 'function') saveChannels(legacy);
+            }
+          }
+          if (state.xtreamConfig.server && el.headerSubStatus) {
+            el.headerSubStatus.textContent = `${state.xtreamConfig.profileName || 'Xtream'} • ${state.iptvChannels.length} canais IPTV + Cine`;
+          }
+          if (typeof updateIptvCounts === 'function') updateIptvCounts();
+          if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
+            state.iptvCurrentChannelId = state.iptvChannels[0].id;
+          }
+        } catch (e) {}
       }
 
       async function hydrateUserStateFromDisk() {
@@ -1050,14 +1109,22 @@
           el.switchModeCineBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white mac-transition flex items-center gap-1.5';
           clearInterval(state.home.heroTimer);
 
-          populateIptvCategories();
-          setIptvViewMode(state.iptvViewMode || 'workspace', true);
-          renderIptvChannelList();
-          if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
-            state.iptvCurrentChannelId = state.iptvChannels[0].id;
-          }
-          if (state.iptvCurrentChannelId && !el.iptvPrimaryVideo.getAttribute('src') && document.pictureInPictureElement !== el.iptvPrimaryVideo) {
-            playIptvChannelById(state.iptvCurrentChannelId);
+          const initIptvUi = () => {
+            populateIptvCategories();
+            setIptvViewMode(state.iptvViewMode || 'workspace', true);
+            renderIptvChannelList();
+            if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
+              state.iptvCurrentChannelId = state.iptvChannels[0].id;
+            }
+            if (state.iptvCurrentChannelId && !el.iptvPrimaryVideo.getAttribute('src') && document.pictureInPictureElement !== el.iptvPrimaryVideo) {
+              playIptvChannelById(state.iptvCurrentChannelId);
+            }
+            if (typeof startIptvWatchdogLoop === 'function') startIptvWatchdogLoop();
+          };
+          if (!state.iptvChannelsLoaded) {
+            ensureIptvChannelsLoaded().then(initIptvUi);
+          } else {
+            initIptvUi();
           }
         } else {
           // Fecha sempre o ecrã secundário; se o canal principal estiver a dar e Auto-PiP ativo, mantém em Picture-in-Picture
@@ -1079,6 +1146,7 @@
                 if (state.appMode !== 'iptv') {
                   destroyPrimaryIptvEngines();
                   el.iptvPrimaryVideo.pause();
+                  if (typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();
                 }
               }, { once: true });
             }).catch(() => {
@@ -1100,6 +1168,7 @@
           el.switchModeIptvBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white mac-transition flex items-center gap-1.5';
           renderAllSections();
           restartHeroTimer();
+          if (document.pictureInPictureElement !== el.iptvPrimaryVideo && typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();
         }
       }
 
