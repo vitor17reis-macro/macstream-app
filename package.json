@@ -9,6 +9,7 @@
     "start": "electron .",
     "dist": "electron-builder --mac --x64",
     "dist:arm": "electron-builder --mac --arm64",
+    "dist:win": "electron-builder --win --x64",
     "brand": "node scripts/brand-dev.js",
     "test": "node tests/run.js",
     "test:extra": "node tests/extra.js",

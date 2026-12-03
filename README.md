@@ -1,13 +1,22 @@
 # MacStream v3.0.0
 
-Aplicação nativa para **macOS** (Electron) que combina streaming P2P de filmes e séries (WebTorrent + Add-ons Stremio + OpenSubtitles v3) com um leitor completo de **IPTV** (Xtream Codes & M3U, EPG em tempo real, Multi-View e Auto-Remux FFmpeg), otimizada para correr a **60 FPS** no MacBook Air 13".
+Aplicação híbrida de streaming **Cine (P2P/Torrents + TMDB + OpenSubtitles v3)** e **TV Direto (IPTV Xtream Codes & M3U)**, com cliente desktop para **macOS / Windows**, aplicação nativa para **Android TV** (`android-tv/`) e versão web mobile para **iOS** (`ios-pwa/`).
 
 ---
 
-## Instalação / Execução
+## Plataformas Incluídas
 
-- **App empacotada (`.dmg` / `.app`)**:
-  - Abre [dist/MacStream-3.0.0.dmg](dist/MacStream-3.0.0.dmg) e arrasta **MacStream** para a pasta **Aplicações** (ou executa diretamente `dist/mac/MacStream.app`).
+- **macOS (`main.js`, `engine.js`, `renderer/`)**: Electron otimizado para MacBook Air Intel (8 GB RAM), `sandbox: true`, `contextIsolation: true`, cifragem via Keychain (`safeStorage`) e aceleração FFmpeg.
+- **Windows**: Compatível via Electron (`npm run dist:win`).
+- **Android TV (`android-tv/`)**: Aplicação 100% nativa em Java + Media3 ExoPlayer (`SurfaceView`), navegação por comando D-Pad, Safe-Area Overscan, EPG, seletor de qualidade e DoH (Cloudflare + Quad9).
+- **iOS Web App / PWA (`ios-pwa/`)**: Interface mobile adaptada para Safari iPhone com modo horizontal *fullscreen*, gaveta lateral de canais, pesquisa e agrupamento de qualidades.
+
+---
+
+## Instalação / Execução (Desktop)
+
+- **App empacotada (macOS)**:
+  - Abre `dist/MacStream-3.0.0.dmg` e arrasta **MacStream** para **Aplicações**.
 - **Modo de desenvolvimento**:
   ```bash
   npm install
@@ -19,37 +28,35 @@ Aplicação nativa para **macOS** (Electron) que combina streaming P2P de filmes
 ## Funcionalidades Principais
 
 - **Cine (Filmes & Séries)**:
-  - Catálogo TMDB / Cinemeta com pesquisa global (`⌘K`), filtros por género/duração, **Continuar a ver** e Biblioteca pessoal.
-  - 5 add-ons P2P ativos por defeito (*Torrentio*, *MediaFusion*, *Comet*, *ThePirateBay+*, *Peerflix*) + suporte a Magnet links, `.torrent` locais e serviços Debrid.
-  - Cache em disco isolada por episódio/série (`Auto-75%`) e sincronização inteligente de legendas (`OpenSubtitles v3` + `ffsubsync`).
+  - Catálogo TMDB / Cinemeta com pesquisa global (`⌘K`), navegação horizontal no topo, filtros compactos e **Continuar a ver**.
+  - Add-ons P2P + Magnet links + `.torrent` locais + Debrid, com cache isolada por episódio/série, pré-carregamento inteligente (`8 MB/s`, 10 min antes do fim) e sincronização de legendas (`OpenSubtitles v3` + `ffsubsync` + `seekToken`).
 - **TV Direto (IPTV)**:
-  - Suporte a **Xtream Codes** e listas **.M3U** com agrupamento automático de qualidades (`4K`, `FHD`, `HD`, `LOW`).
-  - Auto-Remux FFmpeg (`.ts` → MP4), fallback automático `.m3u8` → `.ts`, Guia EPG em tempo real, **Duplo Ecrã (Multi-View)** e **Modo Teatro**.
+  - Interface unificada estilo Android TV (`🇵🇹 Portugal`, `★ Favoritos`, `📂 Países`), cartões numerados, logos, badge `AO VIVO` e EPG.
+  - Auto-Remux FFmpeg, fallback automático `.m3u8` → `.ts`, proteção `max_connections=1`, navegação por setas (`↑` / `↓`) e Picture-in-Picture (`P`).
 - **Privacidade & Segurança**:
-  - Cifragem de credenciais via Keychain do macOS (`safeStorage`), servidor local autenticado por token, proteção SSRF e **Modo Privado** na barra lateral.
+  - Credenciais cifradas localmente (`safeStorage`), servidor loopback autenticado por token, proteção SSRF e DNS Rebinding, remoção de `Referer`/`Set-Cookie` externos e **Modo Privado**.
 
 ---
 
-## Build macOS
+## Build
 
 ```bash
-# Intel (x64) — MacStream.app
+# macOS Intel (x64)
 npm run dist
 
-# Intel (x64) — Instalador .dmg
-npx electron-builder --mac dmg --x64
-
-# Apple Silicon (arm64)
+# macOS Apple Silicon (arm64)
 npm run dist:arm
+
+# Windows (x64)
+npm run dist:win
 ```
 
 ---
 
-## Testes Automatizados (147 testes)
+## Testes Automatizados (149 testes)
 
 ```bash
-npm test            # 41 testes base (Motor, Segurança, Legendas, IPTV, Privacidade)
-npm run test:extra  # 43 testes complementares (IPC, P2P, Quotas, Codecs, Cleanup)
+npm test             # 41 testes base (Motor, Segurança, Legendas, IPTV, Privacidade)
 npm run test:suite50 # 50 testes (P2P, Streaming/FFmpeg, Legendas, IPTV/EPG, UI)
-npm run test:e2e    # 13 testes End-to-End na janela Electron
+npm run test:extra   # 58 testes complementares (IPC, SSRF, Quotas, Codecs, Cleanup)
 ```
