@@ -31,6 +31,7 @@
     "files": [
       "main.js",
       "engine.js",
+      "engine/**/*",
       "engine-process.js",
       "preload.js",
       "renderer/**/*",

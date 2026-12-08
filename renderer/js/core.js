@@ -1120,6 +1120,13 @@
               playIptvChannelById(state.iptvCurrentChannelId);
             }
             if (typeof startIptvWatchdogLoop === 'function') startIptvWatchdogLoop();
+            if (typeof prefetchSportsAndPtEpg === 'function') {
+              prefetchSportsAndPtEpg();
+              clearInterval(window.__msEpgPrefetchInterval);
+              window.__msEpgPrefetchInterval = setInterval(() => {
+                if (state.appMode === 'iptv') prefetchSportsAndPtEpg();
+              }, 600000);
+            }
           };
           if (!state.iptvChannelsLoaded) {
             ensureIptvChannelsLoaded().then(initIptvUi);

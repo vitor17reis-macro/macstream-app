@@ -389,68 +389,7 @@
       }
 
       // ---- Faixas de áudio e legendas embutidas (ffmpeg faz a leitura do cabeçalho) ----
-      const LANG_PT = { eng: 'Inglês', en: 'Inglês', por: 'Português (PT)', pt: 'Português', pob: 'Português (BR)', pb: 'Português (BR)', spa: 'Espanhol', es: 'Espanhol', fra: 'Francês', fre: 'Francês', deu: 'Alemão', ger: 'Alemão', ita: 'Italiano', jpn: 'Japonês', kor: 'Coreano', rus: 'Russo', und: 'Original' };
-      async function getTracks(info) {
-        const E = window.macstreamApp && window.macstreamApp.engineUrl;
-        if (!E || !info) return null;
-        state.tracks = state.tracks || {};
-        const k = info.infoHash + ':' + info.fileIdx;
-        if (state.tracks[k]) {
-          if (state.tracks[k].duration > 0) {
-            state.engineTrackDuration = state.tracks[k].duration;
-            el.playerDurationTime.textContent = formatTime(pbDur());
-          }
-          return state.tracks[k];
-        }
-        try {
-          const r = await fetch(`${E}/tracks/${info.infoHash}/${info.fileIdx}`);
-          const d = await r.json();
-          if (d && d.ok) {
-            state.tracks[k] = d;
-            if (d.duration > 0) {
-              state.engineTrackDuration = d.duration;
-              el.playerDurationTime.textContent = formatTime(pbDur());
-            }
-
-            try { // memória de idioma de áudio por série + deteção rápida de codecs sem suporte nativo (EAC3/DTS/TrueHD)
-              const pref = getSubPref(); const want = pref && pref.audioLang;
-              const i = want && d.audio ? d.audio.findIndex(a => a.lang === want) : -1;
-              const ctx = state.playingContext;
-              const defAudio = d.audio && (d.audio.find(a => a.def) || d.audio[0]);
-              const needsCompatCodec = defAudio && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(defAudio.codec || '');
-              if (i > 0 && !state.compat && ctx && !ctx.audioPrefTried) {
-                ctx.audioPrefTried = true;
-                showToast('🔊 Faixa de áudio preferida disponível — a mudar…');
-                state.pendingAudio = i; setTimeout(() => switchPlayerEngineMode('compat', pbCur()), 0);
-              } else if (needsCompatCodec && !state.compat && ctx && !ctx.autoCompat && state.activePlayMode === 'engine') {
-                setTimeout(() => {
-                  const v = el.cineVideoPlayer;
-                  if (ctx !== state.playingContext || ctx.autoCompat || state.compat) return;
-                  if (typeof v.webkitAudioDecodedByteCount === 'number' && v.webkitAudioDecodedByteCount === 0 && (v.currentTime > 0.5 || /^(dts|truehd|mlp)$/i.test(defAudio.codec || ''))) {
-                    ctx.autoCompat = true;
-                    state.pendingAudio = 0;
-                    showToast(`🔊 A converter áudio ${defAudio.codec.toUpperCase()} para o teu Mac…`);
-                    const resumePos = pbCur();
-                    switchPlayerEngineMode('compat', resumePos < 4.5 ? 0 : resumePos);
-                  }
-                }, 1400);
-              }
-            } catch (e) {}
-            return d;
-          }
-        } catch (e) {}
-        return null;
-      }
-      function populateAudioSelect(tr, selected) {
-        const wrap = document.getElementById('playerAudioWrap');
-        const sel = document.getElementById('playerAudioSelect');
-        if (!wrap || !sel) return;
-        if (!tr || !tr.audio || tr.audio.length < 2) { wrap.classList.add('hidden'); wrap.classList.remove('flex'); return; }
-        sel.innerHTML = tr.audio.map((a, i) => `<option value="${i}">${esc((LANG_PT[a.lang] || a.title || ('Faixa ' + (i + 1))) + ' • ' + a.codec.toUpperCase() + (a.ch ? ' ' + a.ch : ''))}</option>`).join('');
-        sel.value = String(selected || 0);
-        wrap.classList.remove('hidden');
-        wrap.classList.add('flex');
-      }
+      // LANG_PT, applyPreferredAudioTrack, getTracks e populateAudioSelect em player-tracks.js
 
       async function preloadNextEpisode(ctx) {
         try {
@@ -625,16 +564,22 @@
         clearTimeout(state.startTimer);
         clearTimeout(state.slowTimer);
         state.slowTimer = setTimeout(async () => {
-          // fonte sem peers ou sem dados suficientes ao fim de 8 s: passa automaticamente à fonte seguinte!
+          // só passa à fonte seguinte se estiver mesmo morta (0 peers e sem dados)
           if (token !== state.playToken || v.readyState >= 1) return;
           const t = state.lastTel || {};
-          if ((t.peers === 0 || (t.downloaded || 0) < 64 * 1024 || (t.mbps != null && t.mbps < 0.10)) && (await tryNextSource('lenta'))) return;
-        }, 8000);
+          if (t.peers === 0 && (t.downloaded || 0) < 64 * 1024 && (await tryNextSource('lenta'))) return;
+        }, 12000);
         state.startTimer = setTimeout(async () => {
           if (token !== state.playToken || v.readyState >= 1) return;
+          const t = state.lastTel || {};
+          // Se já está a descarregar ativamente, não deitar fora o progresso
+          if ((t.downloaded || 0) >= 256 * 1024 || (t.mbps != null && t.mbps >= 0.05)) {
+            showToast('A carregar ficheiro… (a manter fonte atual)');
+            return;
+          }
           if (await tryNextSource('arranque')) return;
           showEngineHelp('Esta fonte não arrancou a tempo. Tenta outra vez ou escolhe outra fonte da lista.');
-        }, 25000);
+        }, 35000);
         v.onerror = async () => {
           if (token !== state.playToken) return;
           const ctx = state.playingContext || {};
@@ -1371,11 +1316,7 @@
             return;
           }
           const cineMatches = state.catalog.filter(c => String(c.title).toLowerCase().includes(q) || String(c.cast || '').toLowerCase().includes(q)).slice(0, 5);
-          const iptvMatches = (state.iptvChannels || []).filter(ch =>
-            String(ch.name || '').toLowerCase().includes(q) ||
-            String(ch.category || '').toLowerCase().includes(q) ||
-            (ch.epgNow && String(ch.epgNow.title || '').toLowerCase().includes(q))
-          ).slice(0, 4);
+          const iptvMatches = (typeof searchIptvIndex === 'function' ? searchIptvIndex(q) : []).slice(0, 5);
           const cachedMatches = (state.episodeCacheItems || []).filter(ci =>
             String(ci.title || '').toLowerCase().includes(q) ||
             String(ci.name || '').toLowerCase().includes(q)
@@ -1473,8 +1414,13 @@
           }));
           box.classList.remove('hidden');
         };
+        let _suggestTimer = null;
+        const renderDebounced = () => {
+          clearTimeout(_suggestTimer);
+          _suggestTimer = setTimeout(render, 110);
+        };
         input.addEventListener('focus', render);
-        input.addEventListener('input', render);
+        input.addEventListener('input', renderDebounced);
         input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 120));
         input.addEventListener('keydown', (ev) => {
           if (ev.key === 'Escape') box.classList.add('hidden');
@@ -1597,8 +1543,8 @@
         } else btn.classList.add('hidden');
         // Cartão "A seguir": nos últimos 25 s
         if (ctx.item.type === 'series' && dur > 600 && dur - cur <= 25 && !ctx.upNextShown) { ctx.upNextShown = true; triggerUpNextEpisodePrompt(); }
-        // Auto-Preload do Próximo Episódio aos 75% do episódio (ou últimos 10 min) para Binge-Watching em 0ms!
-        if (ctx.item.type === 'series' && dur > 300 && ((cur / dur) >= 0.75 || (dur - cur) < 600) && !ctx.preloadStarted) {
+        // Auto-Preload do Próximo Episódio: logo aos 0% em episódios < 30 min, ou nos últimos 30 min em episódios maiores!
+        if (ctx.item.type === 'series' && dur > 0 && (dur < 1800 || (dur - cur) <= 1800) && !ctx.preloadStarted) {
           ctx.preloadStarted = true;
           preloadNextEpisode(ctx);
         }
@@ -1711,16 +1657,22 @@
           }
         });
         const wrap = document.getElementById('playerSeekWrap'), tip = document.getElementById('playerSeekTip');
+        let seekTipRaf = 0;
         wrap.addEventListener('mousemove', (ev) => {
-          const r = wrap.getBoundingClientRect(), d = pbDur();
-          if (!(d > 0)) return;
-          const x = Math.max(0, Math.min(r.width, ev.clientX - r.left));
-          const hoverSec = (x / r.width) * d;
-          const cState = getCachePieceStateAt(hoverSec);
-          const cTag = cState === 'disk' ? ' • 🟢 Em Cache no Disco' : (cState === 'part' ? ' • 🟠 A transferir' : ' • ⚪ Na rede');
-          tip.textContent = `${formatTime(hoverSec)}${cTag}`;
-          tip.style.left = x + 'px';
-          tip.classList.remove('hidden');
+          if (seekTipRaf) return;
+          const clientX = ev.clientX;
+          seekTipRaf = requestAnimationFrame(() => {
+            seekTipRaf = 0;
+            const r = wrap.getBoundingClientRect(), d = pbDur();
+            if (!(d > 0)) return;
+            const x = Math.max(0, Math.min(r.width, clientX - r.left));
+            const hoverSec = (x / r.width) * d;
+            const cState = getCachePieceStateAt(hoverSec);
+            const cTag = cState === 'disk' ? ' • 🟢 Em Cache no Disco' : (cState === 'part' ? ' • 🟠 A transferir' : ' • ⚪ Na rede');
+            tip.textContent = `${formatTime(hoverSec)}${cTag}`;
+            tip.style.left = x + 'px';
+            tip.classList.remove('hidden');
+          });
         });
         wrap.addEventListener('mouseleave', () => tip.classList.add('hidden'));
         // --- A carregar devagar? Diz porquê ---

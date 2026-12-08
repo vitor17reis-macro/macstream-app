@@ -123,16 +123,41 @@
           iptvHeaderFoldersBtn.addEventListener('click', () => el.toggleIptvSidebarBtn.click());
         }
 
-        // Pílulas rápidas estilo Android TV (🇵🇹 Portugal | ★ Favoritos | 📂 Países)
+        // Pílulas rápidas estilo Android TV (🇵🇹 Portugal | ⚽ Desporto | ★ Favoritos | 📂 Países)
         const tabPtBtn = document.getElementById('iptvTabPortugalBtn');
+        const tabSportsBtn = document.getElementById('iptvTabSportsBtn');
         const tabFavsBtn = document.getElementById('iptvTabFavsBtn');
         const tabGroupsBtn = document.getElementById('iptvTabGroupsBtn');
+        const sportsCountryBar = document.getElementById('iptvSportsCountryBar');
         window.__msSyncIptvTabPills = () => {
           const t = state.iptvNavTab || 'pt';
           if (tabPtBtn) tabPtBtn.classList.toggle('active', t === 'pt');
+          if (tabSportsBtn) tabSportsBtn.classList.toggle('active', t === 'sports');
           if (tabFavsBtn) tabFavsBtn.classList.toggle('active', t === 'favs');
           if (tabGroupsBtn) tabGroupsBtn.classList.toggle('active', t === 'groups');
+          if (sportsCountryBar) sportsCountryBar.classList.toggle('hidden', t !== 'sports');
         };
+        if (tabSportsBtn) {
+          tabSportsBtn.addEventListener('click', () => {
+            state.iptvNavTab = 'sports';
+            state.iptvSportsCountry = state.iptvSportsCountry || 'ALL';
+            window.__msSyncIptvTabPills();
+            renderIptvChannelList();
+            if (typeof prefetchSportsAndPtEpg === 'function') prefetchSportsAndPtEpg();
+          });
+        }
+        document.querySelectorAll('[data-sports-country]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.iptvSportsCountry = btn.getAttribute('data-sports-country') || 'ALL';
+            document.querySelectorAll('[data-sports-country]').forEach(b => {
+              const act = b.getAttribute('data-sports-country') === state.iptvSportsCountry;
+              b.classList.toggle('active', act);
+              b.classList.toggle('text-white', act);
+              b.classList.toggle('text-slate-200', !act);
+            });
+            renderIptvChannelList();
+          });
+        });
         if (tabPtBtn) {
           tabPtBtn.addEventListener('click', () => {
             state.iptvNavTab = 'pt';
@@ -734,6 +759,11 @@
           });
         });
 
+        const toggleThemeBtn = document.getElementById('toggleThemeBtn');
+        if (toggleThemeBtn && typeof window.toggleEditorialTheme === 'function') {
+          toggleThemeBtn.addEventListener('click', () => window.toggleEditorialTheme());
+        }
+
         el.brandHomeBtn.addEventListener('click', () => {
           state.forceShowExplorer = false;
           const firstDock = document.querySelector('[data-nav="discover"]');
@@ -764,15 +794,31 @@
           state.searchQuery = val;
           if (val.trim().length < 3 && state.searchCommitted) { state.searchCommitted = ''; CAT.fallbacks = []; }
           if (state.appMode === 'iptv') {
-            state.iptvRenderLimit = 300;
-            renderIptvChannelList();
+            // Debounce curto + só 60 cartões enquanto se escreve: elimina o lag no teclado
+            state.iptvRenderLimit = val.trim() ? 60 : 300;
+            clearTimeout(window.__msIptvSearchTimer);
+            window.__msIptvSearchTimer = setTimeout(() => {
+              requestAnimationFrame(() => renderIptvChannelList());
+            }, 90);
           } else {
-            renderCatalogGrid();
-            renderHomeRows();
+            clearTimeout(window.__msCineRenderTimer);
+            window.__msCineRenderTimer = setTimeout(() => {
+              renderCatalogGrid();
+              if (!val.trim()) renderHomeRows();
+            }, 45);
             clearTimeout(searchDebounceTimer);
-            if (val.trim().length >= 3) {
-              searchDebounceTimer = setTimeout(() => performLiveMetaSearch(val.trim()), 420);
+            if (val.trim().length >= 2) {
+              searchDebounceTimer = setTimeout(() => performLiveMetaSearch(val.trim()), 180);
             }
+          }
+        });
+
+        // Ao focar a pesquisa garante canais carregados (lazy-load) e EPG de Desporto/Portugal pré-carregado
+        el.globalSearchInput.addEventListener('focus', () => {
+          if (typeof ensureIptvChannelsLoaded === 'function') {
+            ensureIptvChannelsLoaded().then(() => {
+              if (typeof prefetchSportsAndPtEpg === 'function') prefetchSportsAndPtEpg();
+            });
           }
         });
 

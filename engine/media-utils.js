@@ -1,4 +1,34 @@
+'use strict';
 const fs = require("fs");
+const http = require("http");
+const https = require("https");
+const zlib = require("zlib");
+
+const TRACKERS = [
+  'udp://tracker.opentrackr.org:1337/announce',
+  'udp://open.stealth.si:80/announce',
+  'udp://tracker.torrent.eu.org:451/announce',
+  'udp://exodus.desync.com:6969/announce',
+  'udp://open.demonii.com:1337/announce',
+  'udp://tracker.tiny-vps.com:6969/announce',
+  'udp://explodie.org:6969/announce',
+  'udp://tracker.dler.org:6969/announce',
+  'udp://opentracker.i2p.rocks:6969/announce',
+  'udp://udp.tracker.projectk.org:23333/announce',
+  'udp://tracker.openbittorrent.com:6969/announce',
+  'udp://tracker.moeking.me:6969/announce',
+  'udp://retracker.lanta-net.ru:2710/announce',
+  'udp://bt1.archive.org:6969/announce',
+  'https://tracker.tamersunion.org:443/announce',
+  'https://tracker.loligirl.cn:443/announce'
+];
+
+function extractInfoHash(input) {
+  if (typeof input !== 'string') return null;
+  const m40 = input.match(/(?:btih:|^)([a-fA-F0-9]{40})(?:&|$)/i);
+  if (m40) return m40[1].toLowerCase();
+  return null;
+}
 
 function parseEpisodeCodesFromText(str) {
   const s = String(str || '');
@@ -452,4 +482,23 @@ function parseTracksFromStderr(err) {
   return { ok: duration > 0 || audio.length > 0, duration, audio, subs, video, chapters, intro };
 }
 
-module.exports = { parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr };
+module.exports = {
+  TRACKERS,
+  extractInfoHash,
+  parseEpisodeCodesFromText,
+  fileHasConflictingEpisode,
+  parseSilencedetectToSpeech,
+  detectIntroFromSilenceLog,
+  httpsJsonGet,
+  computeOsdbHashFromBuffers,
+  computeOsdbHashFromDiskFile,
+  fileMatchesEpisode,
+  buildCleanInput,
+  isValidTorrentBuffer,
+  httpGetFollowRedirects,
+  torrentBufCache,
+  pendingBufWaiters,
+  notifyTorrentBufWaiters,
+  fetchCachedTorrentBuffer,
+  parseTracksFromStderr
+};

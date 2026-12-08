@@ -310,7 +310,7 @@
               <div class="absolute top-2 left-2.5 flex items-center gap-1.5">
                 ${cInfo ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 font-mono font-bold text-[10px] shadow-sm">⚡ ${cachePct}%</span>` : ''}
               </div>
-              <div class="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div class="absolute top-2 right-2 flex items-center gap-1 opacity-85 hover:opacity-100 transition-opacity">
                 <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 text-emerald-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto">✓</button>
                 <button type="button" class="remove-progress-btn w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-slate-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Remover de Continuar a Ver">✕</button>
               </div>
@@ -1083,17 +1083,7 @@
       // =======================================================================
       // 7b. PÁGINA INICIAL: SUGESTÕES, TENDÊNCIAS E GOSTOS
       // =======================================================================
-      const GENRE_PT = { Action: 'Ação', Adventure: 'Aventura', Animation: 'Animação', Comedy: 'Comédia', Crime: 'Crime', Documentary: 'Documentário', Drama: 'Drama', Family: 'Família', Fantasy: 'Fantasia', History: 'História', Horror: 'Terror', Music: 'Música', Musical: 'Musical', Mystery: 'Mistério', Romance: 'Romance', 'Sci-Fi': 'Ficção Científica', 'Science Fiction': 'Ficção Científica', Thriller: 'Suspense', War: 'Guerra', Western: 'Western', Biography: 'Biografia', Sport: 'Desporto' };
-      const ptG = (g) => GENRE_PT[g] || g;
-      const MOODS = [
-        { id: 'rir', emoji: '😂', label: 'Rir', genres: ['Comedy'] },
-        { id: 'tensao', emoji: '😱', label: 'Tensão', genres: ['Thriller', 'Horror'] },
-        { id: 'pensar', emoji: '🧠', label: 'Pensar', genres: ['Mystery', 'Sci-Fi'] },
-        { id: 'romance', emoji: '💞', label: 'Romance', genres: ['Romance'] },
-        { id: 'aventura', emoji: '🚀', label: 'Aventura', genres: ['Adventure', 'Action'] },
-        { id: 'familia', emoji: '👨‍👩‍👧', label: 'Família', genres: ['Family', 'Animation'] }
-      ];
-      const TASTE_GENRES = ['Action', 'Comedy', 'Drama', 'Thriller', 'Sci-Fi', 'Romance', 'Horror', 'Animation', 'Crime', 'Fantasy', 'Documentary', 'Adventure'];
+      // Constantes GENRE_PT, ptG, MOODS, TASTE_GENRES, lsGet, lsSet, greetingText, defaultMood em catalog-constants.js
       state.home = { mem: {}, known: storage.get('ms_known', {}), token: 0, mood: null, heroList: [], heroIdx: 0, heroTimer: null };
 
       // Fallback de imagens sem handlers inline (evita injeção no contexto JS do atributo)
@@ -1108,20 +1098,6 @@
           if (t.parentElement) t.parentElement.textContent = t.dataset.mono;
         }
       }, true);
-      function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
-      function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-
-      function greetingText() {
-        const h = new Date().getHours();
-        return h < 6 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
-      }
-      function defaultMood() {
-        const d = new Date(), h = d.getHours(), wk = d.getDay() === 0 || d.getDay() === 6;
-        if (h >= 22 || h < 5) return 'rir';
-        if (wk && h >= 9 && h < 18) return 'familia';
-        if (wk) return 'aventura';
-        return h >= 18 ? 'tensao' : 'pensar';
-      }
 
       async function fetchPool(kind, type, extra) {
         const key = `home:${type}:${kind}:${extra || ''}`;
@@ -1231,7 +1207,90 @@
       function mkRow(title, subtitle, items, o = {}) {
         if (!items || !items.length) return null;
         const sec = document.createElement('section');
-        sec.className = 'space-y-2';
+        sec.className = 'space-y-3';
+
+        // 1) Top 10 em Índice Suíço (2 colunas x 5 linhas)
+        if (o.numbered) {
+          sec.innerHTML = `
+            <div class="flex items-baseline justify-between pb-2 border-b" style="border-color:var(--ms-hairline)">
+              <div class="flex items-baseline gap-3">
+                <span class="font-mono text-xs font-bold" style="color:var(--ms-accent)">TOP 10</span>
+                <h2 class="text-2xl font-normal tracking-tight">${esc(title)}</h2>
+              </div>
+              ${subtitle ? `<span class="font-mono text-[10px] uppercase tracking-wider opacity-60">${esc(subtitle)}</span>` : ''}
+            </div>
+            <div class="ms-top10-grid"></div>`;
+          const grid = sec.querySelector('.ms-top10-grid');
+          items.slice(0, o.limit || 10).forEach((raw, i) => {
+            const it = raw.item || raw;
+            const row = document.createElement('div');
+            row.className = 'ms-top10-row';
+            const g = Array.isArray(it.genres) && it.genres.length ? ptG(it.genres[0]) : '';
+            const meta = [it.year, g].filter(Boolean).join(' · ');
+            row.innerHTML = `
+              <span class="ms-top10-idx font-mono">${String(i + 1).padStart(2, '0')}</span>
+              <div class="ms-top10-mini"><img src="${esc(it.poster || '')}" alt="" loading="lazy" /></div>
+              <div class="flex-1 min-w-0">
+                <div class="font-semibold text-sm truncate" style="font-family:'Space Grotesk',sans-serif">${esc(it.title || '')}</div>
+                <div class="text-xs opacity-65 truncate">${esc(meta)}</div>
+              </div>
+              <span class="font-mono text-[11px] opacity-75 shrink-0">${it.imdbRating ? `★ ${esc(it.imdbRating)}` : ''}</span>`;
+            row.addEventListener('click', () => openDetailModal(it));
+            grid.appendChild(row);
+          });
+          return sec;
+        }
+
+        // 2) Dossier Editorial Assimétrico (1 destaque à esquerda + grelha 2x2 à direita)
+        if (o.dossier && items.length >= 5) {
+          const lead = items[0].item || items[0];
+          const rest = items.slice(1, 5).map(x => x.item || x);
+          const leadBg = lead.background || lead.poster || '';
+          sec.innerHTML = `
+            <div class="flex items-baseline justify-between pb-2 border-b" style="border-color:var(--ms-hairline)">
+              <div class="flex items-baseline gap-3">
+                <span class="font-mono text-xs font-bold" style="color:var(--ms-accent)">DOSSIER</span>
+                <h2 class="text-2xl font-normal tracking-tight">${esc(title)}</h2>
+              </div>
+              ${subtitle ? `<span class="font-mono text-[10px] uppercase tracking-wider opacity-60">${esc(subtitle)}</span>` : ''}
+            </div>
+            <div class="ms-dossier-grid">
+              <div class="ms-dossier-lead">
+                <div>
+                  <div class="font-mono text-[10px] uppercase tracking-widest mb-2" style="color:var(--ms-accent)">● ESCOLHA PRINCIPAL ${lead.imdbRating ? `· ${esc(lead.imdbRating)} IMDB` : ''}</div>
+                  <h3 class="text-3xl sm:text-4xl font-normal tracking-tight mb-2" style="font-family:'Instrument Serif',Georgia,serif">${esc(lead.title || '')}</h3>
+                  <p class="text-xs sm:text-sm opacity-75 line-clamp-2 max-w-md">${esc(lead.description || '')}</p>
+                </div>
+                <div class="ms-dossier-lead-img cursor-pointer"><img src="${esc(leadBg)}" alt="" loading="lazy" /></div>
+                <div class="flex items-center gap-2.5">
+                  <button type="button" class="ms-dossier-play px-4 py-2 font-mono text-[10px] uppercase tracking-wider font-semibold" style="background:var(--ms-ink);color:var(--ms-bg);border:1px solid var(--ms-ink)">▶ Ver agora</button>
+                  <button type="button" class="ms-dossier-det px-4 py-2 font-mono text-[10px] uppercase tracking-wider border" style="background:var(--ms-surface);color:var(--ms-ink);border-color:var(--ms-hairline)">Detalhes</button>
+                </div>
+              </div>
+              <div class="ms-dossier-subgrid"></div>
+            </div>`;
+          sec.querySelector('.ms-dossier-lead-img').addEventListener('click', () => openDetailModal(lead));
+          sec.querySelector('.ms-dossier-det').addEventListener('click', () => openDetailModal(lead));
+          sec.querySelector('.ms-dossier-play').addEventListener('click', () => openDetailModal(lead));
+          const subgrid = sec.querySelector('.ms-dossier-subgrid');
+          rest.forEach((it, idx) => {
+            const sub = document.createElement('div');
+            sub.className = 'ms-dossier-subitem';
+            const g = Array.isArray(it.genres) && it.genres.length ? ptG(it.genres[0]) : '';
+            sub.innerHTML = `
+              <div class="font-mono text-[9px] uppercase tracking-widest" style="color:var(--ms-accent)">0${idx + 1} ${it.imdbRating ? `· ${esc(it.imdbRating)} IMDB` : ''}</div>
+              <div>
+                <div class="font-bold text-sm truncate" style="font-family:'Space Grotesk',sans-serif">${esc(it.title || '')}</div>
+                <div class="text-xs opacity-65 truncate">${esc([it.year, g].filter(Boolean).join(' · '))}</div>
+              </div>
+              <div class="font-mono text-[9px] uppercase tracking-widest opacity-65">▶ VER AGORA</div>`;
+            sub.addEventListener('click', () => openDetailModal(it));
+            subgrid.appendChild(sub);
+          });
+          return sec;
+        }
+
+        // 3) Galeria padrão
         sec.innerHTML = `
           <div class="flex items-end justify-between gap-3">
             <div><h2 class="text-sm font-bold text-white tracking-tight">${esc(title)}</h2>${subtitle ? `<p class="text-[11px] text-slate-400">${esc(subtitle)}</p>` : ''}</div>
@@ -1244,7 +1303,7 @@
           <div class="home-row snap-x"></div>`;
         const strip = sec.querySelector('.home-row');
         items.slice(0, o.limit || 16).forEach((it, i) => {
-          const card = mkItemCard(it.item || it, { rank: o.numbered ? i + 1 : 0, badge: it.badge || '', ep: it.ep || null });
+          const card = mkItemCard(it.item || it, { rank: 0, badge: it.badge || '', ep: it.ep || null });
           strip.appendChild(card);
         });
         sec.querySelector('.row-prev-btn').addEventListener('click', () => strip.scrollBy({ left: -580, behavior: 'smooth' }));
@@ -1352,6 +1411,7 @@
 
             // 3) Porque viste X (sem repetir os mesmos títulos entre filas)
             const seenBecauseIds = new Set();
+            let usedDossier = false;
             prof.hist.slice(0, 2).forEach(h => {
               const hg = h.item.genres || [];
               const sim = unseen.filter(it => it.type === h.item.type && it.imdbId !== h.item.imdbId && !seenBecauseIds.has(it.imdbId))
@@ -1359,7 +1419,7 @@
                 .filter(x => x.n >= Math.min(2, hg.length || 1))
                 .sort((a, b) => (b.n - a.n) || (b.r - a.r)).map(x => x.it);
               sim.slice(0, 14).forEach(it => seenBecauseIds.add(it.imdbId));
-              add(mkRow(`Porque viste ${h.item.title}`, hg.slice(0, 3).map(ptG).join(' • '), sim));
+              add(mkRow(`Porque viste ${h.item.title}`, hg.slice(0, 3).map(ptG).join(' • '), sim, { dossier: usedDossier === false && (usedDossier = true) }));
             });
           } else {
             add(mkRow('As mais bem avaliadas para começar', '', unseen.filter(it => parseFloat(it.rating) >= 7.8)));
@@ -1377,20 +1437,38 @@
           const moodItems = dedupe(moodPools.flat()).filter(it => !prof.seen.has(it.imdbId)).sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
           const d = new Date();
           const dayName = d.toLocaleDateString('pt-PT', { weekday: 'long' });
-          const moodRow = mkRow(`Humor de hoje: ${mood.emoji} ${mood.label}`, `${dayName[0].toUpperCase() + dayName.slice(1)}, ${d.getHours() >= 20 ? 'à noite' : d.getHours() >= 12 ? 'à tarde' : 'de manhã'} — escolhe o teu estado`, moodItems);
-          if (moodRow) {
-            const extra = moodRow.querySelector('.row-extra');
+          const buildMoodRow = (activeMood, items) => {
+            const row = mkRow(`Humor de hoje: ${activeMood.emoji} ${activeMood.label}`, `${dayName[0].toUpperCase() + dayName.slice(1)}, ${d.getHours() >= 20 ? 'à noite' : d.getHours() >= 12 ? 'à tarde' : 'de manhã'} — escolhe o teu estado`, items);
+            if (!row) return null;
+            const extra = row.querySelector('.row-extra');
             MOODS.forEach(m => {
               const b = document.createElement('button');
               b.type = 'button';
               b.title = m.label;
-              b.className = 'px-2 py-1 rounded-lg text-sm border mac-border ' + (m.id === mood.id ? 'bg-indigo-600' : 'bg-[#131825] hover:bg-slate-800');
-              b.textContent = m.emoji;
-              b.addEventListener('click', () => { state.home.mood = m.id; renderHomeRows(); });
+              b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium border mac-border cursor-pointer transition-colors ' + (m.id === activeMood.id ? 'bg-indigo-600 text-white' : 'bg-[#131825] hover:bg-slate-800');
+              b.textContent = `${m.emoji} ${m.label}`;
+              b.addEventListener('click', async () => {
+                if (state.home.mood === m.id) return;
+                state.home.mood = m.id;
+                extra.querySelectorAll('button').forEach(btn => {
+                  const isAct = btn === b;
+                  btn.classList.toggle('bg-indigo-600', isAct);
+                  btn.classList.toggle('text-white', isAct);
+                  btn.classList.toggle('bg-[#131825]', !isAct);
+                  btn.classList.toggle('hover:bg-slate-800', !isAct);
+                });
+                const pools = await Promise.all(m.genres.flatMap(g => [fetchPool('top', 'movie', 'genre=' + encodeURIComponent(g)), fetchPool('top', 'series', 'genre=' + encodeURIComponent(g))]));
+                if (token !== state.home.token || state.home.mood !== m.id) return;
+                const nextItems = dedupe(pools.flat()).filter(it => !prof.seen.has(it.imdbId)).sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+                const nextRow = buildMoodRow(m, nextItems);
+                if (nextRow && row.parentNode) row.replaceWith(nextRow);
+              });
               extra.appendChild(b);
             });
-            add(moodRow);
-          }
+            return row;
+          };
+          const moodRow = buildMoodRow(mood, moodItems);
+          if (moodRow) add(moodRow);
 
           // 6) Na tua lista
           const queued = Object.values(state.libraryMap).filter(it => !Object.values(state.watchProgressMap).some(r => r.imdbId === it.imdbId));
@@ -2521,14 +2599,19 @@
           const dir = list.find(s => s.directUrl && (!prefRes || s.resolution === prefRes)) || list.find(s => s.directUrl);
           if (dir) return dir;
         }
+        const isHevc = (s) => /\b(x265|h\.?265|hevc)\b/i.test(`${s.title || ''} ${s.filename || ''}`);
         const hdHealthy = list.filter(s => (!s.isPack || Number.isInteger(s.fileIdx)) && (s.resolution === '1080p' || s.resolution === '720p') && (s.directUrl || (s.seeders || 0) >= 5));
         if (hdHealthy.length) {
-          return [...hdHealthy].sort((a, b) => ((b.speedScore || 0) * (b.resolution === (prefRes || '1080p') ? 1.2 : 1.0)) - ((a.speedScore || 0) * (a.resolution === (prefRes || '1080p') ? 1.2 : 1.0)))[0];
+          const nonHevc = hdHealthy.filter(s => !isHevc(s));
+          const pool = nonHevc.length ? nonHevc : hdHealthy;
+          return [...pool].sort((a, b) => ((b.speedScore || 0) * (b.resolution === (prefRes || '1080p') ? 1.2 : 1.0)) - ((a.speedScore || 0) * (a.resolution === (prefRes || '1080p') ? 1.2 : 1.0)))[0];
         }
         const targetRes = prefRes || '1080p';
         const sameRes = list.filter(s => s.resolution === targetRes);
         const cand = sameRes.length ? sameRes : list;
-        return [...cand].sort((a, b) => (b.speedScore || 0) - (a.speedScore || 0))[0];
+        const candNonHevc = cand.filter(s => !isHevc(s));
+        const finalPool = candNonHevc.length ? candNonHevc : cand;
+        return [...finalPool].sort((a, b) => (b.speedScore || 0) - (a.speedScore || 0))[0];
       }
 
       // Obtém o ficheiro .torrent via fetch nativo do Chromium (ultrapassa Cloudflare/TLS) e injeta no motor local!

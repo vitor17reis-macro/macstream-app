@@ -68,7 +68,10 @@
       }
 
       function mountSubtitleTrack(entry, show) {
-        if (entry.trackEl) { try { entry.trackEl.remove(); } catch (e) {} }
+        if (entry.trackEl) {
+          try { if (entry.trackEl.track) entry.trackEl.track.mode = 'disabled'; } catch (e) {}
+          try { entry.trackEl.remove(); } catch (e) {}
+        }
         if (entry.url) { try { URL.revokeObjectURL(entry.url); } catch (e) {} state.subtitleUrls = (state.subtitleUrls || []).filter(x => x !== entry.url); }
         const baseOff = (entry.code === state.activeSubCode && state.activeSubOffset != null) ? state.activeSubOffset : (entry.offset || 0);
         if (baseOff !== entry.offset) entry.offset = baseOff;
@@ -106,12 +109,16 @@
             }
           } catch (e) {}
         };
-        trackEl.addEventListener('load', fixCues);
+        trackEl.addEventListener('load', () => {
+          fixCues();
+          enforceSubtitleSelection();
+        });
         el.cineVideoPlayer.appendChild(trackEl);
-        trackEl.track.mode = show ? 'showing' : 'disabled';
-        fixCues();
         entry.trackEl = trackEl;
         entry.textTrack = trackEl.track;
+        trackEl.track.mode = show ? 'showing' : 'disabled';
+        if (show) enforceSubtitleSelection(entry.code);
+        fixCues();
       }
 
       function normSubLang(raw) {
@@ -154,9 +161,21 @@
       function enforceSubtitleSelection(codeArg) {
         const code = codeArg || el.subtitleTrackSelect.value;
         const sel = code && code !== 'off' ? state.subtitleTracks.find(t => t.code === code) : null;
+        const validEls = new Set((state.subtitleTracks || []).map(t => t.trackEl).filter(Boolean));
+        try {
+          el.cineVideoPlayer.querySelectorAll('track').forEach(trEl => {
+            if (!validEls.has(trEl)) {
+              try { if (trEl.track) trEl.track.mode = 'disabled'; } catch (e) {}
+              try { trEl.remove(); } catch (e) {}
+            }
+          });
+        } catch (e) {}
         const list = el.cineVideoPlayer.textTracks;
+        let shownCount = 0;
         for (let i = 0; i < list.length; i++) {
-          const want = sel && sel.textTrack === list[i] ? 'showing' : 'disabled';
+          const isMatch = Boolean(sel && sel.textTrack === list[i] && shownCount === 0);
+          if (isMatch) shownCount++;
+          const want = isMatch ? 'showing' : 'disabled';
           if (list[i].mode !== want) list[i].mode = want;
         }
       }
@@ -384,7 +403,9 @@
         }
 
         const pairEps = Array.from(new Set([...matchedUnit.pairEps, ...fileMultiEps])).sort((a, b) => a - b);
-        const dvdEp = matchedUnit.dvdEp;
+        const hasExplicitSingleCode = matchedUnit.pairEps.length === 1 && fileMultiEps.length === 0 &&
+          new RegExp(`\\bS0*${sTarget}[._\\s-]*E0*${eTarget}\\b`, 'i').test(String(refFileName || ''));
+        const dvdEp = hasExplicitSingleCode ? eTarget : matchedUnit.dvdEp;
         const primaryTvdbEp = pairEps[0];
         const hasSeasonShift = Boolean(dvdEp !== eTarget || pairEps.length > 1 || units.some(u => u.pairEps.length > 1));
         const allowedEps = Array.from(new Set([dvdEp, ...pairEps]));

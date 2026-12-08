@@ -11,25 +11,6 @@ const path = require('path');
 const { spawn } = require('child_process');
 const WebTorrent = require('webtorrent');
 
-const TRACKERS = [
-  'udp://tracker.opentrackr.org:1337/announce',
-  'udp://open.stealth.si:80/announce',
-  'udp://tracker.torrent.eu.org:451/announce',
-  'udp://exodus.desync.com:6969/announce',
-  'udp://open.demonii.com:1337/announce',
-  'udp://tracker.tiny-vps.com:6969/announce',
-  'udp://explodie.org:6969/announce',
-  'udp://tracker.dler.org:6969/announce',
-  'udp://opentracker.i2p.rocks:6969/announce',
-  'udp://udp.tracker.projectk.org:23333/announce',
-  'udp://tracker.openbittorrent.com:6969/announce',
-  'udp://tracker.moeking.me:6969/announce',
-  'udp://retracker.lanta-net.ru:2710/announce',
-  'udp://bt1.archive.org:6969/announce',
-  'https://tracker.tamersunion.org:443/announce',
-  'https://tracker.loligirl.cn:443/announce'
-];
-
 const VIDEO_RE = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts)$/i;
 const SUB_FILE_RE = /\.(srt|vtt|ass|ssa)$/i;
 const MIME = {
@@ -37,14 +18,30 @@ const MIME = {
   mkv: 'video/x-matroska', avi: 'video/x-msvideo', ogv: 'video/ogg', ts: 'video/mp2t', m2ts: 'video/mp2t'
 };
 
-function extractInfoHash(input) {
-  if (typeof input !== 'string') return null;
-  const m40 = input.match(/(?:btih:|^)([a-fA-F0-9]{40})(?:&|$)/i);
-  if (m40) return m40[1].toLowerCase();
-  return null;
-}
-
-const { parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr } = require("./engine/media-utils");
+const {
+  TRACKERS,
+  extractInfoHash,
+  parseEpisodeCodesFromText,
+  fileHasConflictingEpisode,
+  parseSilencedetectToSpeech,
+  detectIntroFromSilenceLog,
+  httpsJsonGet,
+  computeOsdbHashFromBuffers,
+  computeOsdbHashFromDiskFile,
+  fileMatchesEpisode,
+  buildCleanInput,
+  isValidTorrentBuffer,
+  httpGetFollowRedirects,
+  torrentBufCache,
+  pendingBufWaiters,
+  notifyTorrentBufWaiters,
+  fetchCachedTorrentBuffer,
+  parseTracksFromStderr
+} = require("./engine/media-utils");
+const { createUserStateStore } = require("./engine/user-state");
+const { createSsrfGuard } = require("./engine/ssrf-guard");
+const { createIptvHandler } = require("./engine/iptv-proxy");
+const { createCacheHelpers } = require("./engine/cache-manager");
 
 function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', onRequestTorrentBuf = null } = {}) {
   const SELF = `http://127.0.0.1:${port}${token ? '/' + token : ''}`;
@@ -141,272 +138,36 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   // proteção estrita contra substituição acidental entre títulos diferentes!
   // =========================================================================
   const CACHE_STATE_PATH = path.join(DL_DIR, 'cache-state.json');
-  const USER_STATE_PATH = path.join(DL_DIR, 'user-state.json');
-  const BACKUP_NAME_RE = /^user-state-\d{4}-\d{2}-\d{2}\.json$/;
-
-  function listAutoBackups() {
-    try {
-      if (!fs.existsSync(BACKUP_DIR)) return [];
-      return fs.readdirSync(BACKUP_DIR)
-        .filter(n => BACKUP_NAME_RE.test(n))
-        .map(name => {
-          try {
-            const st = fs.statSync(path.join(BACKUP_DIR, name));
-            return { name, size: st.size, mtime: st.mtimeMs };
-          } catch (e) { return null; }
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.name.localeCompare(a.name));
-    } catch (e) { return []; }
-  }
-
-  function hasMeaningfulUserState(st) {
-    if (!st || typeof st !== 'object') return false;
-    return Object.keys(st.watchProgressMap || {}).length > 0
-      || Object.keys(st.libraryMap || {}).length > 0
-      || (Array.isArray(st.iptvFavorites) && st.iptvFavorites.length > 0);
-  }
-
-  function sanitizeUserStateObject(raw) {
-    const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    const out = {
-      watchProgressMap: sanitizeStateMap(r.watchProgressMap),
-      libraryMap: sanitizeStateMap(r.libraryMap),
-      iptvFavorites: Array.isArray(r.iptvFavorites) ? r.iptvFavorites.slice(0, 5000) : [],
-      iptvHistory: Array.isArray(r.iptvHistory) ? r.iptvHistory.slice(0, 5000) : [],
-      iptvPinnedCategories: Array.isArray(r.iptvPinnedCategories) ? r.iptvPinnedCategories.slice(0, 5000) : [],
-      introMap: sanitizeStateMap(r.introMap),
-      updatedAt: Number(r.updatedAt) || Date.now()
-    };
-    if (Array.isArray(r.addons)) out.addons = r.addons.slice(0, 500);
-    if (typeof r.debridProvider === 'string') out.debridProvider = r.debridProvider;
-    if (typeof r.tmdbApiKey === 'string') out.tmdbApiKey = r.tmdbApiKey;
-    return out;
-  }
-
-  function writeUserStateAtomically(stateObj) {
-    try {
-      const tmp = USER_STATE_PATH + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(stateObj, null, 2));
-      fs.renameSync(tmp, USER_STATE_PATH);
-    } catch (e) {}
-  }
-
-  function maybeWriteAutoBackup(stateObj) {
-    if (!hasMeaningfulUserState(stateObj)) return;
-    try {
-      fs.mkdirSync(BACKUP_DIR, { recursive: true });
-      const day = new Date().toISOString().slice(0, 10);
-      const target = path.join(BACKUP_DIR, `user-state-${day}.json`);
-      const serialized = JSON.stringify(stateObj, null, 2);
-      const newBytes = Buffer.byteLength(serialized);
-      if (fs.existsSync(target)) {
-        const st = fs.statSync(target);
-        if ((Date.now() - st.mtimeMs) < 5 * 60 * 1000 && st.size >= newBytes) return;
-      }
-      const tmp = target + '.tmp';
-      fs.writeFileSync(tmp, serialized);
-      fs.renameSync(tmp, target);
-      const all = listAutoBackups();
-      if (all.length > MAX_AUTO_BACKUPS) {
-        all.slice(MAX_AUTO_BACKUPS).forEach(old => {
-          try { fs.rmSync(path.join(BACKUP_DIR, old.name), { force: true }); } catch (e) {}
-        });
-      }
-    } catch (e) {}
-  }
-
-  function loadUserStateFromDisk() {
-    let brokenOrMissing = !fs.existsSync(USER_STATE_PATH);
-    if (!brokenOrMissing) {
-      try {
-        const raw = JSON.parse(fs.readFileSync(USER_STATE_PATH, 'utf8'));
-        if (raw && typeof raw === 'object') return raw;
-        brokenOrMissing = true;
-      } catch (e) {
-        brokenOrMissing = true;
-      }
-    }
-    if (brokenOrMissing) {
-      for (const b of listAutoBackups()) {
-        try {
-          const raw = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, b.name), 'utf8'));
-          if (raw && typeof raw === 'object' && hasMeaningfulUserState(raw)) {
-            const recovered = sanitizeUserStateObject(raw);
-            writeUserStateAtomically(recovered);
-            return recovered;
-          }
-        } catch (e) {}
-      }
-    }
-    return {
-      watchProgressMap: {},
-      libraryMap: {},
-      iptvFavorites: [],
-      iptvHistory: [],
-      iptvPinnedCategories: [],
-      introMap: {},
-      updatedAt: 0
-    };
-  }
-
-  function sanitizeStateMap(obj, maxKeys = 5000) {
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
-    const out = {};
-    let count = 0;
-    for (const [k, v] of Object.entries(obj)) {
-      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-      if (++count > maxKeys) break;
-      if (v && typeof v === 'object' && !Array.isArray(v)) {
-        const cleanVal = {};
-        for (const [vk, vv] of Object.entries(v)) {
-          if (vk === '__proto__' || vk === 'constructor' || vk === 'prototype') continue;
-          cleanVal[vk] = vv;
-        }
-        out[k] = cleanVal;
-      } else {
-        out[k] = v;
-      }
-    }
-    return out;
-  }
-
-  function saveUserStateToDisk(patch) {
-    const current = loadUserStateFromDisk();
-    const p = (patch && typeof patch === 'object' && !Array.isArray(patch)) ? patch : {};
-    const merged = {
-      watchProgressMap: { ...sanitizeStateMap(current.watchProgressMap), ...sanitizeStateMap(p.watchProgressMap) },
-      libraryMap: p.replaceLibrary
-        ? sanitizeStateMap(p.libraryMap)
-        : { ...sanitizeStateMap(current.libraryMap), ...sanitizeStateMap(p.libraryMap) },
-      iptvFavorites: Array.isArray(p.iptvFavorites) ? p.iptvFavorites.slice(0, 5000) : (Array.isArray(current.iptvFavorites) ? current.iptvFavorites : []),
-      iptvHistory: Array.isArray(p.iptvHistory) ? p.iptvHistory.slice(0, 5000) : (Array.isArray(current.iptvHistory) ? current.iptvHistory : []),
-      iptvPinnedCategories: Array.isArray(p.iptvPinnedCategories) ? p.iptvPinnedCategories.slice(0, 5000) : (Array.isArray(current.iptvPinnedCategories) ? current.iptvPinnedCategories : []),
-      introMap: { ...sanitizeStateMap(current.introMap), ...sanitizeStateMap(p.introMap) },
-      updatedAt: Date.now()
-    };
-    if (Array.isArray(p.addons)) merged.addons = p.addons.slice(0, 500);
-    else if (Array.isArray(current.addons)) merged.addons = current.addons;
-    writeUserStateAtomically(merged);
-    maybeWriteAutoBackup(merged);
-    return merged;
-  }
+  const {
+    USER_STATE_PATH,
+    listAutoBackups,
+    hasMeaningfulUserState,
+    sanitizeUserStateObject,
+    writeUserStateAtomically,
+    maybeWriteAutoBackup,
+    loadUserStateFromDisk,
+    sanitizeStateMap,
+    saveUserStateToDisk
+  } = createUserStateStore({ dlDir: DL_DIR, backupDir: BACKUP_DIR, maxAutoBackups: MAX_AUTO_BACKUPS });
   const MAX_CACHED_EPISODES = 5;
   const MAX_VIDEO_FILE_BYTES = 35 * 1024 * 1024 * 1024;
   const MAX_TOTAL_CACHE_BYTES = 12 * 1024 * 1024 * 1024;
   const MIN_FREE_DISK_BYTES = 10 * 1024 * 1024 * 1024;
   const LOW_DISK_CACHE_LIMIT_BYTES = 4 * 1024 * 1024 * 1024;
-  function getDiskFreeBytes(targetDir = DL_DIR) {
-    if (process.env.MS_TEST_FREE_BYTES && /^\d+$/.test(process.env.MS_TEST_FREE_BYTES)) {
-      return Number(process.env.MS_TEST_FREE_BYTES);
-    }
-    try {
-      if (typeof fs.statfsSync === 'function') {
-        const st = fs.statfsSync(targetDir);
-        if (st && Number.isFinite(st.bavail) && Number.isFinite(st.bsize)) {
-          return Number(st.bavail) * Number(st.bsize);
-        }
-      }
-    } catch (e) {}
-    return null;
-  }
   const cacheManifest = { items: {}, primaryHash: null, preloadHash: null };
-
-  function makeCacheKey(hash, idx) {
-    const h = String(hash || '').toLowerCase();
-    const i = Number.isInteger(idx) && idx >= 0 ? idx : 0;
-    return `${h}:${i}`;
-  }
-
-  // Verifica se um ficheiro em disco está realmente completo (e não é um ficheiro sparse do WebTorrent
-  // onde apenas a primeira e a última peça de 64 KB foram escritas para o cálculo do videoHash!)
-  function isDiskFileTrulyComplete(localPath, expectedLength, torrentFile, prevCompleted) {
-    if (!localPath || !fs.existsSync(localPath)) return false;
-    try {
-      const st = fs.statSync(localPath);
-      const minSize = Math.max(1024, (expectedLength || 1024) * 0.98);
-      if (st.size < minSize) return false;
-      if (typeof st.blocks === 'number' && st.blocks > 0 && st.size > 2 * 1024 * 1024) {
-        const allocatedBytes = st.blocks * 512;
-        if (allocatedBytes < st.size * 0.90) return false;
-      }
-      if (torrentFile && typeof torrentFile.progress === 'number' && torrentFile.progress < 0.995 && !prevCompleted) {
-        return false;
-      }
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function getCacheEntry(hash, idx, season, episode, imdbId) {
-    if (!hash) return null;
-    const h = String(hash).toLowerCase();
-    const hasIdx = Number.isInteger(idx) && idx >= 0;
-    const hasEp = Number.isInteger(season) && Number.isInteger(episode);
-    const epMatches = (e) => {
-      if (!e) return false;
-      if (imdbId && e.imdbId && e.imdbId !== imdbId) return false;
-      if (hasEp && e.season != null && e.episode != null) {
-        if (Number(e.season) !== Number(season) || Number(e.episode) !== Number(episode)) return false;
-      }
-      if (hasEp && (e.name || e.localPath) && fileHasConflictingEpisode(e.name || e.localPath, season, episode)) {
-        return false;
-      }
-      return true;
-    };
-
-    if (hasIdx) {
-      const exact = cacheManifest.items[`${h}:${idx}`];
-      if (exact && epMatches(exact)) return exact;
-      if (cacheManifest.items[h] && cacheManifest.items[h].fileIdx === idx && epMatches(cacheManifest.items[h])) {
-        return cacheManifest.items[h];
-      }
-      const allForHash = Object.values(cacheManifest.items).filter(e => e && e.infoHash === h);
-      const byIdx = allForHash.find(e => e.fileIdx === idx && epMatches(e));
-      // NUNCA faz fallback para outro fileIdx de um Season Pack quando idx foi explicitamente pedido!
-      return byIdx || null;
-    }
-
-    const allForHash = Object.values(cacheManifest.items).filter(e => e && e.infoHash === h);
-    if (!allForHash.length) return null;
-
-    if (hasEp) {
-      const byEp = allForHash.find(e => Number(e.season) === Number(season) && Number(e.episode) === Number(episode) && epMatches(e));
-      // NUNCA devolve outro episódio da mesma série (ex: S02E21 quando se pediu S02E22)!
-      return byEp || null;
-    }
-
-    if (imdbId) {
-      const byImdb = allForHash.find(e => e.imdbId === imdbId);
-      if (byImdb) return byImdb;
-    }
-    return allForHash[0];
-  }
-
-  function hasAnyCacheForHash(hash) {
-    if (!hash) return false;
-    const h = String(hash).toLowerCase();
-    return Boolean(cacheManifest.items[h] || Object.values(cacheManifest.items).some(e => e && e.infoHash === h));
-  }
-
-  function loadCacheManifest() {
-    try {
-      if (fs.existsSync(CACHE_STATE_PATH)) {
-        const raw = JSON.parse(fs.readFileSync(CACHE_STATE_PATH, 'utf8'));
-        if (raw && typeof raw.items === 'object') {
-          cacheManifest.items = {};
-          for (const [k, v] of Object.entries(raw.items)) {
-            if (!v || !v.infoHash) continue;
-            const ck = makeCacheKey(v.infoHash, v.fileIdx || 0);
-            cacheManifest.items[ck] = { ...v, remuxing: false, cacheKey: ck, infoHash: v.infoHash.toLowerCase(), fileIdx: v.fileIdx || 0 };
-          }
-          cacheManifest.primaryHash = raw.primaryHash || null;
-          cacheManifest.preloadHash = raw.preloadHash || null;
-        }
-      }
-    } catch (e) {}
-  }
+  const {
+    getDiskFreeBytes,
+    makeCacheKey,
+    isDiskFileTrulyComplete,
+    getCacheEntry,
+    hasAnyCacheForHash,
+    loadCacheManifest
+  } = createCacheHelpers({
+    dlDir: DL_DIR,
+    cacheStatePath: CACHE_STATE_PATH,
+    cacheManifest,
+    fileHasConflictingEpisode
+  });
   let cachedDirBytes = -1;
   let cachedDirBytesAt = 0;
   function invalidateDirSizeCache() {
@@ -1419,14 +1180,21 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
       registerCacheWatchers(torrent, file, idx, { ...meta, explicitCache: Boolean(meta.fullPreload), season, episode, magnet });
       enforceCachePolicy(cacheManifest.primaryHash || hash, hash);
-      // Limita o débito do pré-carregamento enquanto houver episódio ativo para não saturar disco/CPU
-      if (typeof torrent.throttleDownload === 'function' && cacheManifest.primaryHash && cacheManifest.primaryHash !== hash.toLowerCase()) {
-        torrent.throttleDownload(8000 * 1024);
+      // Equilibra o débito do pré-carregamento (5 MB/s) para não saturar o event-loop/SSD do stream atual
+      const isSamePrimary = cacheManifest.primaryHash && cacheManifest.primaryHash === hash.toLowerCase();
+      if (typeof torrent.throttleDownload === 'function') {
+        torrent.throttleDownload(cacheManifest.primaryHash && !isSamePrimary ? 5000 * 1024 : -1);
       }
-      prioritizeFilePieces(torrent, file, 0, 2048 * 1024);
-      startReadAheadPump(torrent.infoHash, file, 0, 2 * 1024 * 1024);
+      if (!alreadyActive || !isSamePrimary) {
+        prioritizeFilePieces(torrent, file, 0, 2048 * 1024);
+        if (!cacheManifest.primaryHash) {
+          startReadAheadPump(torrent.infoHash, file, 0, 2 * 1024 * 1024);
+        }
+      }
       kickTorrentWires(torrent);
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[preload] erro:', e && e.message ? e.message : e);
+    }
     return { ok: true, infoHash: torrent.infoHash, fileIdx: idx, name: file.name, length: file.length };
   }
 
@@ -1987,107 +1755,25 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   const isTestEnv = path.basename(DL_DIR).startsWith('ms-');
-  function isPrivateOrLoopbackIp(ipStr, allowTestLoopback = false) {
-    let ip = String(ipStr || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (ip.startsWith('::ffff:')) ip = ip.slice(7);
-    if (!ip) return true;
-    if (ip === '0.0.0.0' || ip === '255.255.255.255' || ip === '::' || ip === '::1' || ip === '0:0:0:0:0:0:0:1') return true;
-    if (/^(fe80:|fc00:|fd00:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i.test(ip)) return true;
-    if (/^(10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip)) return true;
-    if (/^127\./.test(ip)) return !allowTestLoopback;
-    return false;
-  }
-
-  const dohCache = new Map();
-  function resolveViaDoh(hostname, opts, cb) {
-    const replyIp = (ip) => {
-      if (opts && opts.all) return cb(null, [{ address: ip, family: 4 }]);
-      return cb(null, ip, 4);
-    };
-    const hit = dohCache.get(hostname);
-    if (hit && hit.exp > Date.now()) return replyIp(hit.ip);
-    const req = https.get(`https://1.1.1.1/dns-query?name=${encodeURIComponent(hostname)}&type=A`, {
-      headers: { Accept: 'application/dns-json' },
-      timeout: 2500
-    }, (res) => {
-      const chunks = [];
-      let len = 0;
-      res.on('data', d => { len += d.length; if (len <= 65536) chunks.push(d); });
-      res.on('end', () => {
-        try {
-          const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          const answers = Array.isArray(data && data.Answer) ? data.Answer : [];
-          let blockedPrivate = false;
-          for (const a of answers) {
-            const ip = a && Number(a.type) === 1 ? String(a.data || '').trim() : '';
-            if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) continue;
-            if (isPrivateOrLoopbackIp(ip, false)) { blockedPrivate = true; continue; }
-            if (dohCache.size > 500) dohCache.clear();
-            dohCache.set(hostname, { ip, exp: Date.now() + 300000 });
-            return replyIp(ip);
-          }
-          return cb(new Error(blockedPrivate ? 'DNS Rebinding bloqueado para IP privado/loopback.' : 'Falha na resolução DNS (DoH).'));
-        } catch (err) {
-          return cb(err);
-        }
-      });
-    });
-    req.on('timeout', () => { try { req.destroy(); } catch (_) {} cb(new Error('Timeout DoH DNS.')); });
-    req.on('error', (err) => cb(err));
-  }
-
-  function createSafeDnsLookup(allowTestLoopback) {
-    return (hostname, options, callback) => {
-      const cb = typeof options === 'function' ? options : callback;
-      const opts = typeof options === 'object' && options !== null ? options : {};
-      dns.lookup(hostname, opts, (err, address, family) => {
-        const isPriv = !err && (Array.isArray(address)
-          ? address.some(a => isPrivateOrLoopbackIp(a && a.address, allowTestLoopback))
-          : isPrivateOrLoopbackIp(address, allowTestLoopback));
-        const canTryDoh = !allowTestLoopback && !isTestEnv &&
-          !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) && !hostname.includes(':') &&
-          !/^(localhost|.*\.(local|internal|localhost))$/i.test(hostname);
-        if ((err || isPriv) && canTryDoh) {
-          return resolveViaDoh(hostname, opts, (dohErr, dohAddr, dohFam) => {
-            if (!dohErr && dohAddr) return cb(null, dohAddr, dohFam);
-            return cb(err || dohErr || new Error('DNS Rebinding bloqueado para IP privado/loopback.'));
-          });
-        }
-        if (err) return cb(err);
-        if (Array.isArray(address)) {
-          if (isPriv) {
-            return cb(new Error('DNS Rebinding bloqueado para IP privado/loopback.'));
-          }
-          return cb(null, address);
-        }
-        if (isPriv) {
-          return cb(new Error('DNS Rebinding bloqueado para IP privado/loopback.'));
-        }
-        return cb(null, address, family);
-      });
-    };
-  }
-
-  function isSafeIptvUrl(rawUrl, isRedirect = false) {
-    let parsed = null;
-    try { parsed = new URL(rawUrl); } catch (e) { return false; }
-    if (!parsed || !/^https?:$/i.test(parsed.protocol)) return false;
-    if (parsed.username || parsed.password) return false;
-    let host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (host.startsWith('::ffff:')) host = host.slice(7);
-    if (!host) return false;
-    if (/\.(local|internal|localhost)$/i.test(host)) return false;
-    const isLoopback = host === 'localhost' || /^127\./.test(host);
-    if (isLoopback) {
-      const targetPort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
-      if (targetPort === Number(port) || isRedirect || !isTestEnv) return false;
-      return true;
-    }
-    if (/^[\da-f:.]+$/i.test(host) && (host.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(host))) {
-      return !isPrivateOrLoopbackIp(host, false);
-    }
-    return true;
-  }
+  const {
+    isPrivateOrLoopbackIp,
+    createSafeDnsLookup,
+    isSafeIptvUrl
+  } = createSsrfGuard({ port, isTestEnv });
+  const iptvHandler = createIptvHandler({
+    SELF,
+    ffmpegPath,
+    runFF,
+    iptvProcs,
+    iptvProxyReqs,
+    closeIptvScreen,
+    isSafeIptvUrl,
+    createSafeDnsLookup,
+    isTestEnv,
+    cors,
+    json,
+    log: (tag, msg) => console.error(`[${tag}]`, msg)
+  });
 
   function readBodyWithLimit(req, maxBytes) {
     return new Promise((resolve, reject) => {
@@ -2405,285 +2091,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     }
 
-    if (parts[0] === 'iptv-close') {
-      const screenId = String(u.searchParams.get('screen') || 'all');
-      if (screenId === 'all') {
-        closeIptvScreen('1');
-        closeIptvScreen('2');
-      } else {
-        closeIptvScreen(screenId);
-      }
-      return json(res, 200, { ok: true });
-    }
-
-    if (parts[0] === 'iptv-proxy') {
-      const rawTarget = String(u.searchParams.get('url') || '').trim();
-      const screenId = String(u.searchParams.get('screen') || '1');
-      const isSeg = u.searchParams.get('seg') === '1';
-      const hlsOnly = u.searchParams.get('mode') === 'hls';
-      if (!isSafeIptvUrl(rawTarget, false)) {
-        return json(res, 400, { ok: false, error: 'URL IPTV inválido.' });
-      }
-      // Se não for um segmento HLS individual, fecha qualquer processo FFmpeg ou pedido HTTP anterior deste ecrã (respeita max_connections=1 do Xtream)
-      if (!isSeg) closeIptvScreen(screenId);
-      const proxyFetch = (urlStr, redirectsLeft = 6, triedTsFallback = false, isRedirect = false) => {
-        if (redirectsLeft < 0) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
-        let uObj;
-        try { uObj = new URL(urlStr); } catch (err) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
-        const mod = uObj.protocol === 'https:' ? https : http;
-        const headers = {
-          'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20',
-          'Accept': '*/*',
-          'Connection': 'keep-alive'
-        };
-        if (req.headers.range) headers['Range'] = req.headers.range;
-        const upReq = mod.get(urlStr, { headers, timeout: 12000, lookup: createSafeDnsLookup(isTestEnv && !isRedirect) }, (upRes) => {
-          if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
-            upRes.resume();
-            let nextUrl = upRes.headers.location;
-            try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (err) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
-            if (!isSafeIptvUrl(nextUrl, true)) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
-            return proxyFetch(nextUrl, redirectsLeft - 1, triedTsFallback, true);
-          }
-          if (upRes.statusCode !== 200 && upRes.statusCode !== 206) {
-            upRes.resume();
-            // Se o servidor Xtream bloquear .m3u8 (404/403), tenta automaticamente o stream .ts equivalente (exceto se o leitor pedir explicitamente HLS)!
-            if (!hlsOnly && !triedTsFallback && /\/live\/[^/]+\/[^/]+\/\d+\.m3u8/i.test(urlStr)) {
-              const tsUrl = urlStr.replace(/\.m3u8(\?|$)/i, '.ts$1');
-              return proxyFetch(tsUrl, 5, true);
-            }
-            if (!res.headersSent) json(res, upRes.statusCode || 502, { ok: false });
-            return;
-          }
-          const ct = String(upRes.headers['content-type'] || '').toLowerCase();
-          const isM3u8 = (/mpegurl|m3u8/i.test(ct) || /\.m3u8(\?|$)/i.test(uObj.pathname)) && !triedTsFallback;
-          if (isM3u8) {
-            const chunks = [];
-            let len = 0;
-            upRes.on('data', d => {
-              len += d.length;
-              if (len <= 4 * 1024 * 1024) chunks.push(d);
-            });
-            upRes.on('end', () => {
-              try {
-                const rawBuf = Buffer.concat(chunks);
-                // Se o servidor devolveu bytes MPEG-TS binários (0x47) mesmo num URL .m3u8, serve como stream TS ou devolve 502 se em modo hlsOnly
-                if (rawBuf.length > 188 && rawBuf[0] === 0x47 && rawBuf[188] === 0x47) {
-                  if (hlsOnly) return json(res, 502, { ok: false, error: 'not-hls' });
-                  cors(res);
-                  res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' });
-                  res.end(rawBuf);
-                  return;
-                }
-                const rawM3u = rawBuf.toString('utf8');
-                if (!rawM3u.includes('#EXTM3U')) {
-                  if (hlsOnly) return json(res, 502, { ok: false, error: 'not-hls' });
-                  if (!triedTsFallback && /\/live\/[^/]+\/[^/]+\/\d+\.m3u8/i.test(urlStr)) {
-                    const tsUrl = urlStr.replace(/\.m3u8(\?|$)/i, '.ts$1');
-                    return proxyFetch(tsUrl, 5, true);
-                  }
-                }
-                const rewritten = rawM3u.split(/\r?\n/).map(line => {
-                  const trimmed = line.trim();
-                  if (!trimmed) return line;
-                  if (trimmed.startsWith('#')) {
-                    return line.replace(/URI="([^"]+)"/gi, (_, uriVal) => {
-                      try {
-                        const abs = new URL(uriVal, urlStr).toString();
-                        if (!isSafeIptvUrl(abs, false)) return _;
-                        return `URI="${SELF}/iptv-proxy?url=${encodeURIComponent(abs)}&screen=${screenId}&seg=1"`;
-                      } catch (err) { return _; }
-                    });
-                  }
-                  try {
-                    const abs = new URL(trimmed, urlStr).toString();
-                    if (!isSafeIptvUrl(abs, false)) return line;
-                    return `${SELF}/iptv-proxy?url=${encodeURIComponent(abs)}&screen=${screenId}&seg=1`;
-                  } catch (err) {
-                    return line;
-                  }
-                }).join('\n');
-                cors(res);
-                res.writeHead(200, {
-                  'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
-                  'Cache-Control': 'no-store'
-                });
-                res.end(rewritten);
-              } catch (err) {
-                if (!res.headersSent) json(res, 502, { ok: false });
-              }
-            });
-            return;
-          }
-          if (!isSeg) iptvProxyReqs.set(screenId, upReq);
-          cors(res);
-          const outHeaders = {
-            'Content-Type': upRes.headers['content-type'] || 'video/mp2t',
-            'Cache-Control': 'no-store'
-          };
-          if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
-          if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
-          res.writeHead(upRes.statusCode, outHeaders);
-          upRes.pipe(res);
-          res.on('close', () => {
-            if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-            try { upReq.destroy(); upRes.destroy(); } catch (err) {}
-          });
-        });
-        upReq.on('error', () => { if (!res.headersSent) json(res, 502, { ok: false }); });
-        upReq.on('timeout', () => { upReq.destroy(); if (!res.headersSent) json(res, 504, { ok: false }); });
-        res.on('close', () => { try { upReq.destroy(); } catch (err) {} });
-      };
-      proxyFetch(rawTarget);
-      return;
-    }
-
-    if (parts[0] === 'iptv-remux') {
-      const rawTarget = String(u.searchParams.get('url') || '').trim();
-      const screenId = String(u.searchParams.get('screen') || '1');
-      if (!isSafeIptvUrl(rawTarget, false)) {
-        return json(res, 400, { ok: false, error: 'URL IPTV inválido.' });
-      }
-      if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
-      // Fecha imediatamente qualquer ligação anterior neste ecrã (respeita max_connections=1 nos painéis Xtream!)
-      closeIptvScreen(screenId);
-      if (req.method === 'HEAD') {
-        cors(res);
-        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
-        return res.end();
-      }
-      // Em servidores Xtream, o endpoint .ts direto é muito mais rápido e estável no FFmpeg do que .m3u8
-      const inputUrl = /\/live\/[^/]+\/[^/]+\/\d+\.m3u8/i.test(rawTarget)
-        ? rawTarget.replace(/\.m3u8(\?|$)/i, '.ts$1')
-        : rawTarget;
-
-      let clientClosed = false;
-      res.on('close', () => { clientClosed = true; });
-
-      const startFfmpegRemux = (sourceArg, pipeFromStream, activeUpReq, activeUpRes) => {
-        if (clientClosed || res.writableEnded) {
-          try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (_) {}
-          return;
-        }
-        const commonArgs = [
-          '-hide_banner', '-nostats', '-loglevel', 'error',
-          ...(pipeFromStream ? [] : [
-            '-user_agent', 'VLC/3.0.20 LibVLC/3.0.20',
-            '-rw_timeout', '12000000',
-            '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4'
-          ]),
-          '-fflags', '+genpts+discardcorrupt+nobuffer',
-          '-flags', 'low_delay',
-          '-probesize', '2M', '-analyzeduration', '2500000',
-          '-i', sourceArg,
-          '-map', '0:v:0', '-map', '0:a:0?',
-          '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ac', '2',
-          '-max_muxing_queue_size', '1024',
-          '-avoid_negative_ts', 'make_zero',
-          '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-          '-f', 'mp4', 'pipe:1'
-        ];
-        const ff = runFF(commonArgs, { stdio: [pipeFromStream ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
-        iptvProcs.set(screenId, ff);
-        let started = false;
-        let cleaned = false;
-        let stderrTail = '';
-        ff.stderr.on('data', d => {
-          stderrTail = (stderrTail + d.toString()).slice(-2048);
-        });
-        const cleanIptv = () => {
-          if (cleaned) return;
-          cleaned = true;
-          if (iptvProcs.get(screenId) === ff) iptvProcs.delete(screenId);
-          if (activeUpReq && iptvProxyReqs.get(screenId) === activeUpReq) iptvProxyReqs.delete(screenId);
-          try { ff.kill('SIGKILL'); } catch (err) {}
-          try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (err) {}
-        };
-        if (pipeFromStream) {
-          ff.stdin.on('error', () => {});
-          pipeFromStream.on('error', () => { try { ff.kill('SIGKILL'); } catch (_) {} });
-          pipeFromStream.pipe(ff.stdin);
-        }
-        ff.stdout.once('data', (firstChunk) => {
-          if (cleaned || res.writableEnded) return;
-          started = true;
-          cors(res);
-          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
-          res.write(firstChunk);
-          ff.stdout.pipe(res);
-        });
-        ff.on('close', () => {
-          if (!started && !res.headersSent) {
-            if (stderrTail.trim()) log('iptv-remux', stderrTail.replace(/https?:\/\/\S+/gi, '[url]').trim().slice(0, 300));
-            json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
-          } else if (!res.writableEnded) {
-            try { res.end(); } catch (_) {}
-          }
-          cleanIptv();
-        });
-        ff.on('error', () => {
-          if (!started && !res.headersSent) json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
-          cleanIptv();
-        });
-        res.on('close', cleanIptv);
-      };
-
-      if (/\.m3u8(\?|$)/i.test(inputUrl)) {
-        startFfmpegRemux(inputUrl, null, null, null);
-        return;
-      }
-
-      const remuxFetch = (urlStr, redirectsLeft = 6, isRedirect = false) => {
-        if (clientClosed || res.writableEnded) return;
-        if (redirectsLeft < 0) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
-        let uObj;
-        try { uObj = new URL(urlStr); } catch (err) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
-        const mod = uObj.protocol === 'https:' ? https : http;
-        const headers = {
-          'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20',
-          'Accept': '*/*',
-          'Connection': 'keep-alive'
-        };
-        const upReq = mod.get(urlStr, { headers, timeout: 12000, lookup: createSafeDnsLookup(isTestEnv && !isRedirect) }, (upRes) => {
-          if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
-            upRes.resume();
-            let nextUrl = upRes.headers.location;
-            try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (err) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
-            if (!isSafeIptvUrl(nextUrl, true)) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
-            return remuxFetch(nextUrl, redirectsLeft - 1, true);
-          }
-          if (upRes.statusCode !== 200 && upRes.statusCode !== 206) {
-            upRes.resume();
-            log('iptv-remux', `upstream HTTP ${upRes.statusCode}`);
-            if (!res.headersSent) json(res, upRes.statusCode || 502, { ok: false, status: upRes.statusCode });
-            return;
-          }
-          const ct = String(upRes.headers['content-type'] || '').toLowerCase();
-          if (/mpegurl|m3u8/i.test(ct)) {
-            if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-            try { upReq.destroy(); upRes.destroy(); } catch (_) {}
-            return startFfmpegRemux(urlStr, null, null, null);
-          }
-          return startFfmpegRemux('pipe:0', upRes, upReq, upRes);
-        });
-        iptvProxyReqs.set(screenId, upReq);
-        upReq.on('error', () => {
-          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          if (!res.headersSent) json(res, 502, { ok: false });
-        });
-        upReq.on('timeout', () => {
-          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); } catch (_) {}
-          if (!res.headersSent) json(res, 504, { ok: false });
-        });
-        res.on('close', () => {
-          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); } catch (_) {}
-        });
-      };
-      remuxFetch(inputUrl);
-      return;
-    }
+    if (parts[0] === 'iptv-close') return iptvHandler.handleIptvClose(u, res);
+    if (parts[0] === 'iptv-proxy') { iptvHandler.handleIptvProxy(req, res, u); return; }
+    if (parts[0] === 'iptv-remux') { iptvHandler.handleIptvRemux(req, res, u); return; }
 
     if (parts[0] === 'keyframe' && parts.length >= 3) {
       const found = findFile(parts[1], parseInt(parts[2], 10));

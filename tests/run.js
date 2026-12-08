@@ -789,6 +789,49 @@ function get(port, p, headers) {
     }
   });
 
+  await test('[42] Módulo engine/user-state.js: persiste estado e bloqueia __proto__ em disco', async () => {
+    const { createUserStateStore } = require('../engine/user-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-us-'));
+    try {
+      const store = createUserStateStore({ dlDir: tmpDir });
+      const payload = JSON.parse('{"watchProgressMap":{"tt0386676_1_1":{"pos":120}},"__proto__":{"polluted":true}}');
+      store.saveUserStateToDisk(payload);
+      const loaded = store.loadUserStateFromDisk();
+      assert.strictEqual(loaded.watchProgressMap.tt0386676_1_1.pos, 120);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(loaded, '__proto__'), false);
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[43] Módulo engine/ssrf-guard.js: bloqueia IPs privados/loopback e aceita URLs públicas válidas', async () => {
+    const { createSsrfGuard } = require('../engine/ssrf-guard');
+    const guard = createSsrfGuard({ port: 11471, isTestEnv: false });
+    assert.strictEqual(guard.isPrivateOrLoopbackIp('127.0.0.1'), true);
+    assert.strictEqual(guard.isPrivateOrLoopbackIp('169.254.169.254'), true);
+    assert.strictEqual(guard.isPrivateOrLoopbackIp('8.8.8.8'), false);
+    assert.strictEqual(guard.isSafeIptvUrl('http://10.0.0.1/live.m3u8'), false);
+    assert.strictEqual(guard.isSafeIptvUrl('https://example.com/live.m3u8'), true);
+  });
+
+  await test('[44] Módulo engine/cache-manager.js: isola episódios por infoHash/fileIdx e deteta ficheiros completos', async () => {
+    const { createCacheHelpers } = require('../engine/cache-manager');
+    const { fileHasConflictingEpisode } = require('../engine/media-utils');
+    const manifest = {
+      items: {
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0': { infoHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', fileIdx: 0, season: 1, episode: 1, imdbId: 'tt0386676', name: 'The.Office.S01E01.mkv' },
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1': { infoHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', fileIdx: 1, season: 1, episode: 2, imdbId: 'tt0386676', name: 'The.Office.S01E02.mkv' }
+      },
+      primaryHash: null,
+      preloadHash: null
+    };
+    const ch = createCacheHelpers({ dlDir: os.tmpdir(), cacheStatePath: path.join(os.tmpdir(), 'nonexistent.json'), cacheManifest: manifest, fileHasConflictingEpisode });
+    assert.strictEqual(ch.makeCacheKey('AAAA', 2), 'aaaa:2');
+    assert.strictEqual(ch.getCacheEntry('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 1, 2, 'tt0386676').name, 'The.Office.S01E02.mkv');
+    assert.strictEqual(ch.getCacheEntry('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 0, 1, 2, 'tt0386676'), null);
+    assert.strictEqual(ch.hasAnyCacheForHash('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), true);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

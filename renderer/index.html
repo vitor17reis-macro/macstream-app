@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob: http://127.0.0.1:*; connect-src 'self' https: http: wss: ws: http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MacStream</title>
+  <link rel="stylesheet" href="./styles/editorial-theme.css" />
   <link rel="stylesheet" href="tailwind.css">
   <!-- Hls.js for Hybrid HLS & IPTV Streams -->
   <script defer src="vendor/hls.min.js"></script>
@@ -144,7 +145,7 @@
     .home-row::-webkit-scrollbar { height: 6px; }
     .home-card { transition: transform .15s ease; }
     .home-card:hover { transform: translateY(-3px); }
-    .top10-num { font-size: 92px; font-weight: 900; line-height: .8; margin-right: -14px; margin-bottom: 40px; color: #0b0f19; -webkit-text-stroke: 2px #6366f1; z-index: 1; font-family: -apple-system, "Inter", sans-serif; letter-spacing: -6px; }
+    .top10-num { font-size: 96px; font-weight: 400; line-height: .82; margin-right: -12px; margin-bottom: 40px; color: transparent; -webkit-text-stroke: 1.5px var(--ms-hairline); z-index: 1; font-family: 'Instrument Serif', Georgia, serif; letter-spacing: -4px; }
 
     .seek-range { -webkit-appearance: none; appearance: none; background: transparent; height: 20px; cursor: pointer; margin: 0; }
     .seek-range::-webkit-slider-runnable-track { height: 6px; background: transparent; }
@@ -207,20 +208,11 @@
       padding-right: 0 !important;
     }
 
-    /* Topo "Dashboard Cinema" — Hero a 100% de largura para respiração */
+    /* Topo "Dashboard Cinema" — Hero Editorial Split sem altura fixa */
     .ms-top-dashboard {
-      display: grid;
-      grid-template-columns: 1fr;
+      display: flex;
+      flex-direction: column;
       gap: 14px;
-    }
-    #heroBannerSection {
-      min-height: 236px !important;
-      max-height: 252px !important;
-      background: #101626;
-      position: relative;
-      overflow: hidden;
-      border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.09);
     }
     .ms-dash-right {
       min-height: 236px;
@@ -244,22 +236,22 @@
       contain: layout style;
     }
     .ms-poster-card {
-      width: 136px !important;
-      min-width: 136px !important;
-      max-width: 136px !important;
+      width: 168px !important;
+      min-width: 168px !important;
+      max-width: 168px !important;
       flex-shrink: 0;
       cursor: pointer;
       position: relative;
       user-select: none;
     }
     .ms-poster-frame {
-      width: 136px !important;
-      height: 204px !important;
-      border-radius: 12px;
+      width: 168px !important;
+      height: 252px !important;
+      border-radius: 0 !important;
       overflow: hidden;
       position: relative;
-      background: #111726;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--ms-surface);
+      border: 1px solid var(--ms-hairline);
       transition: transform 0.15s ease, border-color 0.15s ease;
     }
     .ms-poster-card:hover .ms-poster-frame {
@@ -286,8 +278,10 @@
       line-height: 0.8;
       margin-right: -10px;
       margin-bottom: 34px;
-      color: #080b12;
-      -webkit-text-stroke: 2px #6366f1;
+      color: transparent;
+      -webkit-text-stroke: 1.5px var(--ms-hairline);
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-weight: 400;
       z-index: 1;
       letter-spacing: -4px;
     }
@@ -949,115 +943,85 @@
   <!-- ========================================================================= -->
   <!-- TOP MACOS WINDOW CHROME, HYBRID MODE SWITCHER & SPOTLIGHT SEARCH BAR      -->
   <!-- ========================================================================= -->
-  <header class="h-14 shrink-0 mac-glass border-b px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 z-30">
-    <!-- Left: macOS Traffic Lights + Sidebar Toggle + Brand Identity -->
-    <div class="flex items-center gap-2.5 min-w-0">
-      <div class="hidden sm:flex items-center gap-1.5 mr-0.5" title="Controlos de Janela macOS">
-        <span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e] inline-block shadow-inner"></span>
-        <span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123] inline-block shadow-inner"></span>
-        <span class="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29] inline-block shadow-inner"></span>
+  <header class="h-14 shrink-0 border-b px-4 sm:px-6 flex items-center justify-between gap-4 z-30">
+    <!-- Esquerda: Traffic Lights + Wordmark Editorial MacStream. + Navegação 01/02 -->
+    <div class="flex items-center gap-6 min-w-0">
+      <div class="hidden sm:flex items-center gap-1.5" title="Controlos de Janela macOS">
+        <span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e] inline-block"></span>
+        <span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123] inline-block"></span>
+        <span class="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29] inline-block"></span>
       </div>
 
-      <button id="toggleIptvSidebarBtn" type="button" class="hidden p-2 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border mac-transition" title="Modo Teatro: Mostrar/Ocultar Lista Lateral (Atalho: S)">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h16" />
-        </svg>
-      </button>
+      <button id="toggleIptvSidebarBtn" type="button" class="hidden p-1.5 border text-xs" title="Modo Teatro: Mostrar/Ocultar Lista Lateral (Atalho: S)">☰</button>
 
-      <div class="flex items-center gap-2 cursor-pointer" id="brandHomeBtn">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-600 to-blue-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0 border border-white/15">
-          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <div class="truncate hidden md:block">
-          <span class="font-bold text-sm tracking-tight text-white">MacStream</span>
-          <p id="headerSubStatus" class="hidden"></p>
-        </div>
+      <div class="flex items-center cursor-pointer" id="brandHomeBtn">
+        <span class="ms-wordmark">MacStream<span style="color:#D92B1C">.</span></span>
+        <p id="headerSubStatus" class="hidden"></p>
       </div>
+
+      <nav class="flex items-center gap-4 shrink-0">
+        <button id="switchModeCineBtn" type="button" class="ms-nav-tab active flex items-center gap-1.5">
+          <span style="color:#D92B1C">01</span>
+          <span>CINE</span>
+        </button>
+        <button id="switchModeIptvBtn" type="button" class="ms-nav-tab flex items-center gap-1.5">
+          <span style="color:#D92B1C">02</span>
+          <span>TV DIRETO</span>
+          <span id="headerIptvCountBadge" class="hidden sm:inline text-[9px] font-mono opacity-60">IPTV</span>
+        </button>
+      </nav>
     </div>
 
-    <!-- Center-Left: macOS Segmented Mode Switcher (Cine Stremio vs TV Direto IPTV) -->
-    <div class="flex items-center bg-[#0b0f19]/90 p-1 rounded-2xl border mac-border shrink-0 shadow-inner">
-      <button id="switchModeCineBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-sm mac-transition flex items-center gap-1.5">
-        <span>🍿 Cine</span>
-      </button>
-      <button id="switchModeIptvBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white mac-transition flex items-center gap-1.5">
-        <span>📺 TV Direto</span>
-        <span id="headerIptvCountBadge" class="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-blue-500/20 text-blue-300 font-semibold">IPTV</span>
-      </button>
-    </div>
-
-    <!-- Center: Unified Global Spotlight Search (Cmd+K) -->
-    <div class="flex-1 max-w-xl mx-2 sm:mx-4">
+    <!-- Centro: Pesquisa Minimalista Editorial (border-bottom) -->
+    <div class="flex-1 max-w-md mx-2">
       <div class="relative">
-        <div class="flex items-center gap-2.5 w-full bg-[#111624]/95 border border-white/10 focus-within:border-indigo-500/80 focus-within:bg-[#131929] focus-within:ring-2 focus-within:ring-indigo-500/25 rounded-2xl px-3.5 py-1.5 mac-transition shadow-inner">
-          <svg class="w-4 h-4 text-indigo-400 shrink-0 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-          </svg>
+        <div class="ms-search-wrap flex items-center gap-2 pb-1">
+          <kbd class="shrink-0 text-[10px] font-mono pointer-events-none" style="color:#D92B1C">⌘K</kbd>
           <input
             id="globalSearchInput"
             type="text"
-            placeholder="Pesquisar filmes, séries ou canais"
-            class="flex-1 min-w-0 bg-transparent border-0 text-xs text-slate-100 placeholder-slate-400 focus:outline-none"
+            placeholder="PESQUISAR FILMES, SÉRIES OU CANAIS..."
+            class="flex-1 min-w-0 bg-transparent border-0 text-[11px] font-mono uppercase tracking-wider focus:outline-none"
           />
-          <button id="clearSearchBtn" type="button" class="hidden shrink-0 text-slate-400 hover:text-white text-xs px-1" title="Limpar pesquisa">✕</button>
-          <kbd class="shrink-0 text-[10px] font-mono text-slate-400 bg-slate-800/90 px-2 py-0.5 rounded-lg border border-white/10 pointer-events-none">⌘K</kbd>
+          <button id="clearSearchBtn" type="button" class="hidden shrink-0 text-xs px-1 opacity-70 hover:opacity-100" title="Limpar pesquisa">✕</button>
         </div>
-        <div id="searchSuggest" class="hidden absolute top-full left-0 right-0 mt-2 rounded-2xl bg-[#131825]/95 backdrop-blur-xl border border-white/10 shadow-2xl z-40 overflow-hidden text-xs" style="-webkit-app-region:no-drag"></div>
+        <div id="searchSuggest" class="hidden absolute top-full left-0 right-0 mt-2 border shadow-xl z-40 overflow-hidden text-xs" style="-webkit-app-region:no-drag; background:var(--ms-surface); border-color:var(--ms-hairline);"></div>
       </div>
     </div>
 
-    <!-- Right: Unified Minimal Action Buttons -->
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 mac-transition items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases"></button>
+    <!-- Direita: Controlos Editoriais em Pílula -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1 text-[10px] font-mono uppercase border rounded-full items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases"></button>
 
-      <!-- Dropdown Utilitários Secundários (Magnet, MultiView, Atalhos) -->
+      <button id="toggleThemeBtn" type="button" class="ms-pill-btn px-3 py-1.5 shrink-0" title="Mudar para Modo Claro Editorial">☀ CLARO</button>
+
       <div class="relative">
-        <button id="headerMoreActionsBtn" type="button" class="p-2 rounded-xl text-xs font-semibold bg-[#131825]/80 hover:bg-slate-800/90 text-slate-300 hover:text-white border border-white/10 mac-transition flex items-center justify-center shadow-sm" title="Mais ferramentas e atalhos">
-          <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="1.5"></circle>
-            <circle cx="6" cy="12" r="1.5"></circle>
-            <circle cx="18" cy="12" r="1.5"></circle>
-          </svg>
-        </button>
+        <button id="headerMoreActionsBtn" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Mais ferramentas e atalhos">•••</button>
 
-        <div id="headerMoreActionsDropdown" class="hidden absolute right-0 mt-2 w-48 rounded-2xl bg-[#111624]/95 backdrop-blur-xl border border-white/10 shadow-2xl p-1.5 z-50 text-xs space-y-1">
-          <button id="openMagnetModalBtn" type="button" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-200 flex items-center gap-2 mac-transition" title="Colar Magnet Link ou abrir ficheiro .torrent">
-            <span class="text-indigo-400">🧲</span>
-            <span class="font-medium">Magnet / Torrent</span>
+        <div id="headerMoreActionsDropdown" class="hidden absolute right-0 mt-2 w-48 border p-1.5 z-50 text-xs space-y-1" style="background:var(--ms-surface); border-color:var(--ms-hairline);">
+          <button id="openMagnetModalBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center gap-2" title="Colar Magnet Link ou abrir ficheiro .torrent">
+            <span class="font-mono text-[10px] uppercase tracking-wider">Magnet / Torrent</span>
           </button>
-          <button id="headerMultiViewBtn" type="button" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-200 flex items-center gap-2 mac-transition" title="Abrir TV Direto em Duplo Ecrã (2 Canais em simultâneo)">
-            <span class="text-blue-400">📺</span>
-            <span class="font-medium">Duplo Ecrã IPTV</span>
+          <button id="headerMultiViewBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center gap-2" title="Abrir TV Direto em Duplo Ecrã (2 Canais em simultâneo)">
+            <span class="font-mono text-[10px] uppercase tracking-wider">Duplo Ecrã IPTV</span>
             <span id="headerMultiViewLabel" class="hidden">Duplo Ecrã</span>
           </button>
-          <button id="openShortcutsModalBtn" type="button" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-200 flex items-center justify-between mac-transition" title="Atalhos de Teclado">
-            <div class="flex items-center gap-2">
-              <span class="text-amber-400">⌨️</span>
-              <span class="font-medium">Atalhos</span>
-            </div>
-            <kbd class="text-[10px] font-mono text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded border border-white/10">⌘/</kbd>
+          <button id="openShortcutsModalBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center justify-between" title="Atalhos de Teclado">
+            <span class="font-mono text-[10px] uppercase tracking-wider">Atalhos</span>
+            <kbd class="text-[10px] font-mono opacity-60">⌘/</kbd>
           </button>
         </div>
       </div>
 
-      <button id="openXtreamModalBtn" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#131825]/80 hover:bg-slate-800/90 text-slate-200 border border-white/10 mac-transition items-center gap-1.5 shadow-sm" title="Configurar Servidor IPTV Xtream Codes ou Importar Lista .M3U">
-        <span class="text-blue-400">📡</span>
-        <span class="hidden sm:inline">IPTV</span>
+      <button id="openXtreamModalBtn" type="button" class="hidden ms-pill-btn px-2.5 py-1.5 items-center gap-1" title="Configurar Servidor IPTV Xtream Codes ou Importar Lista .M3U">
+        <span>IPTV</span>
       </button>
 
       <button id="headerBackupStatusBtn" type="button" class="hidden" title="Persistência Local">
         <span id="headerBackupStatusLabel">Local</span>
       </button>
 
-      <button id="openSettingsModalBtn" type="button" class="p-2 rounded-xl text-xs font-semibold bg-[#131825]/80 hover:bg-slate-800/90 text-slate-200 border border-white/10 mac-transition flex items-center justify-center shadow-sm" title="Definições, Add-ons, Debrid & Backup">
-        <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-      </button>
+      <button id="openSettingsModalBtn" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Definições, Add-ons, Debrid & Backup">⚙</button>
     </div>
   </header>
 
@@ -1188,79 +1152,82 @@
     <!-- ========================================================================= -->
     <main id="mainCatalogViewport" class="flex-1 overflow-y-auto px-5 sm:px-7 py-3.5 space-y-3.5 bg-[#060911]">
       <!-- Navegação Única Horizontal estilo Apple TV / Android TV (Sem duplicação lateral) -->
-      <div id="cineQuickPillsBar" class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
+      <div id="cineQuickPillsBar" class="flex items-center justify-between gap-2 flex-wrap mb-1.5 pb-2 border-b border-white/10">
         <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" data-cine-pill="discover" class="tv-pill-btn active px-3.5 py-1.5 text-xs font-semibold text-white">🍿 Início</button>
-          <button type="button" data-cine-pill="movies" class="tv-pill-btn px-3.5 py-1.5 text-xs font-semibold text-slate-200">🎬 Filmes</button>
-          <button type="button" data-cine-pill="series" class="tv-pill-btn px-3.5 py-1.5 text-xs font-semibold text-slate-200">📺 Séries</button>
-          <button type="button" data-cine-pill="continue" class="tv-pill-btn px-3.5 py-1.5 text-xs font-semibold text-slate-200">⏱ Continuar</button>
-          <button type="button" data-cine-pill="library" class="tv-pill-btn px-3.5 py-1.5 text-xs font-semibold text-slate-200">★ Biblioteca</button>
-          <button type="button" data-cine-pill="profile" class="tv-pill-btn px-3.5 py-1.5 text-xs font-semibold text-slate-200">👤 Perfil</button>
+          <button type="button" data-cine-pill="discover" class="tv-pill-btn active px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-white">01 Início</button>
+          <button type="button" data-cine-pill="movies" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">02 Filmes</button>
+          <button type="button" data-cine-pill="series" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">03 Séries</button>
+          <button type="button" data-cine-pill="continue" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">04 Continuar</button>
+          <button type="button" data-cine-pill="library" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">05 Biblioteca</button>
+          <button type="button" data-cine-pill="profile" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">06 Perfil</button>
         </div>
-        <button id="toggleCineSidebarQuickBtn" type="button" class="tv-pill-btn px-3 py-1.5 text-[11px] font-medium text-slate-300" title="Mostrar/Ocultar painel técnico P2P e Modo Privado">☰ Sistema</button>
+        <button id="toggleCineSidebarQuickBtn" type="button" class="tv-pill-btn px-3 py-1.5 text-[11px] font-mono uppercase tracking-wider font-medium text-slate-300" title="Mostrar/Ocultar painel técnico P2P e Modo Privado">☰ Sistema</button>
       </div>
 
       <!-- A1: TOPO DIVIDIDO "DASHBOARD CINEMA" (HERO COMPACTO + PAINEL CACHE / A SEGUIR) -->
       <div id="homeTopDashboard" class="ms-top-dashboard">
-        <!-- ESQUERDA: HERO CINEMATOGRÁFICO APPLE TV+ STYLE -->
-        <section id="heroBannerSection" class="relative flex items-end rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-[#090d18]">
-          <img
-            id="heroBackdropImg"
-            src="https://images.metahub.space/background/medium/tt15239678/img"
-            alt="Destaque"
-            class="absolute inset-0 w-full h-full object-cover object-center opacity-65 scale-105 transition-transform duration-700 ease-out"
-            data-fb="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201280%20500%22%20width%3D%221280%22%20height%3D%22500%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23131825%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%236366f1%22%20font-family%3D%22-apple-system%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EMacStream%20Cine%3C%2Ftext%3E%3C%2Fsvg%3E"
-          />
-          <!-- Gradientes cinematográficos de fusão total -->
-          <div class="absolute inset-0 bg-gradient-to-t from-[#080b12] via-[#080b12]/80 to-transparent"></div>
-          <div class="absolute inset-0 bg-gradient-to-r from-[#080b12] via-[#080b12]/75 to-transparent"></div>
+        <!-- HERO EDITORIAL SPLIT (ESTILO MONOCLE / VITOREIS.VERCEL.APP) -->
+        <section id="heroBannerSection" class="grid grid-cols-12 gap-6 items-center py-4 border-b border-[var(--ms-hairline)]">
+          <!-- Esquerda: Tipografia & CTAs em Pílula -->
+          <div class="col-span-12 md:col-span-7 space-y-3 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+              <span id="heroTag" class="font-semibold text-[#D92B1C]">● EM DESTAQUE</span>
+              <span id="heroImdbBadge" class="font-semibold">★ 8.6 IMDb</span>
+              <span id="heroYearGenre" class="truncate opacity-75">2024 • Ficção Científica, Aventura</span>
+              <span id="heroCacheBadge" class="hidden font-bold text-emerald-600">⚡ Em Cache</span>
+            </div>
 
-          <div class="absolute top-4 right-4 z-20 flex items-center gap-2">
-            <button id="heroPrevBtn" type="button" class="w-7 h-7 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-md text-white border border-white/10 flex items-center justify-center text-sm mac-transition shadow-lg" title="Anterior">‹</button>
-            <button id="heroNextBtn" type="button" class="w-7 h-7 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-md text-white border border-white/10 flex items-center justify-center text-sm mac-transition shadow-lg" title="Seguinte">›</button>
+            <h1 id="heroTitle" class="text-4xl sm:text-5xl font-normal tracking-tight truncate">Dune: Parte Dois</h1>
+
+            <p id="heroOverview" class="text-xs sm:text-sm opacity-80 line-clamp-2 leading-relaxed max-w-xl">
+              Paul Atreides une-se a Chani e aos Fremen enquanto procura vingança contra os conspiradores que destruíram a sua família.
+            </p>
+
+            <div class="pt-1 flex flex-wrap items-center gap-2">
+              <button id="heroQuickPlayBtn" type="button" class="tv-pill-btn active px-5 py-2 text-[11px] font-mono uppercase tracking-wider font-semibold flex items-center gap-2">
+                <span>▶</span>
+                <span id="heroQuickPlayLabel">Ver agora</span>
+              </button>
+              <button id="heroWatchBtn" type="button" class="tv-pill-btn px-4 py-2 text-[11px] font-mono uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                <span>☰</span>
+                <span id="heroDetailBtnLabel">Episódios &amp; Fontes</span>
+              </button>
+              <button id="heroPreloadBtn" type="button" class="tv-pill-btn px-3.5 py-2 text-[11px] font-mono uppercase tracking-wider font-semibold flex items-center gap-1.5" title="Guardar episódio na pasta de Cache no disco">
+                <span>⚡</span>
+                <span id="heroPreloadLabel">Cache</span>
+              </button>
+              <button id="heroLibraryBtn" type="button" class="tv-pill-btn px-3.5 py-2 text-[11px] font-mono uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                <span id="heroLibraryIcon">＋</span>
+                <span id="heroLibraryLabel">Biblioteca</span>
+              </button>
+            </div>
           </div>
-          <div id="heroDots" class="absolute bottom-4 right-5 z-20 flex items-center gap-1.5"></div>
 
-          <div class="relative z-10 p-5 sm:p-7 flex items-end gap-5 w-full">
-            <img id="heroPosterThumb" src="https://images.metahub.space/poster/medium/tt15239678/img" alt="" class="hidden sm:block rounded-2xl border border-white/15 object-cover shrink-0 shadow-2xl transition-transform hover:scale-105 duration-300" style="width:96px;height:144px" />
-            <div class="space-y-2.5 min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span id="heroTag" class="px-2.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 font-bold text-[10px] tracking-wide uppercase">Em destaque</span>
-                <span id="heroImdbBadge" class="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35 font-mono font-bold text-[11px] shadow-xs">★ 8.6 IMDb</span>
-                <span id="heroYearGenre" class="text-slate-300 font-medium text-[11px] truncate">2024 • Ficção Científica, Aventura</span>
-                <span id="heroCacheBadge" class="hidden px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-bold text-[10px]">⚡ Em Cache</span>
+          <!-- Direita: Imagem Emoldurada FIG. 01 -->
+          <div class="col-span-12 md:col-span-5 border border-[var(--ms-hairline)] bg-[var(--ms-surface)] p-2 relative">
+            <img id="heroPosterThumb" src="https://images.metahub.space/poster/medium/tt15239678/img" alt="" class="hidden" />
+            <div class="aspect-[16/10] w-full overflow-hidden bg-[#121212] relative">
+              <img
+                id="heroBackdropImg"
+                src="https://images.metahub.space/background/medium/tt15239678/img"
+                alt="Destaque"
+                class="w-full h-full object-cover object-center transition-transform duration-700 ease-out"
+                data-fb="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201280%20500%22%20width%3D%221280%22%20height%3D%22500%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23131825%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23D92B1C%22%20font-family%3D%22-apple-system%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EMacStream%20Cine%3C%2Ftext%3E%3C%2Fsvg%3E"
+              />
+              <div class="absolute top-2 right-2 flex items-center gap-1">
+                <button id="heroPrevBtn" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Anterior">‹</button>
+                <button id="heroNextBtn" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Seguinte">›</button>
               </div>
-
-              <h1 id="heroTitle" class="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-md truncate">Dune: Parte Dois</h1>
-
-              <p id="heroOverview" class="text-xs sm:text-sm text-slate-300/90 line-clamp-2 leading-relaxed max-w-xl font-normal">
-                Paul Atreides une-se a Chani e aos Fremen enquanto procura vingança contra os conspiradores que destruíram a sua família.
-              </p>
-
-              <div class="pt-1.5 flex flex-wrap items-center gap-2.5">
-                <button id="heroQuickPlayBtn" type="button" class="px-4 py-2 rounded-2xl bg-white hover:bg-slate-100 text-slate-950 text-xs font-bold shadow-xl hover:shadow-white/20 mac-transition flex items-center gap-2 active:scale-95">
-                  <span class="text-sm">▶</span>
-                  <span id="heroQuickPlayLabel">Ver agora</span>
-                </button>
-                <button id="heroWatchBtn" type="button" class="px-3.5 py-2 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md text-white text-xs font-semibold border border-white/10 mac-transition flex items-center gap-1.5 active:scale-95">
-                  <span>☰</span>
-                  <span id="heroDetailBtnLabel">Episódios &amp; Fontes</span>
-                </button>
-                <button id="heroPreloadBtn" type="button" class="px-3 py-2 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/30 backdrop-blur-md text-emerald-300 text-xs font-semibold border border-emerald-500/40 flex items-center gap-1.5 mac-transition active:scale-95" title="Guardar episódio na pasta de Cache no disco">
-                  <span>⚡</span>
-                  <span id="heroPreloadLabel">Cache</span>
-                </button>
-                <button id="heroLibraryBtn" type="button" class="px-3 py-2 rounded-2xl bg-white/5 hover:bg-white/15 backdrop-blur-md text-slate-200 text-xs font-medium border border-white/10 flex items-center gap-1.5 mac-transition active:scale-95">
-                  <span id="heroLibraryIcon">＋</span>
-                  <span id="heroLibraryLabel">Biblioteca</span>
-                </button>
-              </div>
+            </div>
+            <div class="pt-2 flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.14em] opacity-70">
+              <span>FIG. 01 — DESTAQUE</span>
+              <div id="heroDots" class="flex items-center gap-1"></div>
             </div>
           </div>
         </section>
 
-        <!-- CACHE COMPACTA COLAPSÁVEL (NÃO OCUPA ESPAÇO NO ECRÃ INICIAL) -->
-        <section id="episodeCacheSection" class="rounded-2xl bg-[#0e1320]/70 border mac-border px-3.5 py-2">
+        <!-- FAIXA DE CONTRASTE #121212 (TICKER CACHE EM DISCO) -->
+        <section id="episodeCacheSection" class="bg-[#121212] text-[#FAF8F3] px-4 py-2">
           <details class="group">
             <summary class="flex items-center justify-between gap-2 cursor-pointer select-none list-none">
               <div class="flex items-center gap-2 min-w-0">
@@ -1285,36 +1252,36 @@
         </section>
       </div>
 
-      <!-- S2 & S3: FILTROS COMPACTOS (1 LINHA CALMA) -->
-      <section id="homeHubsAndTimeBar" class="flex flex-wrap items-center justify-between gap-2 py-1">
-        <div class="flex items-center gap-1.5 overflow-x-auto">
-          <button type="button" data-hub="foryou" class="ms-hub-pill active">✨ Para Ti</button>
-          <button type="button" data-hub="crime" class="ms-hub-pill">🕵️ Crime</button>
-          <button type="button" data-hub="prestige" class="ms-hub-pill">👑 Drama</button>
-          <button type="button" data-hub="scifi" class="ms-hub-pill">🚀 Sci-Fi</button>
-          <button type="button" data-hub="comedy" class="ms-hub-pill">😂 Comédia</button>
-          <button type="button" data-hub="action" class="ms-hub-pill">🔥 Ação</button>
+      <!-- S2 & S3: FILTROS EDITORIAIS SEM EMOJIS -->
+      <section id="homeHubsAndTimeBar" class="flex flex-wrap items-center justify-between gap-3 py-3 border-b" style="border-color:var(--ms-hairline)">
+        <div class="flex items-center gap-2 overflow-x-auto">
+          <button type="button" data-hub="foryou" class="ms-hub-pill active">Para Ti</button>
+          <button type="button" data-hub="crime" class="ms-hub-pill">Crime</button>
+          <button type="button" data-hub="prestige" class="ms-hub-pill">Drama</button>
+          <button type="button" data-hub="scifi" class="ms-hub-pill">Sci-Fi</button>
+          <button type="button" data-hub="comedy" class="ms-hub-pill">Comédia</button>
+          <button type="button" data-hub="action" class="ms-hub-pill">Ação</button>
         </div>
-        <div class="flex items-center gap-1 overflow-x-auto">
+        <div class="flex items-center gap-1.5 overflow-x-auto">
           <button type="button" data-timepill="all" class="ms-time-pill active">Todos</button>
           <button type="button" data-timepill="25" class="ms-time-pill" title="Episódios curtos (~25 min)">~25m</button>
           <button type="button" data-timepill="50" class="ms-time-pill" title="Séries (~50 min)">~50m</button>
           <button type="button" data-timepill="95" class="ms-time-pill" title="Filmes até 1h40">≤1h40</button>
           <button type="button" data-timepill="120" class="ms-time-pill" title="Cinema (+2 horas)">+2h</button>
-          <button id="surpriseBtn" type="button" class="ms-time-pill" title="Escolher um título surpresa">🎲 Surpresa</button>
+          <button id="surpriseBtn" type="button" class="ms-time-pill" title="Escolher um título surpresa">Surpresa</button>
         </div>
       </section>
 
       <section id="homeStatsStrip" class="hidden"></section>
 
-      <!-- S1 & S4: CONTINUAR A VER -->
-      <section id="continueWatchingSection" class="hidden space-y-2.5">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <h2 class="text-sm font-bold text-white tracking-tight">Continuar a ver</h2>
+      <!-- S1 & S4: CONTINUAR A VER (SECÇÃO EDITORIAL 01) -->
+      <section id="continueWatchingSection" class="hidden space-y-4">
+        <div class="flex items-baseline justify-between pb-2 border-b" style="border-color:var(--ms-hairline)">
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-xs font-semibold" style="color:#D92B1C">01</span>
+            <h2 class="text-2xl font-normal tracking-tight">Continuar a Ver</h2>
           </div>
-          <button id="clearHistoryBtn" type="button" class="text-[11px] text-slate-400 hover:text-rose-400">
+          <button id="clearHistoryBtn" type="button" class="font-mono text-[10px] uppercase tracking-widest opacity-60 hover:opacity-100">
             Limpar
           </button>
         </div>
@@ -1324,29 +1291,29 @@
       <!-- FILA EM DESTAQUE DO HUB / TEMPO ESCOLHIDO -->
       <div id="hubSpotlightContainer"></div>
 
-      <!-- S5: FAIXA RÁPIDA DE ZAPPING TV EM DIRETO (IPTV) NA HOME -->
-      <section id="homeIptvQuickStrip" class="p-3 rounded-2xl bg-[#0e1320] border mac-border space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-blue-400"></span>
-            <h2 class="text-xs sm:text-sm font-bold text-white">📡 Zapping Rápido — TV em Direto (IPTV)</h2>
-            <span id="homeIptvTotalLabel" class="text-[11px] font-mono text-blue-300"></span>
+      <!-- S5: FAIXA RÁPIDA DE ZAPPING TV EM DIRETO (IPTV) — EDITORIAL 1PX -->
+      <section id="homeIptvQuickStrip" class="p-4 border space-y-3" style="background:var(--ms-surface); border-color:var(--ms-hairline)">
+        <div class="flex items-baseline justify-between gap-3 pb-2 border-b" style="border-color:var(--ms-hairline)">
+          <div class="flex items-baseline gap-3 min-w-0">
+            <span class="font-mono text-xs font-semibold shrink-0" style="color:#D92B1C">LIVE</span>
+            <h2 class="text-xl font-normal tracking-tight truncate">Zapping Rápido — TV em Direto</h2>
+            <span id="homeIptvTotalLabel" class="font-mono text-[10px] uppercase tracking-wider opacity-60 shrink-0"></span>
           </div>
-          <button id="homeOpenIptvBtn" type="button" class="text-[11px] font-semibold text-blue-400 hover:text-blue-300">
-            Abrir grelha IPTV completa →
+          <button id="homeOpenIptvBtn" type="button" class="font-mono text-[10px] uppercase tracking-widest shrink-0 hover:underline" style="color:#D92B1C">
+            Abrir grelha IPTV →
           </button>
         </div>
         <div id="homeIptvChipsRow" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
       </section>
 
-      <!-- FILAS PERSONALIZADAS DA HOME (POSTERS LIMPOS 136px — 7 A 8 POR FILA) -->
-      <div id="homeRows" class="space-y-5"></div>
+      <!-- FILAS PERSONALIZADAS DA HOME -->
+      <div id="homeRows" class="space-y-8"></div>
 
-      <!-- BOTÃO DISCRETO PARA ABRIR O EXPLORADOR DE CATÁLOGO -->
-      <div id="openExplorerBanner" class="py-2 flex items-center justify-between gap-3 border-t mac-border">
-        <span class="text-xs text-slate-400">Procuras por década, nota IMDb ou género específico?</span>
-        <button id="showFullCatalogBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-600 text-slate-100 hover:text-white text-xs font-semibold shrink-0 mac-transition">
-          🔍 Explorar Catálogo Completo
+      <!-- BOTÃO EDITORIAL PARA ABRIR O EXPLORADOR DE CATÁLOGO -->
+      <div id="openExplorerBanner" class="py-5 flex items-center justify-between gap-4 border-t" style="border-color:var(--ms-hairline)">
+        <span class="font-mono text-[11px] uppercase tracking-wider opacity-65">Procuras por década, nota IMDb ou género específico?</span>
+        <button id="showFullCatalogBtn" type="button" class="ms-pill-btn px-4 py-2 shrink-0">
+          Explorar Catálogo Completo →
         </button>
       </div>
 
@@ -1604,9 +1571,17 @@
               <span id="iptvRichExplorerCount" class="text-[11px] font-mono text-slate-400 shrink-0"></span>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" id="iptvTabPortugalBtn" class="tv-pill-btn active px-3 py-1 text-[11px] font-semibold text-white">🇵🇹 Portugal</button>
-              <button type="button" id="iptvTabFavsBtn" class="tv-pill-btn px-3 py-1 text-[11px] font-semibold text-slate-200">★ Favoritos</button>
-              <button type="button" id="iptvTabGroupsBtn" class="tv-pill-btn px-3 py-1 text-[11px] font-semibold text-slate-200">📂 Países</button>
+              <button type="button" id="iptvTabPortugalBtn" class="tv-pill-btn active px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">01 Portugal</button>
+              <button type="button" id="iptvTabSportsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">02 Desporto</button>
+              <button type="button" id="iptvTabFavsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">03 Favoritos</button>
+              <button type="button" id="iptvTabGroupsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">04 Países</button>
+            </div>
+            <div id="iptvSportsCountryBar" class="hidden flex items-center gap-1 flex-wrap pt-1">
+              <button type="button" data-sports-country="ALL" class="tv-pill-btn active px-2.5 py-0.5 text-[10px] font-semibold text-white">Todos</button>
+              <button type="button" data-sports-country="PT" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇵🇹 PT</button>
+              <button type="button" data-sports-country="UK" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇬🇧 UK</button>
+              <button type="button" data-sports-country="ES" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇪🇸 ES</button>
+              <button type="button" data-sports-country="FR" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇫🇷 FR</button>
             </div>
           </div>
 
@@ -1708,19 +1683,24 @@
           <div class="flex items-center gap-1">
             <button id="iptvPrevChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Canal Anterior">◀</button>
             <button id="iptvNextChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Próximo Canal">▶</button>
-            <button id="iptvRecallChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Voltar ao canal anterior (Z / Backspace)">↩</button>
             <button id="iptvFavCurrentBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center gap-1" title="Favorito (L)">
               <span id="iptvFavCurrentStar" class="text-amber-400">☆</span>
               <span id="iptvFavCurrentLabel" class="hidden sm:inline">Favorito</span>
             </button>
-            <button id="iptvReloadChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Recarregar (R)">↻</button>
-            <button id="iptvSwitchBackupSignalBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Trocar Sinal (B)">🔀 Sinal</button>
+            <button id="iptvSwitchBackupSignalBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Trocar Sinal (B)">Sinal</button>
           </div>
 
           <div class="flex items-center gap-1 opacity-80 hover:opacity-100 transition-opacity">
             <button id="iptvExpandTheaterBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-indigo-600 text-slate-100 font-medium" title="Modo Teatro">Teatro</button>
-            <button id="iptvAspectRatioBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Proporção">📐</button>
-            <button id="iptvImageBoostBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Nitidez MacBook">✨</button>
+            <details class="ms-player-popover">
+              <summary>Opções</summary>
+              <div class="ms-player-popover-menu">
+                <button id="iptvRecallChannelBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Voltar ao canal anterior (Z / Backspace)">↩ Anterior</button>
+                <button id="iptvReloadChannelBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Recarregar (R)">↻ Recarregar</button>
+                <button id="iptvAspectRatioBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Proporção">Proporção</button>
+                <button id="iptvImageBoostBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Nitidez MacBook">Nitidez</button>
+              </div>
+            </details>
             <button id="iptvPipBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Picture-in-Picture">PiP</button>
             <button id="iptvFullscreenBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Ecrã Inteiro (F)">⛶</button>
           </div>
@@ -2103,23 +2083,28 @@
           <!-- Right Controls: Subtitles (.srt/.vtt), Speed, PiP, Fullscreen -->
           <div class="flex flex-wrap items-center gap-2">
             <div id="playerAudioWrap" class="hidden items-center gap-1.5 bg-white/10 border border-white/10 rounded-2xl px-3 py-1.5">
-              <span class="text-[11px] text-slate-300">🎧</span>
+              <span class="text-[11px] text-slate-300">Áudio:</span>
               <select id="playerAudioSelect" class="bg-transparent text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer max-w-[190px]"></select>
             </div>
             <!-- Subtitle Selector & Local .SRT/.VTT Loader -->
             <div class="flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-2xl px-3 py-1.5">
-              <span class="text-[11px] text-slate-300">💬 Legendas:</span>
+              <span class="text-[11px] text-slate-300">Legendas:</span>
               <select id="subtitleTrackSelect" class="bg-transparent text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer">
                 <option value="off" class="bg-slate-900">Sem legendas</option>
               </select>
               <span id="subCalibStatusBadge" class="hidden px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/35 text-[10px] font-mono text-emerald-300 whitespace-nowrap"></span>
-              <button id="subAutoCalibrateBtn" type="button" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-500/35 text-[10px] font-semibold text-emerald-200 mac-transition" title="Detetar e calibrar automaticamente a legenda pelo áudio (Tecla A)">🎯 Auto</button>
-              <button id="subDelayMinusBtn" type="button" class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition" title="Legenda mais cedo −0,5 s (tecla G)">−0,5s</button>
-              <button id="subDelayPlusBtn" type="button" class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition" title="Legenda mais tarde +0,5 s (tecla H)">+0,5s</button>
-              <label for="customSrtFileInput" class="ml-1 px-2 py-0.5 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/50 text-[10px] font-semibold text-indigo-200 cursor-pointer mac-transition" title="Carregar ficheiro .SRT ou .VTT do teu Mac (ou arrasta para o vídeo)">
-                + .SRT
-              </label>
-              <input id="customSrtFileInput" type="file" accept=".srt,.vtt" class="hidden" />
+              <details class="ms-player-popover">
+                <summary>Ajustes</summary>
+                <div class="ms-player-popover-menu">
+                  <button id="subAutoCalibrateBtn" type="button" class="px-2 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-500/35 text-[10px] font-semibold text-emerald-200 mac-transition whitespace-nowrap" title="Detetar e calibrar automaticamente a legenda pelo áudio (Tecla A)">Auto</button>
+                  <button id="subDelayMinusBtn" type="button" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Legenda mais cedo −0,5 s (tecla G)">−0,5s</button>
+                  <button id="subDelayPlusBtn" type="button" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Legenda mais tarde +0,5 s (tecla H)">+0,5s</button>
+                  <label for="customSrtFileInput" class="px-2 py-1 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/50 text-[10px] font-semibold text-indigo-200 cursor-pointer mac-transition whitespace-nowrap" title="Carregar ficheiro .SRT ou .VTT do teu Mac (ou arrasta para o vídeo)">
+                    + .SRT
+                  </label>
+                  <input id="customSrtFileInput" type="file" accept=".srt,.vtt" class="hidden" />
+                </div>
+              </details>
             </div>
 
             <button id="playerFitBtn" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Tamanho da imagem (Tecla Z)">
@@ -2277,7 +2262,7 @@
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-white flex items-center gap-1.5">
-              <span>🎬 Integração Direta TMDB API (v3)</span>
+              <span>Integração Direta TMDB API (v3)</span>
             </span>
             <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Cinemeta + TMDB Hybrid</span>
           </div>
@@ -2301,11 +2286,11 @@
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <span class="font-bold text-white">🧩 Add-ons Instalados &amp; Prioridade</span>
+              <span class="font-bold text-white">Add-ons Instalados &amp; Prioridade</span>
               <p class="text-[10px] text-slate-400">Ordena com ↑/↓ e testa a latência em tempo real</p>
             </div>
             <button id="pingAllAddonsBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold">
-              ⚡ Testar Ligação (Ping ms)
+              Testar Ligação (Ping ms)
             </button>
           </div>
 
@@ -2314,7 +2299,7 @@
           <!-- Configurador Rápido Torrentio + Debrid (Estilo Zeus SDK + Debrid Integrado) -->
           <div class="p-3 rounded-xl bg-[#131825] border mac-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-indigo-300">⚡ Configurador Rápido Torrentio &amp; Debrid</span>
+              <span class="text-[11px] font-bold text-indigo-300">Configurador Rápido Torrentio &amp; Debrid</span>
               <span class="text-[9px] font-mono text-slate-400">Gera manifesto oficial</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2335,7 +2320,7 @@
           <!-- Loja Integrada de Add-ons Stremio Verificados (1-Clique) -->
           <div class="pt-1 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-slate-200">🏪 Loja Curada de Add-ons Stremio (1-Clique)</span>
+              <span class="text-[11px] font-bold text-slate-200">Loja Curada de Add-ons Stremio (1-Clique)</span>
               <span class="text-[10px] font-mono text-slate-400">Fontes P2P, Catálogos &amp; Legendas</span>
             </div>
             <div id="curatedAddonsStoreGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
@@ -2358,7 +2343,7 @@
         <!-- Backup 100% Privado em Disco Local (~/.macstream-cache/user-state.json) -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border border-emerald-500/30 space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-white flex items-center gap-1.5">🔒 Privacidade 100% Local &amp; Espelho em Disco</span>
+            <span class="font-bold text-white flex items-center gap-1.5">Privacidade 100% Local &amp; Espelho em Disco</span>
             <span id="diskMirrorStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ user-state.json Ativo</span>
           </div>
           <p class="text-[11px] text-slate-400 leading-relaxed">
@@ -2366,32 +2351,32 @@
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <button id="exportUserBackupBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs mac-transition">
-              💾 Exportar Backup Local (.json)
+              Exportar Backup Local (.json)
             </button>
             <label class="px-3.5 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border font-semibold text-xs cursor-pointer mac-transition">
-              📂 Restaurar Backup (.json)
+              Restaurar Backup (.json)
               <input id="importUserBackupInput" type="file" accept=".json" class="hidden" />
             </label>
           </div>
           <div class="pt-2 border-t mac-border space-y-1.5">
-            <p class="text-[11px] font-semibold text-slate-300">🕒 Backups Automáticos Diários (últimos 14 dias):</p>
+            <p class="text-[11px] font-semibold text-slate-300">Backups Automáticos Diários (últimos 14 dias):</p>
             <div class="flex flex-wrap items-center gap-2">
               <select id="autoBackupSelect" class="flex-1 min-w-0 bg-[#131825] border mac-border rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
                 <option value="">Sem backups automáticos ainda</option>
               </select>
               <button id="restoreAutoBackupBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/35 text-xs font-semibold mac-transition">↻ Restaurar</button>
-              <button id="openBackupsFolderBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Abrir pasta de backups no Finder">📂 Pasta</button>
+              <button id="openBackupsFolderBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Abrir pasta de backups no Finder">Pasta</button>
             </div>
           </div>
           <div class="pt-2 border-t mac-border space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold text-slate-300">☁️ iCloud Drive / Pasta na Cloud (sem chaves nem segredos):</p>
+              <p class="text-[11px] font-semibold text-slate-300">iCloud Drive / Pasta na Cloud (sem chaves nem segredos):</p>
               <span id="icloudBackupStatusLabel" class="text-[10px] font-mono text-slate-400 truncate">A detetar iCloud Drive...</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button id="icloudExportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/35 text-xs font-semibold mac-transition">☁️ Guardar no iCloud</button>
-              <button id="icloudRestoreBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">⬇ Restaurar do iCloud</button>
-              <button id="icloudChooseDirBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Escolher pasta na Cloud (iCloud Drive, Dropbox, etc.)">📁 Pasta</button>
+              <button id="icloudExportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/35 text-xs font-semibold mac-transition">Guardar no iCloud</button>
+              <button id="icloudRestoreBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">Restaurar do iCloud</button>
+              <button id="icloudChooseDirBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Escolher pasta na Cloud (iCloud Drive, Dropbox, etc.)">Pasta</button>
             </div>
           </div>
         </div>
@@ -2399,7 +2384,7 @@
         <!-- Atualizações via GitHub Releases -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
-            <p class="font-bold text-white flex items-center gap-2">🚀 Atualizações (GitHub Releases) <span id="settingsAppVersionLabel" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">v3.0.0</span></p>
+            <p class="font-bold text-white flex items-center gap-2">Atualizações (GitHub Releases) <span id="settingsAppVersionLabel" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">v3.0.0</span></p>
             <p id="updateCheckStatusLabel" class="text-[11px] text-slate-400">Verifica se existe um novo .dmg no GitHub Releases.</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -2411,7 +2396,7 @@
         <!-- MacBook Air 2019 Hardware Profile -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex items-center justify-between">
           <div>
-            <p class="font-bold text-white">⚡ Modo Eco MacBook Air 2019 (Baixo Consumo CPU/RAM)</p>
+            <p class="font-bold text-white">Modo Eco MacBook Air 2019 (Baixo Consumo CPU/RAM)</p>
             <p class="text-[11px] text-slate-400">Limita conexões WebRTC simultâneas a 25 peers e desativa animações em segundo plano</p>
           </div>
           <input id="ecoModeToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
@@ -2425,14 +2410,14 @@
     <div class="mac-glass-heavy rounded-2xl border max-w-2xl w-full p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b mac-border pb-3">
         <div>
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">⌨️ Atalhos de Teclado — MacStream</h3>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">Atalhos de Teclado — MacStream</h3>
           <p class="text-[11px] text-slate-400">Navegação rápida, player de cinema e controlo de TV em direto</p>
         </div>
         <button id="closeShortcutsModalBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300 hover:text-white border mac-border">✕ Fechar</button>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <div class="p-3 rounded-xl bg-[#0b0f19]/90 border mac-border space-y-2">
-          <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">🎬 Player de Cinema</p>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Player de Cinema</p>
           <div class="flex justify-between"><span class="text-slate-300">Pausa / Reproduzir</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Espaço</kbd></div>
           <div class="flex justify-between"><span class="text-slate-300">Recuar / Avançar 10s</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">← / →</kbd></div>
           <div class="flex justify-between"><span class="text-slate-300">Volume / Silenciar</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">↑ ↓ / M</kbd></div>
@@ -2443,7 +2428,7 @@
         </div>
         <div class="space-y-3">
           <div class="p-3 rounded-xl bg-[#0b0f19]/90 border mac-border space-y-2">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-blue-300">📺 TV Direto (IPTV)</p>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-blue-300">TV Direto (IPTV)</p>
             <div class="flex justify-between"><span class="text-slate-300">Canal Anterior / Seguinte</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">↑ / ↓</kbd></div>
             <div class="flex justify-between"><span class="text-slate-300">Zapping Recall (último canal)</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Z / ⌫</kbd></div>
             <div class="flex justify-between"><span class="text-slate-300">Mostrar/Ocultar Pastas</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">S</kbd></div>
@@ -2472,9 +2457,12 @@
   <!-- ========================================================================= -->
   <script defer src="js/core.js"></script>
   <script defer src="js/iptv.js"></script>
+  <script defer src="js/catalog-constants.js"></script>
   <script defer src="js/catalog.js"></script>
   <script defer src="js/subtitles.js"></script>
+  <script defer src="js/player-tracks.js"></script>
   <script defer src="js/player.js"></script>
+  <script defer src="js/ui-components.js"></script>
   <script defer src="js/events.js"></script>
 </body>
 </html>
