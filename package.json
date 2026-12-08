@@ -1,7 +1,7 @@
 {
   "name": "macstream",
   "productName": "MacStream",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "MacStream Cine & Pro — Edição Otimizada MacBook Air 13 (60 FPS, Cache Isolada Multi-Série, Calibração Inteligente de Legendas por Áudio & Fast Seek)",
   "main": "main.js",
   "scripts": {

@@ -1152,13 +1152,32 @@
         // Subtitles Selector & Drag-and-Drop .SRT/.VTT
         el.subtitleTrackSelect.addEventListener('change', () => {
           applySelectedSubtitleTrack(el.subtitleTrackSelect.value);
-          showPlayerOsd(`💬 Legendas: ${el.subtitleTrackSelect.options[el.subtitleTrackSelect.selectedIndex].text}`);
+          showPlayerOsd(`Legendas: ${el.subtitleTrackSelect.options[el.subtitleTrackSelect.selectedIndex].text}`);
+          const selEntry = (state.subtitleTracks || []).find(t => t.code === el.subtitleTrackSelect.value);
+          if (selEntry && !selEntry.fromHashMatch && !selEntry._autoSynced && state.engineInfo && state.engineInfo.infoHash && typeof calibrateActiveSubtitleNow === 'function') {
+            selEntry._autoSynced = true;
+            setTimeout(() => calibrateActiveSubtitleNow(), 400);
+          }
         });
 
         const autoCalBtn = document.getElementById('subAutoCalibrateBtn');
         if (autoCalBtn) autoCalBtn.addEventListener('click', () => calibrateActiveSubtitleNow());
         document.getElementById('subDelayMinusBtn').addEventListener('click', () => adjustSubtitleOffset(-0.5));
         document.getElementById('subDelayPlusBtn').addEventListener('click', () => adjustSubtitleOffset(0.5));
+        const speedBtn = document.getElementById('playerSpeedBtn');
+        if (speedBtn) {
+          const speeds = [1, 1.25, 1.5, 2];
+          speedBtn.addEventListener('click', () => {
+            const v = el.cineVideoPlayer;
+            if (!v) return;
+            const cur = v.playbackRate || 1;
+            const next = speeds[(speeds.indexOf(cur) + 1) % speeds.length] || 1;
+            v.playbackRate = next;
+            speedBtn.textContent = `${next.toFixed(next % 1 === 0 ? 1 : 2)}x`;
+            if (typeof updateVideoProgressUI === 'function') updateVideoProgressUI();
+            showPlayerOsd(`Velocidade: ${speedBtn.textContent}`);
+          });
+        }
         el.customSrtFileInput.addEventListener('change', (ev) => {
           const f = ev.target.files && ev.target.files[0];
           if (f) loadCustomSubtitleFile(f);

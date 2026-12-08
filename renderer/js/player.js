@@ -1509,7 +1509,14 @@
         }
         const cur = pbCur(), dur = pbDur();
         el.playerCurrentTime.textContent = formatTime(cur);
-        el.playerDurationTime.textContent = formatTime(dur);
+        if (state.showFinishTime && dur > 0) {
+          const rate = (el.cineVideoPlayer && el.cineVideoPlayer.playbackRate) || 1;
+          const remMs = Math.max(0, ((dur - cur) * 1000) / rate);
+          const endDt = new Date(Date.now() + remMs);
+          el.playerDurationTime.textContent = `Termina ${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
+        } else {
+          el.playerDurationTime.textContent = formatTime(dur);
+        }
         if (dur > 0) {
           const frac = Math.max(0, Math.min(1, cur / dur));
           if (!state.seeking) el.playerSeekInput.value = String(Math.round(frac * 1000));
@@ -1614,6 +1621,14 @@
         el.cineVideoPlayer.addEventListener('loadedmetadata', applyVideoFit);
         el.cineVideoPlayer.addEventListener('resize', applyVideoFit);
         window.addEventListener('resize', applyVideoFit);
+        if (el.playerDurationTime) {
+          el.playerDurationTime.style.cursor = 'pointer';
+          el.playerDurationTime.title = 'Clica para alternar Duração / Hora de fim';
+          el.playerDurationTime.addEventListener('click', () => {
+            state.showFinishTime = !state.showFinishTime;
+            updateVideoProgressUI();
+          });
+        }
         document.addEventListener('fullscreenchange', () => setTimeout(applyVideoFit, 100));
         document.getElementById('playerFitBtn').addEventListener('click', cycleVideoFit);
         applyVideoFit();
