@@ -1696,6 +1696,7 @@
         const clearStall = () => { clearTimeout(stallT); clearTimeout(stallHard); box.classList.add('hidden'); };
         v0.addEventListener('waiting', () => {
           if (!v0.currentTime) return;
+          if (state.lastTel && (state.lastTel.progress >= 0.995 || state.lastTel.completed)) return;
           clearTimeout(stallT); clearTimeout(stallHard);
           stallT = setTimeout(() => {
             if (v0.readyState >= 3) return;
