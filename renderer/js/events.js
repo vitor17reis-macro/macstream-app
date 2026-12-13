@@ -2083,6 +2083,13 @@
           window.addEventListener('beforeunload', () => {
             clearInterval(bootTimer);
             clearInterval(window.__msEpisodeCacheInterval);
+            try {
+              if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
+              const E = window.macstreamApp && window.macstreamApp.engineUrl;
+              if (E && state.watchProgressMap && navigator.sendBeacon) {
+                navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));
+              }
+            } catch (e) {}
           });
         }
         syncUserStateToDisk(true);
