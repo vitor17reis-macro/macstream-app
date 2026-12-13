@@ -332,6 +332,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
+      '-threads', '2',
       '-fflags', '+genpts+discardcorrupt',
       '-i', localPath,
       '-map', '0:v:0', '-map', '0:a:0?',

@@ -771,14 +771,22 @@
             }
           }
 
-          // 2. Caso contrário, usa o filtro nativo silencedetect do FFmpeg (que ignora blocos contínuos de música > 8.5s)
+          // 2. Caso contrário, usa o filtro nativo silencedetect do FFmpeg (com fallback para 2ª janela +5 min se houver pouca fala)
           if (!speechIntervals) {
             const audioIdx = (state.compat && state.compat.audio) || state.pendingAudio || 0;
-            const r = await fetch(`${E}/silencedetect/${info.infoHash}/${info.fileIdx}?start=${winStart}&dur=${winDur}&audio=${audioIdx}`);
-            if (r.ok) {
+            const probeWindow = async (s) => {
+              const r = await fetch(`${E}/silencedetect/${info.infoHash}/${info.fileIdx}?start=${s}&dur=${winDur}&audio=${audioIdx}`);
+              if (!r.ok) return null;
               const d = await r.json();
-              if (d && d.ok && Array.isArray(d.intervals) && d.intervals.length >= 3) {
-                speechIntervals = d.intervals;
+              return (d && d.ok && Array.isArray(d.intervals) && d.intervals.length >= 3) ? d.intervals : null;
+            };
+            speechIntervals = await probeWindow(winStart);
+            if (!speechIntervals && dur > winStart + 360) {
+              const altStart = Math.min(Math.max(15, dur - winDur - 10), winStart + 300);
+              const alt = await probeWindow(altStart);
+              if (alt) {
+                winStart = altStart;
+                speechIntervals = alt;
               }
             }
           }
