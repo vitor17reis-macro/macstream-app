@@ -2589,12 +2589,22 @@
         return out.slice(0, 60);
       }
 
-      function pickBestStream(streams, prefRes, preferDirect) {
+      function pickBestStream(streams, prefRes, preferDirect, epTitle, otherEpTitles) {
         const rawList = (streams || []).filter(s => !s.isTest);
         if (rawList.length === 0) return null;
         // Evita cortes Extended/Superfan por defeito para garantir que a duração bate 100% com as legendas oficiais
         const stdList = rawList.filter(s => !s.isExtendedCut);
         const list = stdList.length ? stdList : rawList;
+        const normT = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const wantT = normT(epTitle);
+        const badTs = Array.isArray(otherEpTitles) ? otherEpTitles.map(normT).filter(t => t.length >= 5 && t !== wantT) : [];
+        const titleFactor = (s) => {
+          if (!wantT || wantT.length < 4) return 1.0;
+          const hay = normT(`${s.filename || ''} ${s.title || ''}`);
+          if (hay.includes(wantT)) return 1.35;
+          if (badTs.some(bt => hay.includes(bt))) return 0.15;
+          return 1.0;
+        };
         if (preferDirect) {
           const dir = list.find(s => s.directUrl && (!prefRes || s.resolution === prefRes)) || list.find(s => s.directUrl);
           if (dir) return dir;
@@ -2604,14 +2614,14 @@
         if (hdHealthy.length) {
           const nonHevc = hdHealthy.filter(s => !isHevc(s));
           const pool = nonHevc.length ? nonHevc : hdHealthy;
-          return [...pool].sort((a, b) => ((b.speedScore || 0) * (b.resolution === (prefRes || '1080p') ? 1.2 : 1.0)) - ((a.speedScore || 0) * (a.resolution === (prefRes || '1080p') ? 1.2 : 1.0)))[0];
+          return [...pool].sort((a, b) => ((b.speedScore || 0) * titleFactor(b) * (b.resolution === (prefRes || '1080p') ? 1.2 : 1.0)) - ((a.speedScore || 0) * titleFactor(a) * (a.resolution === (prefRes || '1080p') ? 1.2 : 1.0)))[0];
         }
         const targetRes = prefRes || '1080p';
         const sameRes = list.filter(s => s.resolution === targetRes);
         const cand = sameRes.length ? sameRes : list;
         const candNonHevc = cand.filter(s => !isHevc(s));
         const finalPool = candNonHevc.length ? candNonHevc : cand;
-        return [...finalPool].sort((a, b) => (b.speedScore || 0) - (a.speedScore || 0))[0];
+        return [...finalPool].sort((a, b) => ((b.speedScore || 0) * titleFactor(b)) - ((a.speedScore || 0) * titleFactor(a)))[0];
       }
 
       // Obtém o ficheiro .torrent via fetch nativo do Chromium (ultrapassa Cloudflare/TLS) e injeta no motor local!

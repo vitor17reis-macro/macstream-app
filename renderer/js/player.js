@@ -403,7 +403,8 @@
             badge.classList.remove('hidden');
           }
           const streams = await fetchStreamsFor(ctx.item, next.season, next.episode);
-          const pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl));
+          const otherTitles = ((map && map[next.season]) || []).filter(e => e.episode !== next.episode).map(e => e.title);
+          const pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl), next.title, otherTitles);
           if (!pick) return;
           ctx.nextPick = { target: next, stream: pick, preloadedAt: Date.now() };
           const E = window.macstreamApp && window.macstreamApp.engineUrl;
@@ -1174,7 +1175,9 @@
         if (ctx.nextPick && ctx.nextPick.target.season === target.season && ctx.nextPick.target.episode === target.episode) pick = ctx.nextPick.stream;
         else {
           const streams = await fetchStreamsFor(ctx.item, target.season, target.episode);
-          pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl));
+          const sMap = await getSeriesEpisodesMap(ctx.item);
+          const otherTitles = ((sMap && sMap[target.season]) || []).filter(e => e.episode !== target.episode).map(e => e.title);
+          pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl), target.title, otherTitles);
         }
         if (!pick) {
           el.playerLoadingOverlay.classList.add('hidden');
