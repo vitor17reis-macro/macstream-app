@@ -1277,8 +1277,10 @@
             const sub = document.createElement('div');
             sub.className = 'ms-dossier-subitem';
             const g = Array.isArray(it.genres) && it.genres.length ? ptG(it.genres[0]) : '';
+            const imgUrl = it.backdrop || it.poster || '';
             sub.innerHTML = `
               <div class="font-mono text-[9px] uppercase tracking-widest" style="color:var(--ms-accent)">0${idx + 1} ${it.imdbRating ? `· ${esc(it.imdbRating)} IMDB` : ''}</div>
+              ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" loading="lazy" style="width:100%;height:76px;object-fit:cover;margin:4px 0;border:1px solid var(--ms-border,rgba(255,255,255,0.12))" />` : ''}
               <div>
                 <div class="font-bold text-sm truncate" style="font-family:'Space Grotesk',sans-serif">${esc(it.title || '')}</div>
                 <div class="text-xs opacity-65 truncate">${esc([it.year, g].filter(Boolean).join(' · '))}</div>
