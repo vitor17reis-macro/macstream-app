@@ -1622,6 +1622,16 @@
       function initPlayerExtras() {
         document.body.classList.toggle('is-app', Boolean(window.macstreamApp));
         el.cineVideoPlayer.addEventListener('loadedmetadata', applyVideoFit);
+        el.cineVideoPlayer.addEventListener('play', () => {
+          document.querySelectorAll('.ms-player-popover[open]').forEach(d => d.removeAttribute('open'));
+        });
+        el.cineVideoPlayer.addEventListener('seeked', () => {
+          try {
+            const list = el.cineVideoPlayer.textTracks;
+            for (let i = 0; i < list.length; i++) list[i].mode = 'disabled';
+            requestAnimationFrame(() => { if (typeof enforceSubtitleSelection === 'function') enforceSubtitleSelection(); });
+          } catch (e) {}
+        });
         el.cineVideoPlayer.addEventListener('resize', applyVideoFit);
         window.addEventListener('resize', applyVideoFit);
         if (el.playerDurationTime) {
@@ -1684,11 +1694,12 @@
             const r = wrap.getBoundingClientRect(), d = pbDur();
             if (!(d > 0)) return;
             const x = Math.max(0, Math.min(r.width, clientX - r.left));
+            const tipX = Math.max(95, Math.min(r.width - 95, x));
             const hoverSec = (x / r.width) * d;
             const cState = getCachePieceStateAt(hoverSec);
             const cTag = cState === 'disk' ? ' • 🟢 Em Cache no Disco' : (cState === 'part' ? ' • 🟠 A transferir' : ' • ⚪ Na rede');
             tip.textContent = `${formatTime(hoverSec)}${cTag}`;
-            tip.style.left = x + 'px';
+            tip.style.left = tipX + 'px';
             tip.classList.remove('hidden');
           });
         });

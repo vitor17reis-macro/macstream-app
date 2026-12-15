@@ -1185,7 +1185,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       // Equilibra o débito do pré-carregamento (5 MB/s) para não saturar o event-loop/SSD do stream atual
       const isSamePrimary = cacheManifest.primaryHash && cacheManifest.primaryHash === hash.toLowerCase();
       if (typeof torrent.throttleDownload === 'function') {
-        torrent.throttleDownload(cacheManifest.primaryHash && !isSamePrimary ? 5000 * 1024 : -1);
+        torrent.throttleDownload(cacheManifest.primaryHash ? 5000 * 1024 : -1);
       }
       if (!alreadyActive || !isSamePrimary) {
         prioritizeFilePieces(torrent, file, 0, 2048 * 1024);

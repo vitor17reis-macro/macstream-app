@@ -41,18 +41,26 @@
         clearTimeout(state.seekTimer);
         const v = el.cineVideoPlayer;
         let inBuffer = false;
-        try {
-          const rel = state.compat ? (t - state.compat.offset) : t;
-          for (let i = 0; i < v.buffered.length; i++) {
-            if (rel >= v.buffered.start(i) - 0.15 && rel <= v.buffered.end(i) - 0.15) { inBuffer = true; break; }
-          }
-        } catch (e) {}
+        if (!state.compat) {
+          try {
+            for (let i = 0; i < v.buffered.length; i++) {
+              if (t >= v.buffered.start(i) - 0.15 && t <= v.buffered.end(i) - 0.15) { inBuffer = true; break; }
+            }
+          } catch (e) {}
+        }
         if (inBuffer) {
           state.seekAcc = null;
           pbSeek(t);
         } else {
           // vários toques seguidos acumulam o alvo e só o último dispara o salto / conversão
-          state.seekTimer = setTimeout(() => { const x = state.seekAcc; state.seekAcc = null; if (x != null) pbSeek(x); }, state.compat ? 260 : 140);
+          state.seekTimer = setTimeout(() => {
+            const x = state.seekAcc;
+            state.seekAcc = null;
+            if (x != null) {
+              if (state.compat && typeof fastCompatSeek === 'function') fastCompatSeek(x);
+              else pbSeek(x);
+            }
+          }, state.compat ? 260 : 140);
         }
         showPlayerOsd(deltaSeconds > 0 ? `⏩ +${deltaSeconds}s (${formatTime(t)})` : `⏪ ${deltaSeconds}s (${formatTime(t)})`);
       }
