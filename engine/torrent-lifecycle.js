@@ -58,6 +58,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               }
             }
             releaseDownloadThrottle(findExistingTorrent(activeClient, reqHash));
+            releasePreloadThrottleIfPrimaryDone(reqHash, cachedEntry.fileIdx || 0);
           }
           cachedEntry.updatedAt = Date.now();
           cachedEntry.progress = 1;
@@ -257,6 +258,41 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     try { if (t && typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) {}
   }
 
+  function getPrimaryFileProgress(prim) {
+    const pKey = cacheManifest && cacheManifest.primaryKey;
+    if (pKey && cacheManifest.items && cacheManifest.items[pKey] && cacheManifest.items[pKey].completed) {
+      return 1;
+    }
+    if (!prim) return 1;
+    let pIdx = Number.isInteger(prim._selectedFileIdx) && prim._selectedFileIdx >= 0 ? prim._selectedFileIdx : -1;
+    if (pIdx < 0 && typeof pKey === 'string' && pKey.includes(':')) {
+      const parsed = parseInt(pKey.split(':')[1], 10);
+      if (Number.isInteger(parsed) && parsed >= 0) pIdx = parsed;
+    }
+    if (pIdx >= 0 && Array.isArray(prim.files) && prim.files[pIdx]) {
+      return Number(prim.files[pIdx].progress) || 0;
+    }
+    return Number(prim.progress) || 0;
+  }
+
+  function releasePreloadThrottleIfPrimaryDone(completedHash, completedFileIdx) {
+    const pHash = cacheManifest && cacheManifest.preloadHash;
+    if (!pHash) return false;
+    if (completedHash && cacheManifest.primaryHash && String(completedHash).toLowerCase() !== cacheManifest.primaryHash) {
+      return false;
+    }
+    if (Number.isInteger(completedFileIdx) && cacheManifest.primaryKey) {
+      const expectedKey = makeCacheKey(cacheManifest.primaryHash || completedHash, completedFileIdx);
+      if (expectedKey !== cacheManifest.primaryKey) return false;
+    }
+    const activeClient = typeof getExistingClient === 'function' ? getExistingClient() : null;
+    if (!activeClient || !Array.isArray(activeClient.torrents)) return false;
+    const preloadT = activeClient.torrents.find(t => t && t.infoHash && t.infoHash.toLowerCase() === pHash);
+    if (!preloadT) return false;
+    releaseDownloadThrottle(preloadT);
+    return true;
+  }
+
   async function preloadTorrent(magnet, fileIdx, season, episode, meta = {}) {
     const hash = extractInfoHash(magnet);
     if (!hash) return { ok: false };
@@ -331,7 +367,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
       releaseDownloadThrottle(torrent);
       if (cacheManifest.primaryHash && cacheManifest.primaryHash !== h) {
         const prim = c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === cacheManifest.primaryHash);
-        if (prim && (prim.progress || 0) < 0.99 && typeof torrent.throttleDownload === 'function') {
+        if (prim && getPrimaryFileProgress(prim) < 0.99 && typeof torrent.throttleDownload === 'function') {
           try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
         }
       }
@@ -345,7 +381,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     return { ok: true, infoHash: torrent.infoHash, fileIdx: idx, name: file.name, length: file.length, headOnly: !allowFull };
   }
 
-  return { startTorrent, releaseDownloadThrottle, preloadTorrent };
+  return { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, getPrimaryFileProgress, preloadTorrent };
 }
 
 module.exports = { createTorrentLifecycle };

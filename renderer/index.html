@@ -677,6 +677,23 @@
                 <span id="screen1HealText">A reconectar...</span>
               </div>
 
+              <!-- Overlay de Estado IPTV (A ligar / Buffering / Sem sinal) -->
+              <div id="iptvPrimaryStatusOverlay" class="ms-iptv-status-overlay hidden" role="status" aria-live="polite">
+                <div class="ms-iptv-status-card">
+                  <div class="flex items-center gap-2.5">
+                    <span id="iptvStatusSpinner" class="ms-iptv-status-spinner" aria-hidden="true"></span>
+                    <div class="min-w-0">
+                      <p id="iptvStatusTitle" class="text-xs font-bold text-white truncate">A ligar emissão...</p>
+                      <p id="iptvStatusSubtitle" class="text-[11px] text-slate-300 truncate">A preparar sinal de TV Direto</p>
+                    </div>
+                  </div>
+                  <div id="iptvStatusActions" class="hidden flex flex-wrap items-center gap-2 pt-3">
+                    <button id="iptvOverlayRetryBtn" type="button" class="ms-iptv-status-btn ms-iptv-status-btn--primary">↻ Recarregar</button>
+                    <button id="iptvOverlayAltBtn" type="button" class="ms-iptv-status-btn">🔀 Outro Sinal</button>
+                  </div>
+                </div>
+              </div>
+
               <!-- Banner de erro de sinal -->
               <div id="safariBlockBanner" class="hidden absolute inset-4 p-4 rounded-xl bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs z-20 flex flex-col justify-between max-w-md m-auto max-h-40">
                 <div class="space-y-1">

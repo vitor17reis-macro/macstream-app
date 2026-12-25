@@ -1,3 +1,17 @@
+# HANDOFF — MacStream v4.2 Final (2026-12-25)
+
+## Resumo Atual (v4.2 Final)
+- **Preload adaptativo corrigido (`engine/torrent-lifecycle.js`, `engine.js`):** `getPrimaryFileProgress()` mede o progresso do **ficheiro ativo do episódio primário** (`prim.files[prim._selectedFileIdx]` / `cacheManifest.primaryKey`) em vez de `prim.progress` (corrigindo *Season Packs*), e `releasePreloadThrottleIfPrimaryDone()` liberta automaticamente `throttleDownload(-1)` no torrent de preload assim que o episódio primário chega a 100% em disco. Validado no **Teste 71** (`tests/run.js`).
+- **IPTV minimalista, robusta e ergonómica (`renderer/js/iptv.js`, `renderer/js/core.js`, `renderer/js/events.js`, `renderer/js/events-settings.js`, `engine.js`):**
+  - Estúdio 2 colunas sem sidebar/botão `☰` duplicados, 4 separadores (**Portugal** por predefinição, **Desporto**, **Favoritos**, **Países** com limpeza de `iptvActivePortal = 'ALL'`), botão `↻` de atualização com feedback em toast/spinner e HUD próprio Swiss Cinema (sem `<video controls>` nativo do Chromium).
+  - Novo overlay `#iptvPrimaryStatusOverlay` com estados claros (**A ligar**, **Buffering** e **Sem sinal** com botões diretos `↻ Recarregar` e `🔀 Outro Sinal`, zero `backdrop-filter: blur`).
+  - Zapping por teclado (`ArrowUp`/`ArrowDown` e `PageUp`/`PageDown`) na lista filtrada (`window.__msZapIptvChannel`) e memória do último canal visto (`ms_iptv_last_ch`) ao regressar à aba TV Direto.
+  - Encerramento imediato de ligações `/iptv-close` ao sair da aba TV Direto, ao fechar a janela (`sendBeacon`) e no `killAllProcs()`/`killPlaybackProcs()` do motor (proteção `max_connections=1`).
+- **Player & Cache sincronizados em tempo real (`renderer/js/events-player.js`, `renderer/js/events-init.js`):** fechar o player atualiza imediatamente "Continuar a ver", contadores da dock e barra de cache (`pollEpisodeCache()`), e `engine-status: restarted` re-sincroniza `/cache-info` automaticamente com aviso discreto.
+- **Qualidade & Distribuição:** `71/71` (`npm test`) + `50/50` (`test:suite50`) + `58/58` (`test:extra`) + `8/8` Playwright E2E (`187/187` total), `/Applications/MacStream.app` (`npm run dist`) e `dist/MacStream-4.0.0.dmg` (`npm run dist:dmg`).
+
+---
+
 Última atualização: 2026-12-25 (v4.2) — Correções dos 4 prints (clipping da cache + barra de progresso 0%–100% real, remoção da sidebar/botão ☰ SISTEMA com Modo Privado e Política de Saída movidos para Definições → Sistema, correção do motor IPTV mpegts.js + FFmpeg -f mpegts e simplificação radical da UI de TV Direto), reforço de concorrência/resiliência do motor e player (backoff exponencial + IPC engine-status, integridade APFS em findFile/evictCacheEntry, throttle adaptativo no preload secundário, guarda anti-concorrência _jumpToken/_playerAbortCtrl/_calibAbortCtrl, flush imediato de watchProgressMap em pause/seeked/fecho, feedback claro de camada/confiança de legendas) e evolução da suíte Playwright E2E (178/178 testes Node + 7/7 integração real do motor v4.2 OK).
 
 ### Novidades v4.2 (2026-12-25)

@@ -287,6 +287,64 @@
         storage.set('macstream_history', state.iptvHistory);
       }
 
+      function closeIptvConnections(screenNum) {
+        const app = window.macstreamApp;
+        if (!app || !app.engineUrl) return;
+        const screens = screenNum ? [screenNum] : [1, 2];
+        screens.forEach((s) => {
+          try { fetch(`${app.engineUrl}/iptv-close?screen=${s}`).catch(() => {}); } catch (_) {}
+        });
+      }
+
+      function setIptvPrimaryStatus(mode, title, subtitle) {
+        const ov = document.getElementById('iptvPrimaryStatusOverlay');
+        if (!ov) return;
+        const spin = document.getElementById('iptvStatusSpinner');
+        const tEl = document.getElementById('iptvStatusTitle');
+        const sEl = document.getElementById('iptvStatusSubtitle');
+        const act = document.getElementById('iptvStatusActions');
+        const dot = el.screen1HealthDot;
+        if (!mode || mode === 'hidden') {
+          ov.classList.add('hidden');
+          ov.classList.remove('is-buffering');
+          if (act) act.classList.add('hidden');
+          if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          return;
+        }
+        ov.classList.remove('hidden');
+        ov.classList.toggle('is-buffering', mode === 'buffering');
+        if (tEl && title) tEl.textContent = title;
+        if (sEl) sEl.textContent = subtitle || '';
+        if (spin) spin.classList.toggle('hidden', mode === 'offline');
+        if (act) act.classList.toggle('hidden', mode !== 'offline');
+        if (dot) {
+          dot.className = mode === 'offline'
+            ? 'w-2 h-2 rounded-full bg-red-500 shrink-0'
+            : 'w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0';
+        }
+      }
+      window.__msSetIptvPrimaryStatus = setIptvPrimaryStatus;
+
+      function zapIptvChannel(delta) {
+        const list = typeof getFilteredIptvChannels === 'function' ? getFilteredIptvChannels() : [];
+        if (!list.length) return false;
+        const curIdx = list.findIndex(c => String(c.id) === String(state.iptvCurrentChannelId));
+        const nextIdx = curIdx < 0
+          ? (delta >= 0 ? 0 : list.length - 1)
+          : (curIdx + delta + list.length) % list.length;
+        const target = list[nextIdx];
+        if (!target) return false;
+        playIptvChannelById(target.id);
+        setTimeout(() => {
+          const row = document.querySelector(`.iptv-channel-item[data-ch-id="${CSS.escape(String(target.id))}"]`);
+          if (row && typeof row.scrollIntoView === 'function') {
+            row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }, 30);
+        return true;
+      }
+      window.__msZapIptvChannel = zapIptvChannel;
+
       function destroyPrimaryIptvEngines() {
         if (primaryIptvHls) { try { primaryIptvHls.destroy(); } catch (e) {} primaryIptvHls = null; }
         if (primaryIptvMpegts) { try { primaryIptvMpegts.destroy(); } catch (e) {} primaryIptvMpegts = null; }
@@ -327,6 +385,9 @@
         }
 
         state.iptvCurrentChannelId = ch.id;
+        if (!state.privateMode) {
+          try { localStorage.setItem('ms_iptv_last_ch', String(ch.id)); } catch (_) {}
+        }
         resetIptvScreenMonitor('screen1');
         pushIptvHistory(ch.id);
         updateCurrentIptvChannelInfoUI();
@@ -396,6 +457,7 @@
             ch[stageKey] = nextStage;
             mon.retrying = true;
             showScreenHealStatus(isPrimary, label, 2800);
+            if (isPrimary) setIptvPrimaryStatus('connecting', ch ? ch.name : 'TV Direto', label);
             mon.retryTimer = setTimeout(() => {
               if (curTok !== mon.loadToken || state.appMode !== 'iptv') return;
               mon.retrying = false;
@@ -434,7 +496,10 @@
         mon.failed = true;
         mon.retrying = false;
         showScreenHealStatus(isPrimary, '⚠ Sem sinal em todas as variantes — verifica ligação ou escolhe outro canal', 4500);
-        if (isPrimary) el.safariBlockBanner.classList.remove('hidden');
+        if (isPrimary) {
+          setIptvPrimaryStatus('offline', ch ? `${ch.name} — Sem sinal` : 'Sinal indisponível', 'Tenta recarregar a emissão ou mudar para um sinal alternativo.');
+          if (el.safariBlockBanner) el.safariBlockBanner.classList.add('hidden');
+        }
       }
 
       function loadIptvStreamOnVideo(videoElem, ch, isPrimary, modeOverride) {
@@ -456,7 +521,8 @@
         }
         if (isPrimary) {
           destroyPrimaryIptvEngines();
-          el.safariBlockBanner.classList.add('hidden');
+          if (el.safariBlockBanner) el.safariBlockBanner.classList.add('hidden');
+          setIptvPrimaryStatus('connecting', ch.name || 'TV Direto', 'A ligar emissão em direto...');
           resetIptvScreenMonitor('screen1');
         } else {
           destroySecondaryIptvEngines();
@@ -567,6 +633,7 @@
             if (loadToken !== mon.loadToken) return;
             clearTimeout(videoElem._startupTimer);
             mon.failed = false;
+            if (isPrimary) setIptvPrimaryStatus('hidden');
             clearTimeout(videoElem._stableTimer);
             videoElem._stableTimer = setTimeout(() => {
               if (loadToken === mon.loadToken && !videoElem.paused && videoElem.readyState >= 2) {
@@ -575,8 +642,22 @@
               }
             }, 5000);
           };
+          const onWaiting = () => {
+            if (loadToken !== mon.loadToken || mon.failed) return;
+            if (isPrimary && !videoElem.paused) {
+              setIptvPrimaryStatus('buffering', ch.name || 'TV Direto', 'A carregar buffer...');
+            }
+          };
           videoElem.addEventListener('playing', onPlaying);
-          videoElem._playingCleanup = () => videoElem.removeEventListener('playing', onPlaying);
+          videoElem.addEventListener('canplay', onPlaying);
+          videoElem.addEventListener('waiting', onWaiting);
+          videoElem.addEventListener('stalled', onWaiting);
+          videoElem._playingCleanup = () => {
+            videoElem.removeEventListener('playing', onPlaying);
+            videoElem.removeEventListener('canplay', onPlaying);
+            videoElem.removeEventListener('waiting', onWaiting);
+            videoElem.removeEventListener('stalled', onWaiting);
+          };
         }
 
         let errored = false;
@@ -733,7 +814,7 @@
         if (m.consecutiveHeals > 6) {
           m.failed = true;
           showScreenHealStatus(isPrimary, '⚠ Sem sinal estável — tenta outro canal', 4000);
-          if (isPrimary && el.safariBlockBanner) el.safariBlockBanner.classList.remove('hidden');
+          if (isPrimary) setIptvPrimaryStatus('offline', ch ? `${ch.name} — Sem sinal` : 'Sinal instável', 'Sem sinal estável — recarrega ou escolhe outro canal.');
           return;
         }
 
@@ -752,7 +833,7 @@
           }
           m.failed = true;
           showScreenHealStatus(isPrimary, '⚠ Sem sinal estável em todas as variantes', 4000);
-          if (isPrimary && el.safariBlockBanner) el.safariBlockBanner.classList.remove('hidden');
+          if (isPrimary) setIptvPrimaryStatus('offline', ch ? `${ch.name} — Sem sinal` : 'Sinal indisponível', 'Sem sinal estável em todas as variantes.');
           return;
         }
         showScreenHealStatus(isPrimary, '↻ Auto-Cura: A reconectar emissão...', 3000);

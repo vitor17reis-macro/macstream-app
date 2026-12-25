@@ -421,8 +421,13 @@ function bindCineAndPlayerEvents() {
           }
           el.playerModal.classList.add('hidden');
           restartHeroTimer();
+          if (typeof updateDockCounters === 'function') updateDockCounters();
           renderAllSections();
           refreshCacheLabel();
+          if (typeof pollEpisodeCache === 'function') {
+            pollEpisodeCache();
+            setTimeout(() => pollEpisodeCache(), 350);
+          }
           if (!el.detailModal.classList.contains('hidden')) {
             updateDetailButtonsState();
             if (state.selectedItem && state.selectedItem.type === 'series') {

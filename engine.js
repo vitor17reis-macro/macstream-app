@@ -104,16 +104,22 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     killGroup(introProcs);
     for (const [, p] of iptvProcs) { try { p.kill("SIGKILL"); } catch (e) {} activeProcs.delete(p); }
     iptvProcs.clear();
+    for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }
+    iptvProxyReqs.clear();
   };
   const killAllProcs = () => {
     for (const p of activeProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
     for (const [, p] of remuxProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
+    for (const [, p] of iptvProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
+    for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }
     activeProcs.clear();
     transcodeProcs.clear();
     envelopeProcs.clear();
     introProcs.clear();
     probeProcs.clear();
     remuxProcs.clear();
+    iptvProcs.clear();
+    iptvProxyReqs.clear();
   };
 
   const origErr = console.error.bind(console);
@@ -947,6 +953,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     saveCacheManifest();
 
     if (entry.completed) {
+      if (typeof releasePreloadThrottleRef === 'function') releasePreloadThrottleRef(h, fIdx);
       triggerAutoRemuxIfNeeded(h, fIdx, localPath, file.name);
     }
 
@@ -965,6 +972,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           cur.completed = true;
           cur.progress = 1;
           saveCacheManifest();
+          if (typeof releasePreloadThrottleRef === 'function') releasePreloadThrottleRef(h, fIdx);
           triggerAutoRemuxIfNeeded(h, fIdx, localPath, file.name);
         } else if (now - lastSave > 4000) {
           lastSave = now;
@@ -979,6 +987,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           cur.updatedAt = Date.now();
           saveCacheManifest();
         }
+        if (typeof releasePreloadThrottleRef === 'function') releasePreloadThrottleRef(h, fIdx);
         triggerAutoRemuxIfNeeded(h, fIdx, localPath, file.name);
       });
     }
@@ -987,7 +996,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   const activeAltMap = new Map();
 
   const videoHashCache = {};
-  const { startTorrent, releaseDownloadThrottle, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded });
+  let releasePreloadThrottleRef = null;
+  const { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded });
+  releasePreloadThrottleRef = releasePreloadThrottleIfPrimaryDone;
   function findFile(hash, idx) {
     const h = String(hash || '').toLowerCase();
     if (client) {

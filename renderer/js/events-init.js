@@ -118,8 +118,12 @@
             try {
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;
-              if (E && state.watchProgressMap && navigator.sendBeacon) {
-                navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));
+              if (E && navigator.sendBeacon) {
+                if (state.watchProgressMap) {
+                  navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));
+                }
+                navigator.sendBeacon(`${E}/iptv-close?screen=1`);
+                navigator.sendBeacon(`${E}/iptv-close?screen=2`);
               }
             } catch (e) {}
           });
@@ -141,7 +145,11 @@
         window.macstreamApp.onEngineStatus((st) => {
           if (!st) return;
           if (st.status === 'restarting') showToast(`Motor P2P reiniciado automaticamente (tentativa ${st.attempt})...`);
-          else if (st.status === 'restarted') showToast('Motor P2P recuperado e pronto.');
+          else if (st.status === 'restarted') {
+            showToast('Motor P2P recuperado — a sincronizar cache…');
+            if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
+            if (typeof refreshCacheLabel === 'function') refreshCacheLabel();
+          }
           else if (st.status === 'failed') showToast('Motor P2P parou após várias falhas — reinicia o MacStream.');
         });
       }

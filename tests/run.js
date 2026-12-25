@@ -1297,6 +1297,75 @@ function get(port, p, headers) {
     assert.ok(ppSrc.includes('/cache-remove/${prevHash}/${prevIdx}'), 'Avançar para o próximo episódio deve apagar o anterior da cache');
   });
 
+  await test('[71] Preload adaptativo mede progresso do ficheiro primário (Season Packs) e liberta throttle ao atingir 100%', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const primHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const preHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const cacheManifest = {
+      primaryHash: primHash,
+      primaryKey: `${primHash}:1`,
+      preloadHash: null,
+      items: {}
+    };
+    const primTorrent = {
+      infoHash: primHash,
+      progress: 0.25, // Season pack inteiro vai a 25%, mas o episódio ativo (idx 1) já vai a 100%!
+      _selectedFileIdx: 1,
+      files: [
+        { name: 'Show.S01E01.mkv', length: 500_000_000, progress: 0.0 },
+        { name: 'Show.S01E02.mkv', length: 500_000_000, progress: 1.0 }
+      ]
+    };
+    const throttleCalls = [];
+    const preTorrent = {
+      infoHash: preHash,
+      ready: true,
+      progress: 0.1,
+      files: [{ name: 'Show.S01E03.mkv', length: 500_000_000, progress: 0.1, offset: 0, select() {}, deselect() {} }],
+      pieceLength: 1024 * 1024,
+      _selections: [],
+      _critical: [],
+      select() {},
+      deselect() {},
+      throttleDownload(rate) { throttleCalls.push(rate); }
+    };
+    const fakeClient = { torrents: [primTorrent, preTorrent] };
+    const lc = createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: {}, MAX_CACHED_EPISODES: 6, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+      hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+      buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+      getClient: () => fakeClient, getExistingClient: () => fakeClient,
+      findExistingTorrent: (c, m) => c.torrents.find(t => String(m).toLowerCase().includes(t.infoHash)),
+      kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: null,
+      cacheManifest, makeCacheKey: (h, idx) => `${String(h).toLowerCase()}:${idx || 0}`,
+      getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+      pickFile: (t) => t.files[0], prioritizeFilePieces: () => {}, registerCacheWatchers: () => {},
+      enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {}
+    });
+
+    // Caso A: Season Pack com episódio primário já a 100% -> NÃO pode aplicar throttleDownload(1500*1024)
+    await lc.preloadTorrent(`magnet:?xt=urn:btih:${preHash}`, 0, 1, 3, { imdbId: 'tt1234567' });
+    assert.strictEqual(throttleCalls.includes(1500 * 1024), false, 'Episódio primário 100% em Season Pack não deve limitar velocidade do preload');
+    assert.strictEqual(throttleCalls[throttleCalls.length - 1], -1, 'Preload deve ficar sem limite (-1)');
+
+    // Caso B: Episódio primário a 45% -> aplica throttle 1500 KB/s e liberta automaticamente ao chegar a 100%
+    throttleCalls.length = 0;
+    primTorrent.files[1].progress = 0.45;
+    await lc.preloadTorrent(`magnet:?xt=urn:btih:${preHash}`, 0, 1, 3, { imdbId: 'tt1234567' });
+    assert.strictEqual(throttleCalls[throttleCalls.length - 1], 1500 * 1024, 'Enquanto primário < 99%, preload deve limitar a 1500 KB/s');
+
+    const released = lc.releasePreloadThrottleIfPrimaryDone(primHash, 1);
+    assert.strictEqual(released, true, 'releasePreloadThrottleIfPrimaryDone deve localizar e libertar o torrent de preload');
+    assert.strictEqual(throttleCalls[throttleCalls.length - 1], -1, 'Ao concluir primário, preload deve libertar throttleDownload(-1)');
+
+    // Confirma que engine.js limpa iptvProxyReqs e iptvProcs em killAllProcs e killPlaybackProcs
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    assert.ok(engSrc.includes('for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }'), 'engine.js deve destruir iptvProxyReqs no encerramento');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

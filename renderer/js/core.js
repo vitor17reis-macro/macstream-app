@@ -889,7 +889,13 @@
             setIptvViewMode(state.iptvViewMode || 'workspace', true);
             renderIptvChannelList();
             if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
-              state.iptvCurrentChannelId = state.iptvChannels[0].id;
+              let restored = null;
+              try {
+                const lastId = localStorage.getItem('ms_iptv_last_ch');
+                if (lastId) restored = state.iptvChannels.find(c => String(c.id) === String(lastId));
+              } catch (_) {}
+              const ptDef = state.iptvChannels.find(c => (c.section || 'live') === 'live' && typeof matchesIptvPortal === 'function' && matchesIptvPortal(c.category, c.name, 'PT'));
+              state.iptvCurrentChannelId = (restored || ptDef || state.iptvChannels[0]).id;
             }
             if (state.iptvCurrentChannelId && !el.iptvPrimaryVideo.getAttribute('src') && document.pictureInPictureElement !== el.iptvPrimaryVideo) {
               playIptvChannelById(state.iptvCurrentChannelId);
@@ -909,9 +915,21 @@
             initIptvUi();
           }
         } else {
-          // Fecha sempre o ecrã secundário; se o canal principal estiver a dar e Auto-PiP ativo, mantém em Picture-in-Picture
-          destroySecondaryIptvEngines();
-          el.iptvSecondaryVideo.pause();
+          // Fecha sempre o ecrã secundário e liberta /iptv-close (proteção max_connections=1)
+          const stopIptvScreenEl = (vid, screenNum) => {
+            if (screenNum === 1) destroyPrimaryIptvEngines();
+            else destroySecondaryIptvEngines();
+            if (vid) {
+              try {
+                vid.onerror = null;
+                vid.pause();
+                vid.removeAttribute('src');
+                vid.load();
+              } catch (_) {}
+            }
+            if (typeof closeIptvConnections === 'function') closeIptvConnections(screenNum);
+          };
+          stopIptvScreenEl(el.iptvSecondaryVideo, 2);
           const canAutoPip = Boolean(
             state.iptvAutoPip &&
             el.iptvPrimaryVideo &&
@@ -926,18 +944,15 @@
               showToast('📺 TV em Direto em Mini-Player (PiP)');
               el.iptvPrimaryVideo.addEventListener('leavepictureinpicture', () => {
                 if (state.appMode !== 'iptv') {
-                  destroyPrimaryIptvEngines();
-                  el.iptvPrimaryVideo.pause();
+                  stopIptvScreenEl(el.iptvPrimaryVideo, 1);
                   if (typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();
                 }
               }, { once: true });
             }).catch(() => {
-              destroyPrimaryIptvEngines();
-              el.iptvPrimaryVideo.pause();
+              stopIptvScreenEl(el.iptvPrimaryVideo, 1);
             });
           } else {
-            destroyPrimaryIptvEngines();
-            el.iptvPrimaryVideo.pause();
+            stopIptvScreenEl(el.iptvPrimaryVideo, 1);
           }
           const sigPop = document.getElementById('iptvSignalPopover');
           if (sigPop) sigPop.classList.add('hidden');

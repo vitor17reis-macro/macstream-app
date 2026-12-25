@@ -250,27 +250,15 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
             } else if (k === 'p') {
               ev.preventDefault();
               el.iptvPipBtn.click();
-            } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+            } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' || ev.key === 'PageUp' || ev.key === 'PageDown') {
               ev.preventDefault();
-              const items = Array.from(document.querySelectorAll('.iptv-channel-item'));
-              if (items.length > 0) {
-                const activeIdx = items.findIndex(it => it.classList.contains('channel-active') || it === document.activeElement);
-                let nextIdx = 0;
-                if (ev.key === 'ArrowUp') {
-                  nextIdx = activeIdx > 0 ? activeIdx - 1 : items.length - 1;
-                } else {
-                  nextIdx = activeIdx >= 0 && activeIdx < items.length - 1 ? activeIdx + 1 : 0;
-                }
-                const target = items[nextIdx];
-                if (target) {
-                  target.focus();
-                  target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                  const chId = target.getAttribute('data-ch-id');
-                  if (chId) playIptvChannelById(chId);
-                }
+              const delta = (ev.key === 'ArrowUp' || ev.key === 'PageUp') ? -1 : 1;
+              if (typeof window.__msZapIptvChannel === 'function') {
+                window.__msZapIptvChannel(delta);
+              } else if (delta < 0) {
+                el.iptvPrevChannelBtn.click();
               } else {
-                if (ev.key === 'ArrowUp') el.iptvPrevChannelBtn.click();
-                else el.iptvNextChannelBtn.click();
+                el.iptvNextChannelBtn.click();
               }
             } else if (ev.key === 'Enter') {
               if (document.activeElement && document.activeElement.classList.contains('iptv-channel-item')) {

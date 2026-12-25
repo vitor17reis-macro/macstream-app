@@ -621,11 +621,25 @@
         });
 
         el.tryTsEngineBtn.addEventListener('click', () => {
-          state.iptvEngineMode = 'ts';
-          el.iptvEngineModeSelect.value = 'ts';
+          state.iptvEngineMode = 'remux';
+          if (el.iptvEngineModeSelect) el.iptvEngineModeSelect.value = 'remux';
           const cur = getCurrentIptvChannel();
-          if (cur) loadIptvStreamOnVideo(el.iptvPrimaryVideo, cur, true);
+          if (cur) loadIptvStreamOnVideo(el.iptvPrimaryVideo, cur, true, 'remux');
         });
+
+        const ovRetryBtn = document.getElementById('iptvOverlayRetryBtn');
+        if (ovRetryBtn) {
+          ovRetryBtn.addEventListener('click', () => {
+            const cur = getCurrentIptvChannel();
+            if (cur) loadIptvStreamOnVideo(el.iptvPrimaryVideo, cur, true);
+          });
+        }
+        const ovAltBtn = document.getElementById('iptvOverlayAltBtn');
+        if (ovAltBtn) {
+          ovAltBtn.addEventListener('click', () => {
+            if (el.iptvSwitchBackupSignalBtn) el.iptvSwitchBackupSignalBtn.click();
+          });
+        }
 
         el.dismissSafariBannerBtn.addEventListener('click', () => {
           el.safariBlockBanner.classList.add('hidden');

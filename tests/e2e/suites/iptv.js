@@ -170,6 +170,38 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   await page.keyboard.press('Escape');
   await expect(xtreamModal).toBeHidden();
 
+  // 8. Zapping por teclado (ArrowDown / PageUp), memória do último canal e overlay de erro/recuperação
+  await page.locator('#iptvTabPortugalBtn').click();
+  await page.locator('#iptvPrimaryStageBox').click();
+  const titleBeforeZap = (await page.locator('#iptvInfoChannelTitle').textContent() || '').trim();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#iptvInfoChannelTitle')).not.toHaveText(titleBeforeZap);
+  const titleAfterDown = (await page.locator('#iptvInfoChannelTitle').textContent() || '').trim();
+  await page.keyboard.press('PageUp');
+  await expect(page.locator('#iptvInfoChannelTitle')).toHaveText(titleBeforeZap);
+
+  // Último canal visto guardado em ms_iptv_last_ch e restaurado ao voltar à aba TV Direto
+  const savedLastCh = await page.evaluate(() => localStorage.getItem('ms_iptv_last_ch'));
+  expect(savedLastCh).toBeTruthy();
+  await page.locator('#switchModeCineBtn').click();
+  await expect(page.locator('#cineWorkspaceView')).toBeVisible();
+  await page.locator('#switchModeIptvBtn').click();
+  await expect(page.locator('#iptvWorkspaceView')).toBeVisible();
+  await expect(page.locator('#iptvInfoChannelTitle')).toHaveText(titleBeforeZap);
+
+  // Estado offline no overlay mostra ações diretas (Recarregar + Outro Sinal) e botão Recarregar reativa ligação
+  await page.evaluate(() => {
+    if (typeof window.__msSetIptvPrimaryStatus === 'function') {
+      window.__msSetIptvPrimaryStatus('offline', 'Canal Teste — Sem sinal', 'Sem sinal disponível.');
+    }
+  });
+  await expect(page.locator('#iptvPrimaryStatusOverlay')).toBeVisible();
+  await expect(page.locator('#iptvOverlayRetryBtn')).toBeVisible();
+  await expect(page.locator('#iptvOverlayAltBtn')).toBeVisible();
+  await page.locator('#iptvOverlayRetryBtn').click();
+  await expect(page.locator('#iptvStatusSubtitle')).toContainText('A ligar');
+  expect(titleAfterDown.length).toBeGreaterThan(0);
+
   await page.locator('#switchModeCineBtn').click();
   await expect(page.locator('#cineWorkspaceView')).toBeVisible();
 
