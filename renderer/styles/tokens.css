@@ -1,0 +1,132 @@
+/* ==========================================================================
+   MacStream Design System — Semantic Tokens (Dark & Light Mode)
+   Apple TV+ / Criterion Channel / Letterboxd / UHF (macOS)
+   Zero important-overrides · Zero GPU blur
+   ========================================================================== */
+
+@layer ms-tokens {
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Surfaces */
+    --ms-bg: #0b0c0f;
+    --ms-surface: #13151a;
+    --ms-surface-2: #1b1e26;
+    --ms-elevated: #222631;
+    --ms-muted-bg: #181b22;
+
+    /* Ink & Text */
+    --ms-ink: #f5f4f0;
+    --ms-ink-2: #d1d4de;
+    --ms-muted: #8e93a4;
+
+    /* Borders & Dividers */
+    --ms-border: rgba(255, 255, 255, 0.09);
+    --ms-border-strong: rgba(255, 255, 255, 0.16);
+    --ms-hairline: rgba(255, 255, 255, 0.09);
+
+    /* Brand Accent (Criterion / MacStream Vermilion) */
+    --ms-accent: #e03122;
+    --ms-accent-hover: #f04436;
+    --ms-accent-soft: rgba(224, 49, 34, 0.16);
+    --ms-accent-border: rgba(224, 49, 34, 0.40);
+    --ms-accent-ink: #ffffff;
+
+    /* Semantic Status */
+    --ms-ok: #22c55e;
+    --ms-ok-soft: rgba(34, 197, 94, 0.15);
+    --ms-ok-border: rgba(34, 197, 94, 0.35);
+    --ms-warn: #f59e0b;
+    --ms-warn-soft: rgba(245, 158, 11, 0.16);
+    --ms-warn-border: rgba(245, 158, 11, 0.35);
+    --ms-danger: #ef4444;
+    --ms-danger-soft: rgba(239, 68, 68, 0.15);
+    --ms-danger-border: rgba(239, 68, 68, 0.35);
+
+    /* Interactive States */
+    --ms-hover: rgba(255, 255, 255, 0.06);
+    --ms-active: rgba(255, 255, 255, 0.11);
+    --ms-focus-ring: rgba(224, 49, 34, 0.45);
+
+    /* Elevation & Scrims */
+    --ms-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.36);
+    --ms-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.52);
+    --ms-shadow-lg: 0 22px 52px rgba(0, 0, 0, 0.68);
+    --ms-scrim: rgba(6, 7, 10, 0.80);
+    --ms-hero-gradient: linear-gradient(90deg, #0b0c0f 0%, rgba(11, 12, 15, 0.82) 48%, rgba(11, 12, 15, 0.20) 100%);
+    --ms-detail-gradient: linear-gradient(to top, #13151a 0%, rgba(19, 21, 26, 0.84) 55%, rgba(19, 21, 26, 0.18) 100%);
+
+    /* Scrollbar */
+    --ms-scroll-thumb: rgba(255, 255, 255, 0.16);
+    --ms-scroll-thumb-hover: rgba(255, 255, 255, 0.32);
+
+    /* Typography */
+    --ms-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", sans-serif;
+    --ms-font-display: 'Instrument Serif', Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Geometry */
+    --ms-radius-xs: 4px;
+    --ms-radius-sm: 8px;
+    --ms-radius-md: 12px;
+    --ms-radius-lg: 16px;
+    --ms-radius-pill: 9999px;
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+
+    /* Warm Archival Editorial Paper */
+    --ms-bg: #f5f2eb;
+    --ms-surface: #ffffff;
+    --ms-surface-2: #ece8df;
+    --ms-elevated: #ffffff;
+    --ms-muted-bg: #e5e0d5;
+
+    /* Editorial Charcoal Ink */
+    --ms-ink: #161618;
+    --ms-ink-2: #34363e;
+    --ms-muted: #5d606a;
+
+    /* Crisp Hairline Borders */
+    --ms-border: rgba(22, 22, 24, 0.10);
+    --ms-border-strong: rgba(22, 22, 24, 0.18);
+    --ms-hairline: rgba(22, 22, 24, 0.10);
+
+    /* Deep Editorial Vermilion */
+    --ms-accent: #c92416;
+    --ms-accent-hover: #ae1c10;
+    --ms-accent-soft: rgba(201, 36, 22, 0.10);
+    --ms-accent-border: rgba(201, 36, 22, 0.32);
+    --ms-accent-ink: #ffffff;
+
+    /* High-Contrast Light Status */
+    --ms-ok: #15803d;
+    --ms-ok-soft: rgba(21, 128, 61, 0.11);
+    --ms-ok-border: rgba(21, 128, 61, 0.30);
+    --ms-warn: #b45309;
+    --ms-warn-soft: rgba(180, 83, 9, 0.11);
+    --ms-warn-border: rgba(180, 83, 9, 0.30);
+    --ms-danger: #dc2626;
+    --ms-danger-soft: rgba(220, 38, 38, 0.10);
+    --ms-danger-border: rgba(220, 38, 38, 0.30);
+
+    /* Interactive States */
+    --ms-hover: rgba(22, 22, 24, 0.045);
+    --ms-active: rgba(22, 22, 24, 0.085);
+    --ms-focus-ring: rgba(201, 36, 22, 0.35);
+
+    /* Subtle Paper Elevation */
+    --ms-shadow-sm: 0 1px 3px rgba(22, 22, 24, 0.06), 0 1px 2px rgba(22, 22, 24, 0.04);
+    --ms-shadow-md: 0 8px 24px rgba(22, 22, 24, 0.08), 0 2px 6px rgba(22, 22, 24, 0.04);
+    --ms-shadow-lg: 0 20px 48px rgba(22, 22, 24, 0.14), 0 4px 12px rgba(22, 22, 24, 0.06);
+    --ms-scrim: rgba(22, 22, 24, 0.50);
+    --ms-hero-gradient: linear-gradient(90deg, #f5f2eb 0%, rgba(245, 242, 235, 0.88) 48%, rgba(245, 242, 235, 0.16) 100%);
+    --ms-detail-gradient: linear-gradient(to top, #ffffff 0%, rgba(255, 255, 255, 0.90) 52%, rgba(255, 255, 255, 0.20) 100%);
+
+    /* Scrollbar */
+    --ms-scroll-thumb: rgba(22, 22, 24, 0.18);
+    --ms-scroll-thumb-hover: rgba(22, 22, 24, 0.34);
+  }
+}

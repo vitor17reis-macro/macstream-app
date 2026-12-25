@@ -217,8 +217,7 @@
           const pct = (prog && prog.duration > 0) ? Math.min(100, Math.round((prog.currentTime / prog.duration) * 100)) : 0;
 
           const row = document.createElement('div');
-          row.className = 'p-2.5 rounded-xl border mac-transition cursor-pointer flex items-center gap-3 ' +
-            (isSelected ? 'bg-indigo-600/20 border-indigo-500/60' : 'bg-[#131825]/80 hover:bg-[#131825] mac-border');
+          row.className = 'ms-ep-row' + (isSelected ? ' is-active' : '') + (isWatched ? ' is-watched' : '');
 
           row.innerHTML = `
             <div class="relative w-28 h-16 rounded-lg overflow-hidden bg-slate-900 shrink-0">
@@ -647,7 +646,7 @@
             : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-white/10 text-[10px] font-semibold">🎬 Episódio único</span>' : '');
 
           const card = document.createElement('div');
-          card.className = `p-3 rounded-xl border cursor-pointer mac-transition space-y-2 group ${inCache ? 'bg-emerald-950/25 border-emerald-500/45 hover:border-emerald-400/80' : 'bg-[#0b0f19]/90 hover:bg-[#0b0f19] mac-border hover:border-indigo-500/60'}`;
+          card.className = `ms-stream-card space-y-2 group ${inCache ? 'border-emerald-500/45' : ''}`;
 
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">

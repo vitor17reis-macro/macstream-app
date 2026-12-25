@@ -1,3 +1,17 @@
+# HANDOFF — MacStream v4.3 Design System & Light/Dark UI (2026-12-25)
+
+## Resumo Atual (v4.3 — Revolução CSS/UI)
+- **Design System Modular (Zero `!important`, Zero `backdrop-filter: blur`):** `renderer/styles/editorial-theme.css` (antes 2.823 linhas com linha 6 partida que invalidava `:root, [data-theme="light"]`) foi substituído por 4 camadas limpas baseadas em tokens semânticos `--ms-*`:
+  - `renderer/styles/tokens.css` (Dark Mode grafite `#0B0C0F` + Light Mode papel quente `#F5F2EB` / cards `#FFFFFF`, contraste WCAG AAA)
+  - `renderer/styles/base.css` (reset, tipografia, scrollbars, legendas e regras de performance Intel UHD 617)
+  - `renderer/styles/components.css` (botões `.ms-btn*`, cartões `.ms-card`/`.ms-inset-card`, modais, pósteres 2:3, Continuar a Ver, `.piece-map-mini`, popovers)
+  - `renderer/styles/views.css` (Masthead, Hero Split, Painel de Cache sem cortes, Top 10/Dossier, Gaveta de Detalhes, Estúdio IPTV 2 colunas, Player isolado em `#000000`, Definições)
+  - `renderer/styles/editorial-theme.css` (ponte mínima de compatibilidade Light Mode, 105 linhas, zero `!important`).
+- **Migração Semântica HTML/JS:** `renderer/index.html` (403/403 IDs DOM preservados), `renderer/js/catalog-cache.js` e `renderer/js/catalog-detail.js` migrados de classes dark hardcoded para `.ms-*`.
+- **Validação & Testes:** `tests/run.js` Teste 50 expandido para auditar todos os `renderer/styles/*.css`; `tests/e2e/suites/settings-shortcuts.js` reforçado com asserções reais de luminosidade e contraste WCAG via `getComputedStyle()` em Dark (`17.77:1`), Light (`15.23:1`, `<select>` `12.05:1`) e isolamento `#000000` do Player. Validado: `71/71` (`npm test`), `50/50` (`test:suite50`), `58/58` (`test:extra`) e auditoria visual Chromium Playwright (`0` erros).
+
+---
+
 # HANDOFF — MacStream v4.2 Final (2026-12-25)
 
 ## Resumo Atual (v4.2 Final)

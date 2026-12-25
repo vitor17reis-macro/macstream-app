@@ -88,19 +88,19 @@
         }).join('');
 
         const row = document.createElement('div');
-        row.className = 'p-2.5 rounded-xl bg-[#151d30] border border-indigo-500/30 space-y-2';
+        row.className = 'ms-cache-ep-card';
         row.innerHTML = `
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <p class="text-xs font-bold text-white truncate">${esc(entry.title || entry.name || 'Episódio em Cache')}${esc(epTag)}</p>
-              <p class="text-[10px] font-mono text-emerald-300 truncate">${esc(statusLabel)}</p>
+              <p class="text-xs font-bold ms-text-ink truncate">${esc(entry.title || entry.name || 'Episódio em Cache')}${esc(epTag)}</p>
+              <p class="text-[10px] font-mono ms-text-ok truncate">${esc(statusLabel)}</p>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <button type="button" class="cache-play-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">▶ Abrir</button>
-              ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-semibold" title="Pausar ou Continuar transferência">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
-              ${entry.season ? `<button type="button" class="cache-preload-next-btn px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-semibold" title="Pré-carregar episódio seguinte">⏭</button>` : ''}
-              ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[10px] font-semibold" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)">🧹 Série</button>` : ''}
-              <button type="button" class="cache-evict-btn px-1.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]" title="Apagar da cache">✕</button>
+              <button type="button" class="cache-play-btn ms-btn ms-btn-primary text-[11px] px-2.5 py-1">▶ Abrir</button>
+              ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn ms-btn text-[10px] px-2 py-1" title="Pausar ou Continuar transferência">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
+              ${entry.season ? `<button type="button" class="cache-preload-next-btn ms-btn ms-btn-ok text-[10px] px-2 py-1" title="Pré-carregar episódio seguinte">⏭</button>` : ''}
+              ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)">🧹 Série</button>` : ''}
+              <button type="button" class="cache-evict-btn ms-btn ms-btn-danger text-[10px] px-2 py-1" title="Apagar da cache">✕</button>
             </div>
           </div>
           <div class="piece-map-mini" title="Blocos guardados no disco (${pct}%)">${barsHtml}</div>
@@ -265,20 +265,20 @@
           const isExpanded = !renderEpisodeCacheSection._collapsed.has(groupKey);
           const readyCount = groupEntries.filter(e => e.remuxReady || (e.progress || 0) >= 1).length;
           const wrapper = document.createElement('div');
-          wrapper.className = 'ms-cache-group rounded-xl bg-[#151d30] border border-indigo-500/30';
+          wrapper.className = 'ms-cache-group';
 
           const header = document.createElement('div');
-          header.className = 'p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-white/[0.03] transition-colors';
+          header.className = 'ms-cache-group-header';
           header.innerHTML = `
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs text-indigo-300 font-mono">${isExpanded ? '▾' : '▸'}</span>
+              <span class="text-xs ms-text-accent font-mono">${isExpanded ? '▾' : '▸'}</span>
               <div class="min-w-0">
-                <p class="text-xs font-bold text-white truncate">${esc(first.title || first.name || 'Série em Cache')} <span class="text-indigo-300 font-normal">(${groupEntries.length} eps)</span></p>
-                <p class="text-[10px] font-mono text-emerald-300 truncate">${readyCount}/${groupEntries.length} prontos em disco</p>
+                <p class="text-xs font-bold ms-text-ink truncate">${esc(first.title || first.name || 'Série em Cache')} <span class="ms-text-muted font-normal">(${groupEntries.length} eps)</span></p>
+                <p class="text-[10px] font-mono ms-text-ok truncate">${readyCount}/${groupEntries.length} prontos em disco</p>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              ${first.imdbId ? `<button type="button" class="cache-group-evict-btn px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[10px] font-semibold" title="Apagar todos os episódios desta série">🧹 Série</button>` : ''}
+              ${first.imdbId ? `<button type="button" class="cache-group-evict-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios desta série">🧹 Série</button>` : ''}
             </div>
           `;
 
@@ -315,7 +315,7 @@
 
           if (isExpanded) {
             const list = document.createElement('div');
-            list.className = 'ms-cache-group-episodes border-t border-white/5';
+            list.className = 'ms-cache-group-episodes';
             groupEntries.forEach(entry => {
               list.appendChild(buildCacheEntryRow(entry));
             });
@@ -380,7 +380,7 @@
                   : `▶ Retomar S${pad2(sNum)}E${pad2(eNum)} aos ${formatTime(pickProg.currentTime)}`);
 
             const upRow = document.createElement('div');
-            upRow.className = 'p-2 rounded-xl bg-[#131929] border mac-border flex items-center justify-between gap-2';
+            upRow.className = 'ms-cache-ep-card flex-row items-center justify-between gap-2';
             upRow.innerHTML = `
               <div class="flex items-center gap-2 min-w-0">
                 <img src="${esc(fallbackIt.poster)}" alt="" class="ms-dash-thumb bg-slate-900" style="width:34px!important;height:48px!important;min-width:34px!important" />

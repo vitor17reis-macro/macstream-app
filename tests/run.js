@@ -926,9 +926,9 @@ function get(port, p, headers) {
     const engFirstLine = fs.readFileSync(path.join(__dirname, '..', 'engine.js'), 'utf8').split(/\r?\n/)[0].trim();
     assert.strictEqual(engFirstLine, "'use strict';", "engine.js deve iniciar com 'use strict'; na linha 1");
     const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
-    const baseCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles', 'base.css'), 'utf8');
-    const edCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles', 'editorial-theme.css'), 'utf8');
-    assert.strictEqual(/backdrop-filter\s*:\s*blur\(/i.test(idxHtml + baseCss + edCss), false, 'Sem backdrop-filter: blur() pesado em Intel UHD');
+    const stylesDir = path.join(__dirname, '..', 'renderer', 'styles');
+    const allCss = fs.readdirSync(stylesDir).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(stylesDir, f), 'utf8')).join('\n');
+    assert.strictEqual(/backdrop-filter\s*:\s*blur\(/i.test(idxHtml + allCss), false, 'Sem backdrop-filter: blur() pesado em Intel UHD');
   });
 
   await test('[51] CSP em renderer/index.html bloqueia script-src unsafe-inline e extrai estilos base para base.css', async () => {

@@ -10,14 +10,17 @@
   <script defer src="vendor/hls.min.js"></script>
   <!-- MPEG-TS Engine for .ts Live IPTV Streams -->
   <script defer src="vendor/mpegts.js"></script>
-  <!-- Fonts & Ordered Stylesheet Cascade (base -> tailwind -> editorial-theme) -->
+  <!-- Fonts & Ordered Design System Cascade (tokens -> base -> components -> views -> bridge) -->
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="tailwind.css" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/components.css" />
+  <link rel="stylesheet" href="./styles/views.css" />
   <link rel="stylesheet" href="./styles/editorial-theme.css" />
 </head>
 
-<body class="h-screen w-screen flex flex-col bg-[#0b0f19] text-slate-100">
+<body class="h-screen w-screen flex flex-col">
 
   <!-- ========================================================================= -->
   <!-- TOP MACOS WINDOW CHROME, HYBRID MODE SWITCHER & SPOTLIGHT SEARCH BAR      -->
@@ -64,7 +67,7 @@
           />
           <button id="clearSearchBtn" type="button" class="hidden shrink-0 text-xs px-1 opacity-70 hover:opacity-100" title="Limpar pesquisa">✕</button>
         </div>
-        <div id="searchSuggest" class="hidden absolute top-full left-0 right-0 mt-2 border shadow-xl z-40 overflow-hidden text-xs" style="-webkit-app-region:no-drag; background:var(--ms-surface); border-color:var(--ms-hairline);"></div>
+        <div id="searchSuggest" class="ms-dropdown hidden absolute top-full left-0 right-0 mt-2 z-40 overflow-hidden text-xs" style="-webkit-app-region:no-drag;"></div>
       </div>
     </div>
 
@@ -82,15 +85,15 @@
       <div class="relative">
         <button id="headerMoreActionsBtn" aria-label="Mais ações" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Mais ferramentas e atalhos">•••</button>
 
-        <div id="headerMoreActionsDropdown" class="hidden absolute right-0 mt-2 w-48 border p-1.5 z-50 text-xs space-y-1" style="background:var(--ms-surface); border-color:var(--ms-hairline);">
-          <button id="openMagnetModalBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center gap-2" title="Colar Magnet Link ou abrir ficheiro .torrent">
+        <div id="headerMoreActionsDropdown" class="ms-dropdown hidden absolute right-0 mt-2 w-52 p-1.5 z-50 text-xs space-y-0.5">
+          <button id="openMagnetModalBtn" type="button" class="ms-dropdown-item" title="Colar Magnet Link ou abrir ficheiro .torrent">
             <span class="font-mono text-[10px] uppercase tracking-wider">Magnet / Torrent</span>
           </button>
-          <button id="headerMultiViewBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center gap-2" title="Abrir TV Direto em Duplo Ecrã (2 Canais em simultâneo)">
+          <button id="headerMultiViewBtn" type="button" class="ms-dropdown-item" title="Abrir TV Direto em Duplo Ecrã (2 Canais em simultâneo)">
             <span class="font-mono text-[10px] uppercase tracking-wider">Duplo Ecrã IPTV</span>
             <span id="headerMultiViewLabel" class="hidden">Duplo Ecrã</span>
           </button>
-          <button id="openShortcutsModalBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center justify-between" title="Atalhos de Teclado">
+          <button id="openShortcutsModalBtn" type="button" class="ms-dropdown-item" title="Atalhos de Teclado">
             <span class="font-mono text-[10px] uppercase tracking-wider">Atalhos</span>
             <kbd class="text-[10px] font-mono opacity-60">⌘/</kbd>
           </button>
@@ -119,7 +122,7 @@
       <nav class="space-y-1">
         <div class="flex items-center justify-between px-2 pb-1.5 mb-1 border-b mac-border">
           <span class="sidebar-text text-[10px] font-mono uppercase tracking-wider text-slate-400">Navegação</span>
-          <button id="collapseSidebarBtn" type="button" class="p-1.5 rounded-lg bg-[#131825] hover:bg-slate-800 text-slate-300 hover:text-white border mac-border text-xs" title="Encolher / Expandir Barra Lateral (Atalho: \)">⇄</button>
+          <button id="collapseSidebarBtn" type="button" class="p-1.5 rounded-lg ms-card hover:ms-kbd text-slate-300 hover:text-white border mac-border text-xs" title="Encolher / Expandir Barra Lateral (Atalho: \)">⇄</button>
         </div>
         <button type="button" data-nav="discover" class="nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-600/20 mac-transition">
           <div class="flex items-center gap-3 truncate">
@@ -190,7 +193,7 @@
       </nav>
 
       <!-- Bottom System Status Bar (Minimalista estilo macOS Tahoe) -->
-      <div id="sidebarSystemCard" class="hidden md:block p-2 rounded-2xl bg-[#090d16]/90 border border-white/10 space-y-1.5 shadow-sm">
+      <div id="sidebarSystemCard" class="hidden md:block p-2 rounded-2xl ms-inset-card/90 border border-white/10 space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between px-1 text-[11px] text-slate-300">
           <div class="flex items-center gap-1.5">
             <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-sm"></span>
@@ -219,13 +222,13 @@
             <div class="text-[10px] text-slate-400 truncate px-1">
               Fonte: <span id="activeMetadataProviderLabel" class="text-indigo-300">Cinemeta + TMDB</span>
             </div>
-            <select id="cacheExitPolicySelect" class="w-full bg-[#131825] border border-white/10 rounded-xl px-2 py-1 text-[10px] text-slate-200 focus:outline-none">
+            <select id="cacheExitPolicySelect" class="w-full ms-card border border-white/10 rounded-xl px-2 py-1 text-[10px] text-slate-200 focus:outline-none">
               <option value="pause">⏸ Pausar ao sair</option>
               <option value="continue">⬇ Continuar até 100%</option>
             </select>
             <button id="sidebarClearHistoryBtn" type="button" class="w-full py-1.5 bg-white/5 hover:bg-rose-950/60 text-[10px] font-mono uppercase tracking-wider text-slate-300 hover:text-rose-200 border border-white/10 mac-transition">Limpar Histórico</button>
-            <button id="copyReportBtn" type="button" class="w-full py-1 rounded-xl bg-white/5 hover:bg-slate-800 text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">📋 Copiar relatório</button>
-            <button id="clearCacheBtn" type="button" class="hidden w-full py-1 rounded-xl bg-white/5 hover:bg-slate-800 text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">Libertar espaço</button>
+            <button id="copyReportBtn" type="button" class="w-full py-1 rounded-xl bg-white/5 hover:ms-kbd text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">📋 Copiar relatório</button>
+            <button id="clearCacheBtn" type="button" class="hidden w-full py-1 rounded-xl bg-white/5 hover:ms-kbd text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">Libertar espaço</button>
           </div>
         </details>
       </div>
@@ -234,7 +237,7 @@
     <!-- ========================================================================= -->
     <!-- MAIN SCROLLABLE STAGE — EDIÇÃO MACBOOK AIR 13" (60 FPS + DASHBOARD)       -->
     <!-- ========================================================================= -->
-    <main id="mainCatalogViewport" class="flex-1 overflow-y-auto px-5 sm:px-7 py-3.5 space-y-3.5 bg-[#060911]">
+    <main id="mainCatalogViewport" class="flex-1 overflow-y-auto px-5 sm:px-7 py-4 space-y-5">
       <!-- Navegação Única Horizontal estilo Apple TV / Android TV (Sem duplicação lateral) -->
       <div id="cineQuickPillsBar" class="flex items-center justify-between gap-2 flex-wrap mb-1.5 pb-2 border-b border-white/10">
         <div class="flex items-center gap-2 flex-wrap">
@@ -251,9 +254,9 @@
       <!-- A1: TOPO DIVIDIDO "DASHBOARD CINEMA" (HERO COMPACTO + PAINEL CACHE / A SEGUIR) -->
       <div id="homeTopDashboard" class="ms-top-dashboard">
         <!-- HERO EDITORIAL SPLIT (ESTILO MONOCLE / VITOREIS.VERCEL.APP) -->
-        <section id="heroBannerSection" class="grid grid-cols-12 gap-6 items-center py-4 border-b border-[var(--ms-hairline)]">
+        <section id="heroBannerSection">
           <!-- Esquerda: Tipografia & CTAs em Pílula -->
-          <div class="col-span-12 md:col-span-7 space-y-3 min-w-0">
+          <div class="space-y-3.5 min-w-0">
             <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
               <span id="heroTag" class="font-semibold text-[#D92B1C]">● EM DESTAQUE</span>
               <span id="heroImdbBadge" class="font-semibold">★ 8.6 IMDb</span>
@@ -288,9 +291,9 @@
           </div>
 
           <!-- Direita: Imagem Emoldurada FIG. 01 -->
-          <div class="col-span-12 md:col-span-5 border border-[var(--ms-hairline)] bg-[var(--ms-surface)] p-2 relative">
+          <div class="ms-hero-media-frame">
             <img id="heroPosterThumb" src="https://images.metahub.space/poster/medium/tt15239678/img" alt="" class="hidden" />
-            <div class="aspect-[16/10] w-full overflow-hidden bg-[#121212] relative">
+            <div class="ms-hero-img-stage">
               <img
                 id="heroBackdropImg"
                 src="https://images.metahub.space/background/medium/tt15239678/img"
@@ -299,8 +302,8 @@
                 data-fb="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201280%20500%22%20width%3D%221280%22%20height%3D%22500%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23131825%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23D92B1C%22%20font-family%3D%22-apple-system%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EMacStream%20Cine%3C%2Ftext%3E%3C%2Fsvg%3E"
               />
               <div class="absolute top-2 right-2 flex items-center gap-1">
-                <button id="heroPrevBtn" aria-label="Destaque anterior" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Anterior">‹</button>
-                <button id="heroNextBtn" aria-label="Próximo destaque" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Seguinte">›</button>
+                <button id="heroPrevBtn" aria-label="Destaque anterior" type="button" class="ms-hero-nav-btn" title="Anterior">‹</button>
+                <button id="heroNextBtn" aria-label="Próximo destaque" type="button" class="ms-hero-nav-btn" title="Seguinte">›</button>
               </div>
             </div>
             <div class="pt-2 flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.14em] opacity-70">
@@ -412,7 +415,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <h2 id="catalogSectionHeading" class="text-sm sm:text-base font-extrabold text-white tracking-tight">Explorar todo o catálogo</h2>
-            <span id="catalogCountLabel" class="text-xs font-mono px-2 py-0.5 rounded-lg bg-[#131825] border mac-border text-indigo-300">0 títulos</span>
+            <span id="catalogCountLabel" class="text-xs font-mono px-2 py-0.5 rounded-lg ms-card border mac-border text-indigo-300">0 títulos</span>
           </div>
           <button id="backToHomeFromCatalogBtn" type="button" class="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200">
             ← Voltar à Home
@@ -423,12 +426,12 @@
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 overflow-x-auto">
               <button type="button" data-genre="ALL" class="genre-pill px-3 py-1 rounded-full text-xs font-semibold bg-indigo-600 text-white">Todos</button>
-              <button type="button" data-genre="Action" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Ação</button>
-              <button type="button" data-genre="Sci-Fi" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Ficção Científica</button>
-              <button type="button" data-genre="Drama" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Drama</button>
-              <button type="button" data-genre="Thriller" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Suspense / Crime</button>
-              <button type="button" data-genre="Comedy" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Comédia</button>
-              <button type="button" data-genre="Animation" class="genre-pill px-3 py-1 rounded-full text-xs font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border">Animação</button>
+              <button type="button" data-genre="Action" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Ação</button>
+              <button type="button" data-genre="Sci-Fi" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Ficção Científica</button>
+              <button type="button" data-genre="Drama" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Drama</button>
+              <button type="button" data-genre="Thriller" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Suspense / Crime</button>
+              <button type="button" data-genre="Comedy" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Comédia</button>
+              <button type="button" data-genre="Animation" class="genre-pill px-3 py-1 rounded-full text-xs font-medium ms-card hover:ms-kbd text-slate-300 border mac-border">Animação</button>
             </div>
             <button id="toggleAdvancedFiltersBtn" type="button" class="tv-pill-btn px-3 py-1 text-[11px] font-medium text-slate-300 shrink-0">⚙️ Filtros</button>
           </div>
@@ -453,12 +456,12 @@
                 <option value="8">★ 8+</option>
                 <option value="8.5">★ 8.5+</option>
               </select>
-              <select id="catalogSortSelect" class="bg-[#131825] border mac-border rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+              <select id="catalogSortSelect" class="ms-card border mac-border rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
                 <option value="popular">Popularidade</option>
                 <option value="rating">Nota IMDb</option>
                 <option value="year">Mais Recentes</option>
               </select>
-              <label class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-xl bg-[#131825] border mac-border text-slate-200">
+              <label class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-xl ms-card border mac-border text-slate-200">
                 <input id="fltHideSeen" type="checkbox" class="accent-indigo-500"> Só por ver
               </label>
               <button id="fltReset" type="button" class="hidden px-2.5 py-1 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-500/30 font-semibold">✕ Limpar</button>
@@ -472,8 +475,8 @@
           <div id="profileStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
           <div class="flex items-center gap-1.5 text-[11px]">
             <button type="button" data-profile-tab="all" class="profile-tab-btn px-2.5 py-1 rounded-lg font-semibold bg-indigo-600 text-white">Tudo</button>
-            <button type="button" data-profile-tab="watching" class="profile-tab-btn px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-slate-300 border mac-border">▶ Em visualização</button>
-            <button type="button" data-profile-tab="watched" class="profile-tab-btn px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-slate-300 border mac-border">✓ Vistos</button>
+            <button type="button" data-profile-tab="watching" class="profile-tab-btn px-2.5 py-1 rounded-lg font-medium ms-card text-slate-300 border mac-border">▶ Em visualização</button>
+            <button type="button" data-profile-tab="watched" class="profile-tab-btn px-2.5 py-1 rounded-lg font-medium ms-card text-slate-300 border mac-border">✓ Vistos</button>
           </div>
         </div>
 
@@ -529,7 +532,7 @@
 
       <div>
         <label class="block text-[11px] text-slate-400 mb-1">Motor de Descodificação IPTV:</label>
-        <select id="iptvEngineModeSelect" class="w-full bg-[#090d16] border mac-border rounded-xl px-2.5 py-1.5 text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer">
+        <select id="iptvEngineModeSelect" class="w-full ms-inset-card border mac-border rounded-xl px-2.5 py-1.5 text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer">
           <option value="auto" selected>⚡ Auto Inteligente (Remux FFmpeg + Proxy VLC)</option>
           <option value="remux">🔥 Remux FFmpeg H.264/AAC (Forçar .ts → MP4)</option>
           <option value="proxy">🛡️ Proxy Local VLC Anti-CORS (.m3u8 / .ts)</option>
@@ -540,15 +543,15 @@
       </div>
 
       <div class="grid grid-cols-3 gap-2 text-center">
-        <div class="p-2 rounded-xl bg-[#090d16] border mac-border">
+        <div class="p-2 rounded-xl ms-inset-card border mac-border">
           <p class="text-[10px] text-slate-400 uppercase">Buffer 1/2</p>
           <p id="metricBuffer" class="text-xs font-mono font-semibold text-emerald-400 mt-0.5">0.0s</p>
         </div>
-        <div class="p-2 rounded-xl bg-[#090d16] border mac-border">
+        <div class="p-2 rounded-xl ms-inset-card border mac-border">
           <p class="text-[10px] text-slate-400 uppercase">Qualidade</p>
           <p id="metricResolution" class="text-xs font-mono font-semibold text-indigo-400 mt-0.5">Auto HD</p>
         </div>
-        <div class="p-2 rounded-xl bg-[#090d16] border mac-border">
+        <div class="p-2 rounded-xl ms-inset-card border mac-border">
           <p class="text-[10px] text-slate-400 uppercase">Auto-Curas</p>
           <p id="metricRetries" class="text-xs font-mono font-semibold text-amber-300 mt-0.5">0</p>
         </div>
@@ -573,7 +576,7 @@
         </div>
         <div class="flex items-center justify-between pt-1">
           <label for="sleepTimerSelect" class="text-slate-400">Sleep Timer</label>
-          <select id="sleepTimerSelect" class="bg-[#090d16] border mac-border rounded-lg px-2 py-1 text-xs text-slate-200">
+          <select id="sleepTimerSelect" class="ms-inset-card border mac-border rounded-lg px-2 py-1 text-xs text-slate-200">
             <option value="0">Desativado</option>
             <option value="30">30 min</option>
             <option value="60">60 min</option>
@@ -703,7 +706,7 @@
                 <div class="flex flex-wrap gap-2 pt-2">
                   <button id="tryTsEngineBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold">↻ Tentar Remux</button>
                   <button id="switchScreen1LighterVariantBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">🔀 Outro Sinal</button>
-                  <button id="dismissSafariBannerBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-[11px]">Fechar</button>
+                  <button id="dismissSafariBannerBtn" type="button" class="px-3 py-1.5 rounded-lg ms-kbd text-slate-200 text-[11px]">Fechar</button>
                 </div>
               </div>
             </div>
@@ -722,7 +725,7 @@
                   </select>
                   <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-indigo-600/30 text-[10px] text-indigo-200" title="Recarregar 2.º Ecrã">↻</button>
                   <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded bg-emerald-600/25 text-[10px] text-emerald-300" title="Sinal Leve">⚡</button>
-                  <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-200" title="Alternar Áudio">🔇 Som 2</button>
+                  <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-kbd text-[10px] text-slate-200" title="Alternar Áudio">🔇 Som 2</button>
                 </div>
               </div>
               <div id="screen2HealBadge" class="hidden absolute bottom-10 left-2 right-2 px-2.5 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[10px] z-20">
@@ -802,19 +805,19 @@
   <!-- ========================================================================= -->
   <!-- STREMIO-STYLE DETAIL DRAWER & TORRENTIO STREAM SCRAPER MODAL              -->
   <!-- ========================================================================= -->
-  <div id="detailModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-40 mac-glass-heavy flex flex-col lg:flex-row overflow-hidden animate-fadeIn">
+  <div id="detailModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-40 flex flex-col lg:flex-row overflow-hidden animate-fadeIn">
     <!-- Top Floating Close Button -->
-    <button id="closeDetailModalBtn" type="button" class="absolute top-4 right-4 z-50 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold flex items-center gap-1.5 shadow-xl mac-transition">
+    <button id="closeDetailModalBtn" type="button" class="ms-btn absolute top-4 right-4 z-50 shadow-md">
       <span>✕ Fechar</span>
-      <kbd class="text-[10px] font-mono text-slate-400 bg-slate-800 px-1 rounded">ESC</kbd>
+      <kbd class="text-[10px] font-mono text-slate-400 ms-kbd px-1 rounded">ESC</kbd>
     </button>
 
     <!-- LEFT COLUMN: METADATA, SYNOPSIS & SEASONS/EPISODES (For Series) -->
-    <div class="w-full lg:w-7/12 xl:w-8/12 h-1/2 lg:h-full overflow-y-auto relative border-b lg:border-b-0 lg:border-r mac-border">
+    <div class="ms-detail-main-pane w-full lg:w-7/12 xl:w-8/12 h-1/2 lg:h-full overflow-y-auto relative border-b lg:border-b-0 lg:border-r">
       <!-- Backdrop Header -->
       <div class="relative min-h-[240px] sm:min-h-[300px] p-6 flex items-end">
         <img id="detailBackdrop" src="" alt="" class="absolute inset-0 w-full h-full object-cover opacity-30" />
-        <div class="absolute inset-0 bg-gradient-to-t from-[#0b0f19] via-[#0b0f19]/75 to-transparent"></div>
+        <div class="ms-detail-scrim absolute inset-0"></div>
 
         <div class="relative z-10 flex flex-col sm:flex-row items-start sm:items-end gap-5 w-full">
           <img
@@ -846,7 +849,7 @@
             <span>▶ Retomar de 00:00</span>
           </button>
 
-          <button id="detailToggleLibraryBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
+          <button id="detailToggleLibraryBtn" type="button" class="px-3.5 py-2 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
             <span id="detailLibIcon">＋</span>
             <span id="detailLibText">Guardar na Biblioteca</span>
           </button>
@@ -856,12 +859,12 @@
             <span id="detailPreloadCacheText">Guardar na Cache</span>
           </button>
 
-          <button id="detailMarkWatchedBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
+          <button id="detailMarkWatchedBtn" type="button" class="px-3.5 py-2 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
             <span id="detailWatchedIcon">✓</span>
             <span id="detailWatchedText">Marcar como Visto</span>
           </button>
 
-          <button id="detailTrailerBtn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
+          <button id="detailTrailerBtn" type="button" class="hidden px-3.5 py-2 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition flex items-center gap-1.5">
             <span>▶</span>
             <span>Trailer</span>
           </button>
@@ -893,7 +896,7 @@
     </div>
 
     <!-- RIGHT COLUMN: TORRENTIO / STREMIO P2P STREAMS SCRAPER PANEL -->
-    <div class="w-full lg:w-5/12 xl:w-4/12 h-1/2 lg:h-full bg-[#131825]/95 flex flex-col">
+    <div class="ms-detail-streams-pane w-full lg:w-5/12 xl:w-4/12 h-1/2 lg:h-full flex flex-col">
       <!-- Streams Header & Resolution Filter -->
       <div class="p-4 border-b mac-border space-y-3">
         <div class="flex items-center justify-between">
@@ -910,10 +913,10 @@
         <!-- Resolution Filter Tabs -->
         <div class="flex items-center gap-1.5">
           <button type="button" data-resfilter="ALL" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white mac-transition">Todos</button>
-          <button type="button" data-resfilter="4K" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition">4K UHD</button>
-          <button type="button" data-resfilter="1080p" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition">1080p</button>
-          <button type="button" data-resfilter="720p" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition">720p</button>
-          <button id="streamsPtSubFilterBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition" title="Mostrar apenas fontes com legenda PT confirmada ou compatível">💬 Só PT</button>
+          <button type="button" data-resfilter="4K" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ms-inset-card text-slate-300 hover:text-white border mac-border mac-transition">4K UHD</button>
+          <button type="button" data-resfilter="1080p" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ms-inset-card text-slate-300 hover:text-white border mac-border mac-transition">1080p</button>
+          <button type="button" data-resfilter="720p" class="res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium ms-inset-card text-slate-300 hover:text-white border mac-border mac-transition">720p</button>
+          <button id="streamsPtSubFilterBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium ms-inset-card text-slate-300 hover:text-white border mac-border mac-transition" title="Mostrar apenas fontes com legenda PT confirmada ou compatível">💬 Só PT</button>
         </div>
 
         <!-- Quick Custom Magnet Paste inside Stream Panel -->
@@ -922,7 +925,7 @@
             id="inlineMagnetInput"
             type="text"
             placeholder="Colar Magnet Link ou URL direto (.mp4/.m3u8) para este título..."
-            class="flex-1 bg-[#0b0f19] border mac-border focus:border-indigo-500 rounded-xl px-3 py-1.5 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none"
+            class="flex-1 ms-inset-card border mac-border focus:border-indigo-500 rounded-xl px-3 py-1.5 text-[11px] font-mono text-slate-100 placeholder-slate-500 focus:outline-none"
           />
           <button id="inlineMagnetPlayBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold shrink-0 mac-transition">
             Abrir P2P
@@ -1211,8 +1214,8 @@
   <!-- ========================================================================= -->
   <!-- MODAL 1: DIRECT MAGNET LINK / .TORRENT STREAMER                           -->
   <!-- ========================================================================= -->
-  <div id="magnetModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="w-full max-w-lg rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
+  <div id="magnetModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
+    <div class="ms-modal-panel w-full max-w-lg overflow-hidden">
       <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-white">Motor Direto WebTorrent / Magnet Link</h3>
@@ -1228,11 +1231,11 @@
             id="directMagnetTextarea"
             rows="3"
             placeholder="magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel..."
-            class="w-full bg-[#0b0f19] border mac-border rounded-xl p-3 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
+            class="w-full ms-inset-card border mac-border rounded-xl p-3 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
           ></textarea>
         </div>
 
-        <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#0b0f19]/80 border mac-border">
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl ms-inset-card border mac-border">
           <div>
             <p class="font-semibold text-slate-200">Testar Enxame WebTorrent P2P Real (Sintel HD)</p>
             <p class="text-[11px] text-slate-400">Torrent público oficial com WebSeeds WebRTC ativos para teste imediato no browser</p>
@@ -1244,7 +1247,7 @@
 
         <div>
           <label class="block font-semibold text-slate-300 mb-1.5">Ou carregar ficheiro .torrent do teu MacBook</label>
-          <input id="torrentFileInput" type="file" accept=".torrent" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer bg-[#0b0f19] border mac-border rounded-xl p-2" />
+          <input id="torrentFileInput" type="file" accept=".torrent" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer ms-inset-card border mac-border rounded-xl p-2" />
         </div>
 
         <div class="flex justify-end gap-2 pt-2">
@@ -1259,8 +1262,8 @@
   <!-- ========================================================================= -->
   <!-- MODAL 1.5: XTREAM CODES SERVER LOGIN & .M3U PLAYLIST IMPORT               -->
   <!-- ========================================================================= -->
-  <div id="xtreamModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="w-full max-w-lg rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
+  <div id="xtreamModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
+    <div class="ms-modal-panel w-full max-w-lg overflow-hidden">
       <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-white">Servidor IPTV (Xtream Codes / Lista .M3U)</h3>
@@ -1282,20 +1285,20 @@
       <form id="xtreamForm" class="p-5 space-y-3.5">
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Nome do Perfil</label>
-          <input id="xtreamProfileName" type="text" value="Servidor Principal Mac" class="w-full bg-[#0b0f19] border mac-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          <input id="xtreamProfileName" type="text" value="Servidor Principal Mac" class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">URL do Servidor (ex: http://servidor.com:8080)</label>
-          <input id="xtreamServerInput" type="text" placeholder="http://..." required class="w-full bg-[#0b0f19] border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
+          <input id="xtreamServerInput" type="text" placeholder="http://..." required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Utilizador</label>
-            <input id="xtreamUserInput" type="text" required class="w-full bg-[#0b0f19] border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
+            <input id="xtreamUserInput" type="text" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
-            <input id="xtreamPassInput" type="password" required class="w-full bg-[#0b0f19] border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
+            <input id="xtreamPassInput" type="password" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
           </div>
         </div>
 
@@ -1312,11 +1315,11 @@
       <div id="m3uImportPanel" class="hidden p-5 space-y-3.5">
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Escolher ficheiro .M3U / .M3U8 do teu Mac</label>
-          <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer bg-[#0b0f19] border mac-border rounded-xl p-2" />
+          <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer ms-inset-card border mac-border rounded-xl p-2" />
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Ou colar texto #EXTM3U</label>
-          <textarea id="m3uRawTextarea" rows="4" placeholder="#EXTM3U..." class="w-full bg-[#0b0f19] border mac-border rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"></textarea>
+          <textarea id="m3uRawTextarea" rows="4" placeholder="#EXTM3U..." class="w-full ms-inset-card border mac-border rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-indigo-500"></textarea>
         </div>
         <div class="flex justify-end">
           <button id="parseM3uBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
@@ -1330,8 +1333,8 @@
   <!-- ========================================================================= -->
   <!-- MODAL 2: TMDB API CONFIGURATION & STREMIO ADD-ONS MANAGER                 -->
   <!-- ========================================================================= -->
-  <div id="settingsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="w-full max-w-xl rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
+  <div id="settingsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
+    <div class="ms-modal-panel w-full max-w-xl overflow-hidden">
       <div class="px-6 py-4 border-b mac-border flex items-center justify-between">
         <div>
           <span class="font-mono text-[9px] uppercase tracking-[0.2em]" style="color:var(--ms-accent)">CONFIGURAÇÃO</span>
@@ -1352,7 +1355,7 @@
         <!-- ABA 02: METADADOS & LEGENDAS -->
         <div data-settings-panel="metadata" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- TMDB API Key Box -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-2.5">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-white flex items-center gap-1.5">
               <span>Integração Direta TMDB API (v3)</span>
@@ -1367,7 +1370,7 @@
               id="tmdbApiKeyInput"
               type="text"
               placeholder="Introduz a tua TMDB API Key (v3 auth) opcional..."
-              class="flex-1 bg-[#131825] border mac-border rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
             />
             <button id="saveTmdbKeyBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold mac-transition">
               Guardar
@@ -1376,7 +1379,7 @@
         </div>
 
         <!-- SubDL API Key Box (2.ª fonte opcional de legendas) -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-2.5">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-white flex items-center gap-1.5">
               <span>SubDL API Key (2.ª Fonte de Legendas)</span>
@@ -1391,7 +1394,7 @@
               id="subdlApiKeyInput"
               type="text"
               placeholder="Introduz a tua SubDL API Key opcional..."
-              class="flex-1 bg-[#131825] border mac-border rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
             />
             <button id="saveSubdlKeyBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold mac-transition">
               Guardar
@@ -1404,7 +1407,7 @@
         <!-- ABA 01: FONTES & ADD-ONS (ATIVA POR DEFEITO) -->
         <div data-settings-panel="addons" role="tabpanel" class="ms-settings-panel space-y-4">
         <!-- Stremio / Torrentio Addons List + Priority Ordering + Live Ping Check -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-3">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <div>
               <span class="font-bold text-white">Add-ons Instalados &amp; Prioridade</span>
@@ -1418,20 +1421,20 @@
           <div id="addonsListContainer" class="space-y-2"></div>
 
           <!-- Configurador Rápido Torrentio + Debrid (Estilo Zeus SDK + Debrid Integrado) -->
-          <div class="p-3 rounded-xl bg-[#131825] border mac-border space-y-2">
+          <div class="p-3 rounded-xl ms-card border mac-border space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold text-indigo-300">Configurador Rápido Torrentio &amp; Debrid</span>
               <span class="text-[9px] font-mono text-slate-400">Gera manifesto oficial</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <select id="debridProviderSelect" class="bg-[#0b0f19] border mac-border rounded-lg px-2 py-1.5 text-[11px] text-slate-200">
+              <select id="debridProviderSelect" class="ms-inset-card border mac-border rounded-lg px-2 py-1.5 text-[11px] text-slate-200">
                 <option value="none">Sem Debrid (P2P Direto)</option>
                 <option value="realdebrid">Real-Debrid (RD+)</option>
                 <option value="alldebrid">AllDebrid (AD+)</option>
                 <option value="premiumize">Premiumize (PM+)</option>
                 <option value="torbox">TorBox (TB+)</option>
               </select>
-              <input id="debridApiKeyInput" type="password" placeholder="API Key Debrid (opcional)..." class="bg-[#0b0f19] border mac-border rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-white" />
+              <input id="debridApiKeyInput" type="password" placeholder="API Key Debrid (opcional)..." class="ms-inset-card border mac-border rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-white" />
               <button id="applyTorrentioConfigBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[11px]">
                 Aplicar no Torrentio
               </button>
@@ -1453,9 +1456,9 @@
               id="customAddonUrlInput"
               type="text"
               placeholder="Ou colar URL de manifesto (https://.../manifest.json ou stremio://...)"
-              class="flex-1 bg-[#131825] border mac-border rounded-xl px-3 py-1.5 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-1.5 font-mono text-xs text-white focus:outline-none focus:border-indigo-500"
             />
-            <button id="installAddonBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border mac-border font-semibold">
+            <button id="installAddonBtn" type="button" class="px-3 py-1.5 rounded-xl ms-kbd hover:bg-slate-700 text-indigo-300 border mac-border font-semibold">
               + Instalar
             </button>
           </div>
@@ -1466,7 +1469,7 @@
         <!-- ABA 03: BACKUPS & PRIVACIDADE -->
         <div data-settings-panel="backup" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- Backup 100% Privado em Disco Local (~/.macstream-cache/user-state.json) -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border border-emerald-500/30 space-y-2.5">
+        <div class="p-4 rounded-xl ms-inset-card border border-emerald-500/30 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="font-bold text-white flex items-center gap-1.5">Privacidade 100% Local &amp; Espelho em Disco</span>
             <span id="diskMirrorStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ user-state.json Ativo</span>
@@ -1478,7 +1481,7 @@
             <button id="exportUserBackupBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs mac-transition">
               Exportar Backup Local (.json)
             </button>
-            <label class="px-3.5 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border font-semibold text-xs cursor-pointer mac-transition">
+            <label class="px-3.5 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border font-semibold text-xs cursor-pointer mac-transition">
               Restaurar Backup (.json)
               <input id="importUserBackupInput" type="file" accept=".json" class="hidden" />
             </label>
@@ -1486,11 +1489,11 @@
           <div class="pt-2 border-t mac-border space-y-1.5">
             <p class="text-[11px] font-semibold text-slate-300">Backups Automáticos Diários (últimos 14 dias):</p>
             <div class="flex flex-wrap items-center gap-2">
-              <select id="autoBackupSelect" class="flex-1 min-w-0 bg-[#131825] border mac-border rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+              <select id="autoBackupSelect" class="flex-1 min-w-0 ms-card border mac-border rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
                 <option value="">Sem backups automáticos ainda</option>
               </select>
               <button id="restoreAutoBackupBtn" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/35 text-xs font-semibold mac-transition">↻ Restaurar</button>
-              <button id="openBackupsFolderBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Abrir pasta de backups no Finder">Pasta</button>
+              <button id="openBackupsFolderBtn" type="button" class="px-3 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Abrir pasta de backups no Finder">Pasta</button>
             </div>
           </div>
           <div class="pt-2 border-t mac-border space-y-1.5">
@@ -1500,8 +1503,8 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button id="icloudExportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white border border-blue-500/35 text-xs font-semibold mac-transition">Guardar no iCloud</button>
-              <button id="icloudRestoreBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">Restaurar do iCloud</button>
-              <button id="icloudChooseDirBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Escolher pasta na Cloud (iCloud Drive, Dropbox, etc.)">Pasta</button>
+              <button id="icloudRestoreBtn" type="button" class="px-3 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition">Restaurar do iCloud</button>
+              <button id="icloudChooseDirBtn" type="button" class="px-3 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition" title="Escolher pasta na Cloud (iCloud Drive, Dropbox, etc.)">Pasta</button>
             </div>
           </div>
         </div>
@@ -1511,19 +1514,19 @@
         <!-- ABA 04: SISTEMA & ATUALIZAÇÕES -->
         <div data-settings-panel="system" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- Atualizações via GitHub Releases -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-2">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <p class="font-bold text-white flex items-center gap-2">Atualizações (GitHub Releases) <span id="settingsAppVersionLabel" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">v4.0.0</span></p>
             <p id="updateCheckStatusLabel" class="text-[11px] text-slate-400">Verifica se existe um novo .dmg no GitHub Releases.</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button id="checkUpdatesBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">↻ Verificar</button>
+            <button id="checkUpdatesBtn" type="button" class="px-3 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition">↻ Verificar</button>
             <button id="openUpdateReleaseBtn" type="button" class="hidden px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold mac-transition">⬇ Abrir Release</button>
           </div>
         </div>
 
         <!-- MacBook Air 2019 Hardware Profile -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex items-center justify-between">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border flex items-center justify-between">
           <div>
             <p class="font-bold text-white">Modo Eco MacBook Air 2019 (Baixo Consumo CPU/RAM)</p>
             <p class="text-[11px] text-slate-400">Limita conexões WebRTC simultâneas a 25 peers e desativa animações em segundo plano</p>
@@ -1532,20 +1535,20 @@
         </div>
 
         <!-- Modo Privado & Política de Saída da Cache (migrados da barra lateral removida) -->
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-3">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border flex flex-wrap items-center justify-between gap-3">
           <div>
             <p class="font-bold text-white">Modo Privado</p>
             <p class="text-[11px] text-slate-400">Impede gravação de histórico e progresso de visualização em disco</p>
           </div>
-          <button id="settingsPrivateModeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">Desativado</button>
+          <button id="settingsPrivateModeBtn" type="button" class="px-3 py-1.5 rounded-xl ms-card hover:ms-kbd text-slate-200 border mac-border text-xs font-semibold mac-transition">Desativado</button>
         </div>
 
-        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-3">
+        <div class="p-4 rounded-xl ms-inset-card border mac-border flex flex-wrap items-center justify-between gap-3">
           <div>
             <p class="font-bold text-white">Ao fechar o MacStream (Cache P2P)</p>
             <p class="text-[11px] text-slate-400">Define o comportamento dos downloads parciais quando encerras a aplicação</p>
           </div>
-          <select id="settingsCacheExitPolicySelect" class="bg-[#131825] border mac-border rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+          <select id="settingsCacheExitPolicySelect" class="ms-card border mac-border rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
             <option value="continue">Continuar downloads ao reabrir</option>
             <option value="pause">Pausar downloads ao fechar</option>
             <option value="clear">Limpar cache ao fechar</option>
@@ -1557,8 +1560,8 @@
   </div>
 
   <!-- SHORTCUTS OVERLAY MODAL (⌘/) -->
-  <div id="shortcutsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-    <div class="mac-glass-heavy rounded-2xl border max-w-2xl w-full p-5 space-y-4 shadow-2xl">
+  <div id="shortcutsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
+    <div class="ms-modal-panel max-w-2xl w-full p-5 space-y-4">
       <div class="flex items-center justify-between border-b mac-border pb-3">
         <div>
           <h3 class="text-sm font-bold text-white flex items-center gap-2">Atalhos de Teclado — MacStream</h3>
@@ -1567,30 +1570,30 @@
         <button id="closeShortcutsModalBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300 hover:text-white border mac-border">✕ Fechar</button>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div class="p-3 rounded-xl bg-[#0b0f19]/90 border mac-border space-y-2">
+        <div class="p-3 rounded-xl ms-inset-card border mac-border space-y-2">
           <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Player de Cinema</p>
-          <div class="flex justify-between"><span class="text-slate-300">Pausa / Reproduzir</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Espaço</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Recuar / Avançar 10s</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">← / →</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Volume / Silenciar</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">↑ ↓ / M</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Ecrã Inteiro / PiP / Ajustar</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">F / P / Z</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Legendas On/Off</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">C</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Atraso de Legendas (-0.5s / +0.5s)</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">G / H</kbd></div>
-          <div class="flex justify-between"><span class="text-slate-300">Calibrar Legendas Automático</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">A</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Pausa / Reproduzir</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">Espaço</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Recuar / Avançar 10s</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">← / →</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Volume / Silenciar</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">↑ ↓ / M</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Ecrã Inteiro / PiP / Ajustar</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">F / P / Z</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Legendas On/Off</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">C</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Atraso de Legendas (-0.5s / +0.5s)</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">G / H</kbd></div>
+          <div class="flex justify-between"><span class="text-slate-300">Calibrar Legendas Automático</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">A</kbd></div>
         </div>
         <div class="space-y-3">
-          <div class="p-3 rounded-xl bg-[#0b0f19]/90 border mac-border space-y-2">
+          <div class="p-3 rounded-xl ms-inset-card border mac-border space-y-2">
             <p class="text-[11px] font-bold uppercase tracking-wider text-blue-300">TV Direto (IPTV)</p>
-            <div class="flex justify-between"><span class="text-slate-300">Canal Anterior / Seguinte</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">↑ / ↓</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Zapping Recall (último canal)</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Z / ⌫</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Mostrar/Ocultar Pastas</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">S</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Trocar Sinal / Recarregar</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">B / R</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Favorito / Ecrã Inteiro</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">L / F</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Canal Anterior / Seguinte</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">↑ / ↓</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Zapping Recall (último canal)</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">Z / ⌫</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Mostrar/Ocultar Pastas</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">S</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Trocar Sinal / Recarregar</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">B / R</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Favorito / Ecrã Inteiro</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">L / F</kbd></div>
           </div>
-          <div class="p-3 rounded-xl bg-[#0b0f19]/90 border mac-border space-y-2">
+          <div class="p-3 rounded-xl ms-inset-card border mac-border space-y-2">
             <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">⌘ Geral</p>
-            <div class="flex justify-between"><span class="text-slate-300">Pesquisa Global</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">⌘K</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Abrir/Fechar este Painel</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">⌘/</kbd></div>
-            <div class="flex justify-between"><span class="text-slate-300">Fechar Modais</span><kbd class="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">ESC</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Pesquisa Global</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">⌘K</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Abrir/Fechar este Painel</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">⌘/</kbd></div>
+            <div class="flex justify-between"><span class="text-slate-300">Fechar Modais</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd text-slate-200">ESC</kbd></div>
           </div>
         </div>
       </div>

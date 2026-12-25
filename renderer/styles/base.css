@@ -1,933 +1,182 @@
-    /* macOS Human Interface Guidelines Custom Styling */
-    * {
-      box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
+/* ==========================================================================
+   MacStream Design System — Base Layer
+   Reset, Typography, Scrollbars, Video Subtitles & Intel UHD 617 Performance
+   ========================================================================== */
 
-    /* Resposta tátil imediata e leve em todos os botões */
-    button:active:not(:disabled) {
-      transform: scale(0.97);
-      opacity: 0.85;
-    }
+@layer ms-base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-    body {
-      background-color: #070a12;
-      background-image: radial-gradient(ellipse 85% 45% at 50% -12%, rgba(99, 102, 241, 0.14), transparent 70%);
-      color: #f1f5f9;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
-      overflow: hidden;
-      user-select: none;
-    }
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--ms-bg);
+    color: var(--ms-ink);
+    font-family: var(--ms-font-sans);
+    overflow: hidden;
+    user-select: none;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
 
-    /* Ultra-thin macOS Scrollbars */
-    ::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
-    }
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.14);
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.32);
-    }
+  /* Signature 2px Vermilion editorial top hairline */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--ms-accent);
+    z-index: 9999;
+    pointer-events: none;
+  }
 
-    /* Glassmorphism Surfaces (GPU-friendly: only fixed bars & modals) */
-    .mac-glass {
-      background: rgba(15, 20, 32, 0.76);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-      border-color: rgba(255, 255, 255, 0.09);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
+  /* Crisp macOS tactile button feedback */
+  button {
+    font-family: inherit;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--ms-focus-ring);
+    outline-offset: 2px;
+  }
 
-    .mac-glass-heavy {
-      background: rgba(9, 13, 22, 0.90);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-      border-color: rgba(255, 255, 255, 0.10);
-      box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    }
+  /* Native form controls inherit active theme cleanly */
+  select,
+  select option {
+    background-color: var(--ms-surface-2);
+    color: var(--ms-ink);
+  }
 
-    .mac-border {
-      border-color: rgba(255, 255, 255, 0.08);
-    }
+  input[type="range"] {
+    accent-color: var(--ms-accent);
+  }
 
-    /* 60 FPS GPU-composited transitions */
-    .mac-transition {
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
-    }
+  /* Ultra-thin macOS Scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--ms-scroll-thumb);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ms-scroll-thumb-hover);
+  }
+}
 
-    .poster-card {
-      contain: layout style;
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
-    }
+/* Keyframes */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes msSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes msFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
-    .poster-card:hover .poster-overlay {
-      opacity: 1;
-    }
+.animate-fadeIn {
+  animation: msFadeIn 160ms ease-out;
+}
 
-    .poster-card:hover {
-      transform: translateY(-5px) scale(1.02);
-      box-shadow: 0 20px 38px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(129, 140, 248, 0.55);
-    }
+/* Utility classes shared across app */
+.mac-transition {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 160ms ease,
+              background-color 160ms ease,
+              border-color 160ms ease,
+              color 160ms ease,
+              box-shadow 180ms ease;
+}
 
-    button:active:not(:disabled) {
-      transform: scale(0.97);
-    }
+.mac-border {
+  border-color: var(--ms-border);
+}
 
-    /* Custom Video Subtitles Styling */
-    video::cue {
-      background: transparent;
-      color: #ffffff;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
-      font-weight: 600;
-      font-size: calc(2.7vmin * var(--ms-sub-scale, 1));
-      line-height: 1.35;
-      text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 4px rgba(0,0,0,0.95), 1px 1px 2px #000, -1px -1px 2px #000;
-    }
+.mac-glass {
+  background-color: var(--ms-surface);
+  border-color: var(--ms-border);
+  box-shadow: var(--ms-shadow-sm);
+}
 
-    /* O contentor interno das legendas (Chromium) tem tamanho próprio e alargava o espaço entre linhas */
-    video::-webkit-media-text-track-display { font-size: calc(2.7vmin * var(--ms-sub-scale, 1)) !important; line-height: 1.3 !important; }
-    video::-webkit-media-text-track-container { transform: translateY(-72px) !important; transition: transform 0.25s ease; }
-    #playerModal.hud-hidden video::-webkit-media-text-track-container { transform: translateY(0) !important; }
+.mac-glass-heavy {
+  background-color: var(--ms-elevated);
+  border-color: var(--ms-border-strong);
+  box-shadow: var(--ms-shadow-lg);
+}
 
-    .poster-card { content-visibility: auto; contain-intrinsic-size: auto 330px; }
-    #catalogFilterBar select { background:#131825; border:1px solid rgba(255,255,255,.08); border-radius:.75rem; padding:.375rem .625rem; color:#e2e8f0; font-size:.75rem; }
-    .theme-chip { white-space:nowrap; }
+/* Video Subtitles — Always crisp white over black cinema stage */
+video::cue {
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--ms-font-sans);
+  font-weight: 600;
+  font-size: calc(2.7vmin * var(--ms-sub-scale, 1));
+  line-height: 1.35;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 4px rgba(0, 0, 0, 0.95), 1px 1px 2px #000, -1px -1px 2px #000;
+}
+video::-webkit-media-text-track-display {
+  font-size: calc(2.7vmin * var(--ms-sub-scale, 1));
+  line-height: 1.3;
+}
+video::-webkit-media-text-track-container {
+  transform: translateY(-72px);
+  transition: transform 220ms ease;
+}
+#playerModal.hud-hidden video::-webkit-media-text-track-container {
+  transform: translateY(0);
+}
 
-    /* Hide ugly default range styling */
-    input[type="range"] {
-      accent-color: #6366f1;
-    }
+/* Performance Gate: when fullscreen video player is active, pause background DOM painting */
+body:has(#playerModal:not(.hidden)) > header,
+body:has(#playerModal:not(.hidden)) > #cineWorkspaceView,
+body:has(#playerModal:not(.hidden)) > #iptvWorkspaceView,
+body:has(#playerModal:not(.hidden)) > #detailModal {
+  display: none;
+}
 
+/* Hide legacy playModePills inside Electron app */
+body.is-app #playModePills {
+  display: none;
+}
 
-    /* PERFORMANCE: com o player aberto, nada do resto da app é desenhado */
-    body:has(#playerModal:not(.hidden)) > header,
-    body:has(#playerModal:not(.hidden)) > #cineWorkspaceView,
-    body:has(#playerModal:not(.hidden)) > #iptvWorkspaceView,
-    body:has(#playerModal:not(.hidden)) > #detailModal { display: none !important; }
-    #playerModal, #playerModal * {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      animation: none !important;
-      transition: none !important;
-    }
-    #playerModal #playerLoadingOverlay .animate-spin { animation: spin 1s linear infinite !important; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* Player: vídeo ocupa tudo; barras sobrepostas e escondem-se sozinhas */
-    #videoDropZone { position: absolute; inset: 0; }
-    #playerTopHud { position: absolute; top: 0; left: 0; right: 0; z-index: 25; padding-left: 84px !important; -webkit-app-region: drag; }
-    #playerTopHud button, #playerTopHud input, #playerTopHud select, #playerTopHud a { -webkit-app-region: no-drag; }
-    #playerBottomHud { position: absolute; bottom: 0; left: 0; right: 0; z-index: 25; }
-    #playerModal:fullscreen #playerTopHud { padding-left: 20px !important; }
-    #playerModal.hud-hidden #playerTopHud, #playerModal.hud-hidden #playerBottomHud { opacity: 0; pointer-events: none; }
-    #playerModal.hud-hidden { cursor: none; }
-    #detailModal { padding-top: 40px; }
-
-    .home-row { scrollbar-width: thin; scroll-snap-type: x proximity; }
-    .home-row::-webkit-scrollbar { height: 6px; }
-    .home-card { transition: transform .15s ease; }
-    .home-card:hover { transform: translateY(-3px); }
-    .top10-num { font-size: 96px; font-weight: 400; line-height: .82; margin-right: -12px; margin-bottom: 40px; color: transparent; -webkit-text-stroke: 1.5px var(--ms-hairline); z-index: 1; font-family: 'Instrument Serif', Georgia, serif; letter-spacing: -4px; }
-
-    .seek-range { -webkit-appearance: none; appearance: none; background: transparent; height: 20px; cursor: pointer; margin: 0; }
-    .seek-range::-webkit-slider-runnable-track { height: 6px; background: transparent; }
-    .seek-range::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #6366f1; }
-    body.is-app #playModePills { display: none !important; }
-
-    .channel-active {
-      background: linear-gradient(90deg, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0.05) 100%);
-      border-left: 3px solid #6366f1;
-      border-radius: 0 12px 12px 0;
-      box-shadow: inset 0 0 16px rgba(99, 102, 241, 0.08);
-    }
-
-    /* ===================================================================== */
-    /* MACSTREAM v2.3 — EDIÇÃO MACBOOK AIR 13" (2019) — 60 FPS & CLEAN UI    */
-    /* ===================================================================== */
-    body {
-      background-color: #080b12;
-      color: #f1f5f9;
-    }
-
-    /* Otimização GPU Intel UHD 617: superfícies sólidas durante o scroll na Home (zero lag de blur) */
-    #cineWorkspaceView .mac-glass {
-      background: #0d121f;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-    }
-
-    /* Correção Definitiva do Painel de Episódios no Player (Imagem 2):
-       Fica abaixo dos 54px da barra de topo drag e força no-drag em todos os filhos! */
-    #playerEpisodesPanel,
-    #playerEpisodesPanel * {
-      -webkit-app-region: no-drag !important;
-      pointer-events: auto !important;
-    }
-    #playerEpisodesPanel {
-      top: 56px !important;
-      z-index: 60 !important;
-      background: rgba(11, 15, 25, 0.98) !important;
-      box-shadow: -18px 0 45px rgba(0, 0, 0, 0.9);
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-    }
-
-    /* Barra Lateral Retrátil (Modo Ícones para ganhar +150px no ecrã de 13") */
-    #cineSidebar {
-      transition: width 0.18s ease;
-    }
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar {
-      width: 60px !important;
-    }
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar .sidebar-text,
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar .sidebar-badge,
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar #sidebarSystemCard {
-      display: none !important;
-    }
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar .nav-dock-btn,
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar #dockJumpToLiveTvBtn {
-      justify-content: center !important;
-      padding-left: 0 !important;
-      padding-right: 0 !important;
-    }
-
-    /* Topo "Dashboard Cinema" — Hero Editorial Split sem altura fixa */
-    .ms-top-dashboard {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .ms-dash-right {
-      min-height: 236px;
-      max-height: 252px;
-      background: #101626;
-      border-radius: 16px;
-      border: 1px solid rgba(99, 102, 241, 0.25);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-    }
-
-    /* Dimensões Explícitas em Píxeis para os Posters (7 a 8 por fila no ecrã 13" — NUNCA gigantes!) */
-    .home-row {
-      display: flex;
-      gap: 12px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-      contain: layout style;
-    }
-    .ms-poster-card {
-      width: 168px !important;
-      min-width: 168px !important;
-      max-width: 168px !important;
-      flex-shrink: 0;
-      cursor: pointer;
-      position: relative;
-      user-select: none;
-    }
-    .ms-poster-frame {
-      width: 168px !important;
-      height: 252px !important;
-      border-radius: 0 !important;
-      overflow: hidden;
-      position: relative;
-      background: var(--ms-surface);
-      border: 1px solid var(--ms-hairline);
-      transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .ms-poster-card:hover .ms-poster-frame {
-      transform: translateY(-3px);
-      border-color: rgba(99, 102, 241, 0.7);
-    }
-    .ms-poster-frame img {
-      width: 100% !important;
-      height: 100% !important;
-      object-fit: cover !important;
-      display: block;
-    }
-
-    /* Cartões Top 10 numerados */
-    .ms-rank-wrap {
-      display: flex;
-      align-items: flex-end;
-      flex-shrink: 0;
-      cursor: pointer;
-    }
-    .ms-rank-wrap .top10-num {
-      font-size: 74px;
-      font-weight: 900;
-      line-height: 0.8;
-      margin-right: -10px;
-      margin-bottom: 34px;
-      color: transparent;
-      -webkit-text-stroke: 1.5px var(--ms-hairline);
-      font-family: 'Instrument Serif', Georgia, serif;
-      font-weight: 400;
-      z-index: 1;
-      letter-spacing: -4px;
-    }
-    .ms-rank-card {
-      width: 118px !important;
-      min-width: 118px !important;
-      max-width: 118px !important;
-      z-index: 2;
-    }
-    .ms-rank-card .ms-poster-frame {
-      width: 118px !important;
-      height: 177px !important;
-    }
-
-    /* Hover Limpo nos Posters (Sem texto de sinopse a tapar a arte!) */
-    .ms-clean-dock {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      padding: 22px 6px 6px 6px;
-      background: linear-gradient(to top, rgba(8, 11, 18, 0.96) 0%, rgba(8, 11, 18, 0.78) 65%, transparent 100%);
-      opacity: 0;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      transition: opacity 0.15s ease;
-      z-index: 15;
-    }
-    .ms-poster-card:hover .ms-clean-dock,
-    .ms-rank-wrap:hover .ms-clean-dock,
-    .poster-card:hover .ms-clean-dock {
-      opacity: 1;
-    }
-    .ms-qa-play {
-      flex: 1;
-      height: 26px;
-      border-radius: 7px;
-      background: #4f46e5;
-      color: #ffffff;
-      font-size: 10.5px;
-      font-weight: 700;
-      border: none;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      white-space: nowrap;
-    }
-    .ms-qa-play:hover {
-      background: #6366f1;
-    }
-    .ms-qa-ico {
-      width: 26px;
-      height: 26px;
-      border-radius: 7px;
-      background: rgba(19, 26, 43, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: #e2e8f0;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .ms-qa-ico:hover {
-      background: #334155;
-      color: #ffffff;
-    }
-    .ms-qa-ico.active-lib {
-      background: rgba(244, 63, 94, 0.28);
-      border-color: #f43f5e;
-      color: #fda4af;
-    }
-    .ms-qa-ico.active-cache {
-      background: rgba(16, 185, 129, 0.28);
-      border-color: #10b981;
-      color: #6ee7b7;
-    }
-    .ms-qa-ico.active-seen {
-      background: rgba(16, 185, 129, 0.28);
-      border-color: #10b981;
-      color: #6ee7b7;
-    }
-
-    /* Cartões Compactos 16:9 do "Continuar a Ver" + Mini-Seletor de Episódio (S03E05 ▾) */
-    .ms-cw-row {
-      display: flex;
-      gap: 12px;
-      overflow-x: auto;
-      padding-bottom: 6px;
-    }
-    .ms-cw-card {
-      width: 276px !important;
-      min-width: 276px !important;
-      max-width: 276px !important;
-      flex-shrink: 0;
-      border-radius: 14px;
-      background: #111726;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      cursor: pointer;
-      position: relative;
-      transition: border-color 0.15s ease, transform 0.15s ease;
-    }
-    .ms-cw-card:hover {
-      border-color: rgba(99, 102, 241, 0.65);
-      transform: translateY(-2px);
-    }
-    .ms-cw-thumb {
-      width: 276px !important;
-      height: 120px !important;
-      position: relative;
-      overflow: hidden;
-      background: #0b0f19;
-    }
-    .ms-cw-thumb img {
-      width: 100% !important;
-      height: 100% !important;
-      object-fit: cover !important;
-      opacity: 0.78;
-    }
-    .ms-ep-quick-pop {
-      position: absolute;
-      inset: 0;
-      background: rgba(11, 15, 25, 0.97);
-      z-index: 30;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .ms-ep-quick-pop.hidden {
-      display: none !important;
-    }
-
-    /* Barra de Hubs & Filtro de Tempo (visual leve e discreto) */
-    .ms-hub-pill, .ms-time-pill {
-      padding: 5px 10px;
-      border-radius: 9999px;
-      font-size: 11.5px;
-      font-weight: 500;
-      border: 1px solid transparent;
-      background: transparent;
-      color: #94a3b8;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-    }
-    .ms-hub-pill:hover, .ms-time-pill:hover {
-      background: rgba(255, 255, 255, 0.06);
-      color: #f1f5f9;
-    }
-    .ms-hub-pill.active {
-      background: rgba(99, 102, 241, 0.22);
-      border-color: rgba(129, 140, 248, 0.45);
-      color: #e0e7ff;
-      font-weight: 600;
-    }
-    .ms-time-pill.active {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: rgba(255, 255, 255, 0.15);
-      color: #ffffff;
-      font-weight: 600;
-    }
-
-    /* Faixa Rápida de Canais IPTV na Home */
-    .ms-iptv-chip {
-      padding: 6px 12px;
-      border-radius: 11px;
-      background: #111726;
-      border: 1px solid rgba(59, 130, 246, 0.25);
-      color: #e2e8f0;
-      font-size: 11.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
-    }
-    .ms-iptv-chip:hover {
-      background: rgba(37, 99, 235, 0.25);
-      border-color: #60a5fa;
-      transform: translateY(-1px);
-    }
-
-    /* Setas de navegação das filas */
-    .row-scroll-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
-      background: #131825;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      color: #cbd5e1;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .row-scroll-btn:hover {
-      background: #4f46e5;
-      color: #ffffff;
-    }
-
-    /* Grelha do Explorador de Catálogo (proporcionada para 13") */
-    #catalogGrid {
-      display: grid !important;
-      grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)) !important;
-      gap: 14px !important;
-    }
-
-    /* Barra de Cores da Cache no Player (Fina e Elegante) + Fast Seek Pill */
-    #playerCacheMapBar {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 4px;
-      height: 3px;
-      border-radius: 9999px;
-      overflow: hidden;
-      pointer-events: none;
-      display: flex;
-      opacity: 0.85;
-    }
-    #playerFastSeekBadge {
-      position: absolute;
-      bottom: 88px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 35;
-      padding: 6px 14px;
-      border-radius: 9999px;
-      background: rgba(11, 15, 25, 0.94);
-      border: 1px solid rgba(99, 102, 241, 0.55);
-      color: #f1f5f9;
-      font-size: 11.5px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      pointer-events: none;
-    }
-    #playerFastSeekBadge.hidden {
-      display: none !important;
-    }
-    .piece-map-mini {
-      display: flex;
-      height: 5px;
-      border-radius: 9999px;
-      overflow: hidden;
-      background: #1e293b;
-      gap: 1px;
-    }
-
-
-    /* Explicit dimensions independent of Tailwind compiler */
-    #cineSidebar {
-      width: 204px !important;
-      min-width: 204px !important;
-    }
-    #cineWorkspaceView.sidebar-collapsed #cineSidebar {
-      width: 60px !important;
-      min-width: 60px !important;
-    }
-    .ms-dash-thumb {
-      width: 40px !important;
-      height: 56px !important;
-      min-width: 40px !important;
-      border-radius: 8px;
-      object-fit: cover;
-      flex-shrink: 0;
-    }
-    .ms-poster-badge-top {
-      position: absolute;
-      top: 6px;
-      right: 6px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: rgba(0, 0, 0, 0.82);
-      color: #fcd34d;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 10px !important;
-      line-height: 1.2 !important;
-      font-weight: 700;
-      pointer-events: none;
-      z-index: 10;
-    }
-    .ms-poster-badge-left {
-      position: absolute;
-      top: 6px;
-      left: 6px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: #10b981;
-      color: #022c22;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 10px !important;
-      line-height: 1.2 !important;
-      font-weight: 800;
-      pointer-events: none;
-      z-index: 10;
-    }
-    .ms-poster-badge-bottom {
-      position: absolute;
-      bottom: 6px;
-      left: 6px;
-      right: 6px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #e2e8f0;
-      font-size: 10px !important;
-      line-height: 1.25 !important;
-      font-weight: 600;
-      text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      pointer-events: none;
-      z-index: 10;
-    }
-    .ms-poster-card:hover .ms-poster-badge-bottom,
-    .ms-rank-wrap:hover .ms-poster-badge-bottom {
-      opacity: 0;
-    }
-
-    /* ===================================================================== */
-    /* MACSTREAM v2.5 — NOVA ARQUITETURA IPTV ZERO-SCROLL & 4 VISTAS         */
-    /* Totalmente independente do compilador estático tailwind.css           */
-    /* ===================================================================== */
-    #iptvWorkspaceView {
-      height: calc(100vh - 56px) !important;
-      max-height: calc(100vh - 56px) !important;
-      overflow: hidden !important;
-      display: flex;
-      flex-direction: column;
-      background: #060911;
-      padding: 12px 20px 16px 20px;
-      gap: 10px;
-      position: relative;
-    }
-    #iptvWorkspaceView.hidden {
-      display: none !important;
-    }
-    .ms-iptv-topbar {
-      background: #0c111d;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 8px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      flex-shrink: 0;
-      z-index: 25;
-    }
-    .ms-iptv-topbar-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .ms-iptv-body {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      gap: 14px;
-      overflow: hidden;
-      position: relative;
-      background: #060911;
-    }
-    /* Proporções Estúdio Limpas: Coluna 1 (Pastas 184px) + Coluna 2 (Canais 296px) + Grande Palco Vídeo (flex: 1) */
-    #iptvSidebarPanel {
-      width: 184px !important;
-      min-width: 184px !important;
-      max-width: 184px !important;
-      height: 100% !important;
-      max-height: 100% !important;
-      background: #090d16;
-      border-right: 1px solid rgba(255, 255, 255, 0.06);
-      display: flex;
-      flex-direction: column;
-      flex-shrink: 0;
-      overflow: hidden;
-      z-index: 20;
-    }
-    #iptvSidebarPanel.hidden {
-      display: none !important;
-    }
-    #iptvCenterExplorerPane {
-      width: 340px;
-      min-width: 320px;
-      max-width: 360px;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background: transparent;
-      flex-shrink: 0;
-    }
-    .tv-channel-card {
-      background: rgba(18, 24, 38, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-bottom: 8px;
-      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
-    }
-    .tv-channel-card:hover, .tv-channel-card:focus {
-      background: rgba(99, 102, 241, 0.18);
-      border-color: rgba(129, 140, 248, 0.55);
-      outline: none;
-    }
-    .tv-channel-card.channel-active {
-      background: rgba(99, 102, 241, 0.24);
-      border-color: #818cf8;
-      box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.35);
-    }
-    .tv-category-card {
-      background: rgba(18, 24, 38, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 13px 16px;
-      margin-bottom: 8px;
-      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
-    }
-    .tv-category-card:hover {
-      background: rgba(99, 102, 241, 0.22);
-      border-color: #818cf8;
-    }
-    .tv-pill-btn {
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 9999px;
-      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
-    }
-    .tv-pill-btn:hover, .tv-pill-btn.active {
-      background: #4f46e5;
-      border-color: #818cf8;
-      color: #ffffff;
-    }
-    #iptvWorkspaceView[data-view="cards"] #iptvCenterExplorerPane,
-    #iptvWorkspaceView[data-view="epg"] #iptvCenterExplorerPane {
-      flex: 1 !important;
-      width: auto !important;
-      max-width: none !important;
-    }
-    #iptvCenterExplorerPane.hidden {
-      display: none !important;
-    }
-    #iptvRightPlayerColumn {
-      flex: 1;
-      min-width: 420px;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      background: #05080f;
-      overflow-y: auto;
-      z-index: 20;
-    }
-    /* Em Modo Teatro: O Player ocupa 100% da janela sem scroll */
-    #iptvWorkspaceView[data-view="theater"] #iptvCenterExplorerPane {
-      display: none !important;
-    }
-    #iptvWorkspaceView[data-view="theater"] #iptvRightPlayerColumn {
-      width: 100% !important;
-      max-width: 100% !important;
-      flex: 1 !important;
-      overflow: hidden !important;
-    }
-    #iptvWorkspaceView[data-view="theater"] #iptvVideoStageWrapper {
-      flex: 1 !important;
-      height: 100% !important;
-      min-height: 0 !important;
-      display: flex !important;
-      flex-direction: column !important;
-    }
-    #iptvWorkspaceView[data-view="theater"] #iptvPlayersGrid {
-      flex: 1 !important;
-      height: 100% !important;
-      min-height: 0 !important;
-    }
-    #iptvWorkspaceView[data-view="theater"] #iptvPrimaryVideo,
-    #iptvWorkspaceView[data-view="theater"] #iptvSecondaryVideo {
-      max-height: calc(100vh - 155px) !important;
-      height: 100% !important;
-    }
-    #iptvWorkspaceView[data-view="theater"] #iptvLowerEpgSection {
-      display: none !important;
-    }
-    /* Em Vista Cartões ou Guia EPG: O Explorador ocupa o centro todo e o Vídeo vira Mini-Player Docked no canto inferior direito */
-    #iptvWorkspaceView[data-view="cards"] #iptvRightPlayerColumn,
-    #iptvWorkspaceView[data-view="epg"] #iptvRightPlayerColumn {
-      position: absolute !important;
-      right: 16px !important;
-      bottom: 16px !important;
-      width: 336px !important;
-      min-width: 336px !important;
-      max-width: 336px !important;
-      height: auto !important;
-      max-height: 256px !important;
-      border-radius: 16px !important;
-      border: 1px solid rgba(99, 102, 241, 0.45) !important;
-      background: rgba(11, 15, 25, 0.96) !important;
-      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.88) !important;
-      overflow: hidden !important;
-      z-index: 35 !important;
-    }
-    #iptvWorkspaceView[data-view="cards"] #iptvLowerEpgSection,
-    #iptvWorkspaceView[data-view="epg"] #iptvLowerEpgSection {
-      display: none !important;
-    }
-    #iptvWorkspaceView[data-view="cards"] #iptvPlayersGrid,
-    #iptvWorkspaceView[data-view="epg"] #iptvPlayersGrid {
-      min-height: 175px !important;
-      max-height: 175px !important;
-    }
-    #iptvWorkspaceView[data-view="cards"] #iptvPrimaryVideo,
-    #iptvWorkspaceView[data-view="epg"] #iptvPrimaryVideo {
-      max-height: 175px !important;
-    }
-    /* Grelha de Cartões IPTV */
-    .ms-iptv-cards-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
-      gap: 12px;
-      padding: 14px;
-      overflow-y: auto;
-      flex: 1;
-      align-content: start;
-    }
-    .ms-iptv-cards-grid.hidden,
-    #iptvCardsGridContainer.hidden,
-    #iptvEpgTimelineContainer.hidden,
-    #iptvChannelListContainer.hidden {
-      display: none !important;
-    }
-    .ms-iptv-card {
-      background: #101625;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 9px;
-      cursor: pointer;
-      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-    }
-    .ms-iptv-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(99, 102, 241, 0.55);
-      background: #141c2f;
-    }
-    .ms-iptv-card.active {
-      border-color: #6366f1;
-      background: linear-gradient(135deg, rgba(79, 70, 229, 0.22) 0%, rgba(16, 22, 37, 0.95) 100%);
-      box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.25);
-    }
-    /* Logótipo / Monograma de Canal */
-    .ms-ch-logo {
-      width: 38px;
-      height: 38px;
-      min-width: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      font-size: 10.5px;
-      font-weight: 800;
-      color: #a5b4fc;
-      letter-spacing: -0.4px;
-      flex-shrink: 0;
-    }
-    .ms-ch-logo img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      padding: 3px;
-      display: block;
-    }
-    /* Pílulas de variante de qualidade discretas */
-    .ms-q-pill {
-      padding: 1px 5px;
-      border-radius: 5px;
-      font-size: 9px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-weight: 600;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      background: rgba(255, 255, 255, 0.04);
-      color: #94a3b8;
-      cursor: pointer;
-      transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-    }
-    .ms-q-pill:hover {
-      border-color: rgba(129, 140, 248, 0.5);
-      color: #ffffff;
-    }
-    .ms-q-pill.active {
-      background: rgba(99, 102, 241, 0.25);
-      border-color: rgba(129, 140, 248, 0.55);
-      color: #e0e7ff;
-    }
-    /* Popover Flutuante de Sinal & Watchdog */
-    .ms-signal-popover {
-      position: absolute;
-      top: 52px;
-      right: 16px;
-      width: 330px;
-      background: rgba(15, 21, 35, 0.98);
-      border: 1px solid rgba(99, 102, 241, 0.45);
-      border-radius: 16px;
-      padding: 14px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
-      z-index: 50;
-    }
-    .ms-signal-popover.hidden {
-      display: none !important;
-    }
-
-    /* Polimento Dark TV unificado (IPTV + Cine) */
-    #iptvChannelListContainer > div {
-      border-radius: 12px;
-      margin: 4px 6px;
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
-    }
-    #iptvChannelListContainer > div:hover {
-      background-color: rgba(99, 102, 241, 0.16) !important;
-      border-color: rgba(99, 102, 241, 0.4);
-      transform: translateX(2px);
-    }
-    .media-card {
-      transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease;
-    }
-    .media-card:hover {
-      transform: translateY(-3px) scale(1.015);
-      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.45);
-    }
-
-/* === Otimização térmica e 60 FPS (MacBook Air Intel UHD 617) === */
+/* Content-visibility optimizations for Intel UHD 617 (60 FPS) */
+.poster-card {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 330px;
+}
 .ms-iptv-card,
 .ms-epg-row {
   content-visibility: auto;
   contain-intrinsic-size: 0 260px;
+}
+
+/* Permanently hidden legacy elements (DOM IDs preserved for Test 30) */
+#cineSidebar,
+#toggleCineSidebarQuickBtn,
+#iptvTopNavHeader,
+#iptvSidebarPanel,
+#toggleIptvSidebarBtn {
+  display: none;
+  visibility: hidden;
+  pointer-events: none;
 }

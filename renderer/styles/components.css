@@ -1,0 +1,711 @@
+/* ==========================================================================
+   MacStream Design System — Reusable Components
+   Native Dark & Light Mode via --ms-* semantic tokens (Zero important-overrides)
+   ========================================================================== */
+
+/* --- Typography Helpers --- */
+.ms-wordmark {
+  font-family: var(--ms-font-display);
+  font-weight: 400;
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ms-ink);
+}
+
+.ms-heading-display {
+  font-family: var(--ms-font-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ms-ink);
+}
+
+.ms-eyebrow {
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--ms-accent);
+}
+
+.ms-text-ink { color: var(--ms-ink); }
+.ms-text-ink-2 { color: var(--ms-ink-2); }
+.ms-text-muted { color: var(--ms-muted); }
+.ms-text-accent { color: var(--ms-accent); }
+.ms-text-ok { color: var(--ms-ok); }
+.ms-text-warn { color: var(--ms-warn); }
+.ms-text-danger { color: var(--ms-danger); }
+
+.ms-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--ms-radius-xs);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink-2);
+}
+
+/* --- Surfaces & Cards --- */
+.ms-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-sm);
+}
+
+.ms-inset-card {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  color: var(--ms-ink);
+}
+
+.ms-dropdown {
+  background: var(--ms-elevated);
+  border: 1px solid var(--ms-border-strong);
+  border-radius: var(--ms-radius-md);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+}
+
+.ms-dropdown-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--ms-radius-sm);
+  color: var(--ms-ink);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ms-dropdown-item:hover {
+  background: var(--ms-hover);
+  color: var(--ms-accent);
+}
+
+/* --- Buttons --- */
+.ms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.ms-btn:hover {
+  background: var(--ms-hover);
+  border-color: var(--ms-border-strong);
+}
+
+.ms-btn-primary,
+.ms-btn-accent {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+.ms-btn-primary:hover,
+.ms-btn-accent:hover {
+  background: var(--ms-accent-hover);
+  border-color: var(--ms-accent-hover);
+  color: var(--ms-accent-ink);
+}
+
+.ms-btn-ok {
+  background: var(--ms-ok-soft);
+  border-color: var(--ms-ok-border);
+  color: var(--ms-ok);
+}
+.ms-btn-ok:hover {
+  background: var(--ms-ok);
+  border-color: var(--ms-ok);
+  color: #ffffff;
+}
+
+.ms-btn-warn {
+  background: var(--ms-warn-soft);
+  border-color: var(--ms-warn-border);
+  color: var(--ms-warn);
+}
+.ms-btn-warn:hover {
+  background: var(--ms-warn);
+  border-color: var(--ms-warn);
+  color: #ffffff;
+}
+
+.ms-btn-danger {
+  background: var(--ms-danger-soft);
+  border-color: var(--ms-danger-border);
+  color: var(--ms-danger);
+}
+.ms-btn-danger:hover {
+  background: var(--ms-danger);
+  border-color: var(--ms-danger);
+  color: #ffffff;
+}
+
+.ms-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ms-muted);
+}
+.ms-btn-ghost:hover {
+  background: var(--ms-hover);
+  color: var(--ms-ink);
+}
+
+.ms-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  border-radius: var(--ms-radius-pill);
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ms-pill-btn:hover {
+  border-color: var(--ms-accent);
+  color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+}
+
+.tv-pill-btn {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  border-radius: var(--ms-radius-pill);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.tv-pill-btn:hover {
+  background: var(--ms-surface-2);
+  border-color: var(--ms-border-strong);
+  color: var(--ms-ink);
+}
+.tv-pill-btn.active {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+.tv-pill-btn.active:hover {
+  background: var(--ms-accent-hover);
+  border-color: var(--ms-accent-hover);
+}
+
+/* --- Badges --- */
+.ms-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--ms-radius-xs);
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink-2);
+}
+.ms-badge-accent {
+  background: var(--ms-accent-soft);
+  border-color: var(--ms-accent-border);
+  color: var(--ms-accent);
+}
+.ms-badge-ok {
+  background: var(--ms-ok-soft);
+  border-color: var(--ms-ok-border);
+  color: var(--ms-ok);
+}
+.ms-badge-warn {
+  background: var(--ms-warn-soft);
+  border-color: var(--ms-warn-border);
+  color: var(--ms-warn);
+}
+
+/* --- Form Inputs & Selects --- */
+.ms-input,
+.ms-select,
+.ms-textarea {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  color: var(--ms-ink);
+  font-size: 12px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.ms-input::placeholder,
+.ms-textarea::placeholder {
+  color: var(--ms-muted);
+}
+.ms-input:focus,
+.ms-select:focus,
+.ms-textarea:focus {
+  outline: none;
+  border-color: var(--ms-accent);
+}
+
+/* --- Modals --- */
+.ms-modal-backdrop {
+  background: var(--ms-scrim);
+}
+.ms-modal-panel {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border-strong);
+  border-radius: var(--ms-radius-lg);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+}
+
+/* --- Filter Pills (Hubs, Time, Genre, Profile, Resolution) --- */
+.ms-hub-pill,
+.ms-time-pill,
+.genre-pill,
+.profile-tab-btn,
+.res-filter-btn,
+.theme-chip {
+  padding: 5px 12px;
+  border-radius: var(--ms-radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  color: var(--ms-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.ms-hub-pill:hover,
+.ms-time-pill:hover,
+.genre-pill:hover,
+.profile-tab-btn:hover,
+.res-filter-btn:hover,
+.theme-chip:hover {
+  background: var(--ms-surface-2);
+  border-color: var(--ms-border-strong);
+  color: var(--ms-ink);
+}
+.ms-hub-pill.active,
+.ms-time-pill.active,
+.genre-pill.active,
+.genre-pill.bg-indigo-600,
+.profile-tab-btn.active,
+.profile-tab-btn.bg-indigo-600,
+.res-filter-btn.active,
+.res-filter-btn.bg-indigo-600,
+.theme-chip.active,
+.theme-chip.bg-indigo-600 {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+/* --- Row Scroll Buttons --- */
+.row-scroll-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.row-scroll-btn:hover {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+/* --- Poster Cards (Apple TV+ / Letterboxd Clean 2:3 Framing) --- */
+.home-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  contain: layout style;
+}
+
+.ms-poster-card {
+  width: 164px;
+  min-width: 164px;
+  max-width: 164px;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+}
+
+.ms-poster-frame {
+  width: 164px;
+  height: 246px;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  box-shadow: var(--ms-shadow-sm);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 180ms ease,
+              box-shadow 200ms ease;
+}
+.ms-poster-card:hover .ms-poster-frame,
+.ms-rank-wrap:hover .ms-poster-frame {
+  transform: translateY(-4px);
+  border-color: var(--ms-accent);
+  box-shadow: var(--ms-shadow-md);
+}
+.ms-poster-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ms-poster-badge-top {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(11, 12, 15, 0.84);
+  color: #fbbf24;
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 10;
+}
+.ms-poster-badge-left {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #15803d;
+  color: #ffffff;
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 700;
+  pointer-events: none;
+  z-index: 10;
+}
+.ms-poster-badge-bottom {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  right: 7px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(11, 12, 15, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5f4f0;
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 150ms ease;
+}
+.ms-poster-card:hover .ms-poster-badge-bottom,
+.ms-rank-wrap:hover .ms-poster-badge-bottom {
+  opacity: 0;
+}
+
+.ms-clean-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 7px 7px;
+  background: linear-gradient(to top, rgba(8, 9, 12, 0.96) 0%, rgba(8, 9, 12, 0.72) 65%, transparent 100%);
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: opacity 160ms ease;
+  z-index: 15;
+}
+.ms-poster-card:hover .ms-clean-dock,
+.ms-rank-wrap:hover .ms-clean-dock,
+.poster-card:hover .ms-clean-dock {
+  opacity: 1;
+}
+
+.ms-qa-play {
+  flex: 1;
+  height: 27px;
+  border-radius: 6px;
+  background: var(--ms-accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.ms-qa-play:hover {
+  background: var(--ms-accent-hover);
+}
+
+.ms-qa-ico {
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+  background: rgba(18, 20, 26, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f5f4f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ms-qa-ico:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ms-qa-ico.active-lib {
+  background: rgba(224, 49, 34, 0.30);
+  border-color: var(--ms-accent);
+  color: #fecaca;
+}
+.ms-qa-ico.active-cache,
+.ms-qa-ico.active-seen {
+  background: rgba(34, 197, 94, 0.28);
+  border-color: #22c55e;
+  color: #bbf7d0;
+}
+
+/* --- Ranked Posters --- */
+.ms-rank-wrap {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.ms-rank-wrap .top10-num {
+  font-family: var(--ms-font-display);
+  font-size: 76px;
+  font-weight: 400;
+  line-height: 0.8;
+  margin-right: -10px;
+  margin-bottom: 34px;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--ms-border-strong);
+  z-index: 1;
+  letter-spacing: -4px;
+}
+.ms-rank-card {
+  width: 122px;
+  min-width: 122px;
+  max-width: 122px;
+  z-index: 2;
+}
+.ms-rank-card .ms-poster-frame {
+  width: 122px;
+  height: 183px;
+}
+
+/* --- Continue Watching Cards (16:9 Cinema Frame) --- */
+.ms-cw-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 2px 2px 10px;
+}
+.ms-cw-card {
+  width: 280px;
+  min-width: 280px;
+  max-width: 280px;
+  flex-shrink: 0;
+  border-radius: var(--ms-radius-md);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  box-shadow: var(--ms-shadow-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 160ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.ms-cw-card:hover {
+  border-color: var(--ms-accent);
+  transform: translateY(-2px);
+  box-shadow: var(--ms-shadow-md);
+}
+.ms-cw-thumb {
+  width: 280px;
+  height: 132px;
+  position: relative;
+  overflow: hidden;
+  background: #0e1015;
+}
+.ms-cw-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ms-ep-quick-pop {
+  position: absolute;
+  inset: 0;
+  background: var(--ms-elevated);
+  color: var(--ms-ink);
+  z-index: 30;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.ms-ep-quick-pop.hidden {
+  display: none;
+}
+
+/* --- Piece Map Mini Progress Bar (Cache Panel) --- */
+.piece-map-mini {
+  display: flex;
+  height: 6px;
+  border-radius: var(--ms-radius-pill);
+  overflow: hidden;
+  background: var(--ms-muted-bg);
+  gap: 1px;
+}
+
+.ms-dash-thumb {
+  width: 40px;
+  height: 56px;
+  min-width: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--ms-surface-2);
+}
+
+/* --- Popover Menus (Player & IPTV) --- */
+.ms-player-popover {
+  position: relative;
+}
+.ms-player-popover > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.ms-player-popover > summary::-webkit-details-marker {
+  display: none;
+}
+.ms-player-popover-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  min-width: 220px;
+  padding: 10px;
+  border-radius: var(--ms-radius-md);
+  background: var(--ms-elevated);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-popover-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ms-popover-label {
+  font-family: var(--ms-font-mono);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ms-muted);
+}
+.ms-popover-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* --- Responsive Helpers (replacing uncompiled Tailwind JIT classes) --- */
+.ms-header-p2p-pill {
+  display: none;
+  background: var(--ms-surface);
+  border-color: var(--ms-border);
+  color: var(--ms-ink-2);
+  border-radius: var(--ms-radius-pill);
+}
+@media (min-width: 768px) {
+  .ms-header-p2p-pill { display: inline-flex; }
+}
+
+.ms-player-autosave-pill { display: none; }
+@media (min-width: 1024px) {
+  .ms-player-autosave-pill { display: inline-flex; }
+}
+
+.ms-iptv-portal-bar { display: none; }
+@media (min-width: 1100px) {
+  .ms-iptv-portal-bar { display: flex; }
+}
+
+.ms-iptv-count-badge { display: none; }
+@media (min-width: 1280px) {
+  .ms-iptv-count-badge { display: inline-block; }
+}
+
+/* --- Toast Notification --- */
+#toastBanner {
+  background: var(--ms-elevated);
+  border: 1px solid var(--ms-accent-border);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+}

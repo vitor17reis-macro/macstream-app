@@ -1,0 +1,1307 @@
+/* ==========================================================================
+   MacStream Design System — Application Views
+   Masthead · Hero · Cache · Catalog · Detail Drawer · IPTV Studio · Player · Settings
+   ========================================================================== */
+
+/* ==========================================================================
+   1. MASTHEAD & CINE SUB-NAVIGATION
+   ========================================================================== */
+body > header {
+  background: var(--ms-bg);
+  border-bottom: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+}
+
+#switchModeCineBtn,
+#switchModeIptvBtn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-family: var(--ms-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ms-muted);
+  padding: 6px 4px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+#switchModeCineBtn:hover,
+#switchModeIptvBtn:hover {
+  color: var(--ms-ink);
+}
+#switchModeCineBtn.active,
+#switchModeIptvBtn.active {
+  color: var(--ms-ink);
+  border-bottom-color: var(--ms-accent);
+  font-weight: 700;
+}
+
+.ms-search-wrap {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-pill);
+  padding: 5px 12px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.ms-search-wrap:focus-within {
+  border-color: var(--ms-accent);
+  background: var(--ms-elevated);
+}
+
+#globalSearchInput {
+  color: var(--ms-ink);
+  font-family: var(--ms-font-sans);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+#globalSearchInput::placeholder {
+  color: var(--ms-muted);
+}
+
+#searchSuggest {
+  background: var(--ms-elevated);
+  border-color: var(--ms-border-strong);
+  border-radius: var(--ms-radius-md);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+}
+
+/* Main Cine Viewport */
+#mainCatalogViewport {
+  background: var(--ms-bg);
+  color: var(--ms-ink);
+}
+
+#cineQuickPillsBar {
+  background: transparent;
+  border-bottom: 1px solid var(--ms-border);
+  padding: 6px 0 10px;
+}
+
+#cineQuickPillsBar button {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-family: var(--ms-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--ms-muted);
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+#cineQuickPillsBar button:hover {
+  color: var(--ms-ink);
+}
+#cineQuickPillsBar button.active {
+  color: var(--ms-ink);
+  border-bottom-color: var(--ms-accent);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   2. HERO EDITORIAL SPLIT & TOP DASHBOARD
+   ========================================================================== */
+#homeTopDashboard,
+.ms-top-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#heroBannerSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  padding: 20px 24px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-lg);
+  box-shadow: var(--ms-shadow-sm);
+}
+@media (max-width: 900px) {
+  #heroBannerSection {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 16px;
+  }
+}
+
+#heroTitle {
+  font-family: var(--ms-font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 3.6vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ms-ink);
+}
+
+#heroOverview {
+  color: var(--ms-ink-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.ms-hero-media-frame {
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  border-radius: var(--ms-radius-md);
+  padding: 8px;
+  position: relative;
+}
+
+.ms-hero-img-stage {
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--ms-radius-sm);
+  background: #0d0e12;
+  position: relative;
+}
+
+.ms-hero-nav-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ms-radius-pill);
+  background: rgba(11, 12, 15, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ms-hero-nav-btn:hover {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+}
+
+/* ==========================================================================
+   3. CACHE PANEL (CLEAN TELEMETRY & ZERO CLIPPING)
+   ========================================================================== */
+.ms-cache-telemetry {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  padding: 12px 16px;
+  box-shadow: var(--ms-shadow-sm);
+  color: var(--ms-ink);
+}
+
+.ms-cache-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ms-cache-label {
+  color: var(--ms-ink);
+}
+
+.ms-cache-meter {
+  width: 112px;
+  height: 6px;
+  border-radius: var(--ms-radius-pill);
+  background: var(--ms-muted-bg);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ms-cache-meter-fill {
+  height: 100%;
+  border-radius: var(--ms-radius-pill);
+  background: var(--ms-ok);
+  transition: width 240ms ease;
+}
+
+.ms-cache-size-badge {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-xs);
+  color: var(--ms-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-cache-action-btn {
+  padding: 4px 10px;
+  border-radius: var(--ms-radius-xs);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ms-cache-action-btn:hover {
+  border-color: var(--ms-border-strong);
+  background: var(--ms-hover);
+}
+.ms-cache-action-danger {
+  color: var(--ms-danger);
+  border-color: var(--ms-danger-border);
+  background: var(--ms-danger-soft);
+}
+.ms-cache-action-danger:hover {
+  background: var(--ms-danger);
+  border-color: var(--ms-danger);
+  color: #ffffff;
+}
+
+.ms-cache-body {
+  border-top-color: var(--ms-border);
+}
+
+#episodeCacheGrid,
+.ms-cache-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: none;
+  overflow: visible;
+  padding: 4px 0 8px;
+}
+
+#episodeCacheGrid > div,
+.ms-cache-group {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.ms-cache-group {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  color: var(--ms-ink);
+}
+
+.ms-cache-group-header {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  border-radius: var(--ms-radius-md);
+  transition: background-color 140ms ease;
+}
+.ms-cache-group-header:hover {
+  background: var(--ms-hover);
+}
+
+.ms-cache-group-episodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid var(--ms-border);
+  overflow: visible;
+}
+.ms-cache-group-episodes > div {
+  min-width: 0;
+  overflow: visible;
+}
+
+.ms-cache-ep-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ms-ink);
+}
+
+/* ==========================================================================
+   4. HOME EDITORIAL SECTIONS (TOP 10, DOSSIER, IPTV STRIP, CATALOG EXPLORER)
+   ========================================================================== */
+#homeIptvQuickStrip {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  box-shadow: var(--ms-shadow-sm);
+}
+
+.ms-iptv-chip {
+  padding: 7px 12px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.ms-iptv-chip:hover {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+  transform: translateY(-1px);
+}
+
+/* Top 10 Swiss Index */
+.ms-top10-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+}
+@media (max-width: 860px) {
+  .ms-top10-grid { grid-template-columns: 1fr; }
+}
+.ms-top10-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--ms-radius-md);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+.ms-top10-row:hover {
+  border-color: var(--ms-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--ms-shadow-sm);
+}
+.ms-top10-idx {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ms-accent);
+  width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ms-top10-mini {
+  width: 40px;
+  height: 60px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  flex-shrink: 0;
+}
+.ms-top10-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Asymmetric Editorial Dossier */
+.ms-dossier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+}
+@media (max-width: 900px) {
+  .ms-dossier-grid { grid-template-columns: 1fr; }
+}
+.ms-dossier-lead {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: var(--ms-shadow-sm);
+}
+.ms-dossier-lead-img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--ms-radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+}
+.ms-dossier-lead-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ms-dossier-subgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ms-dossier-subitem {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  padding: 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+.ms-dossier-subitem:hover {
+  border-color: var(--ms-accent);
+  transform: translateY(-2px);
+}
+
+/* Catalog Explorer */
+.ms-catalog-toolbar {
+  background: var(--ms-surface);
+  border-color: var(--ms-border);
+  border-radius: var(--ms-radius-md);
+}
+
+#catalogFilterBar select {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  padding: 6px 10px;
+  color: var(--ms-ink);
+  font-size: 12px;
+}
+
+#catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 16px;
+}
+
+/* ==========================================================================
+   5. DETAIL DRAWER & STREAMS PANEL (#detailModal)
+   ========================================================================== */
+#detailModal {
+  background: var(--ms-bg);
+  color: var(--ms-ink);
+  padding-top: 2px;
+}
+
+.ms-detail-main-pane {
+  background: var(--ms-surface);
+  border-color: var(--ms-border);
+}
+
+.ms-detail-scrim {
+  background: var(--ms-detail-gradient);
+}
+
+.ms-detail-streams-pane {
+  background: var(--ms-bg);
+  border-color: var(--ms-border);
+  color: var(--ms-ink);
+}
+
+.ms-ep-row {
+  padding: 10px 12px;
+  border-radius: var(--ms-radius-md);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ms-ep-row:hover {
+  border-color: var(--ms-border-strong);
+  background: var(--ms-hover);
+}
+.ms-ep-row.is-active {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+}
+.ms-ep-row.is-watched {
+  opacity: 0.78;
+}
+
+.ms-stream-card {
+  padding: 12px;
+  border-radius: var(--ms-radius-md);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.ms-stream-card:hover {
+  border-color: var(--ms-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--ms-shadow-sm);
+}
+
+/* ==========================================================================
+   6. TV DIRETO (IPTV STUDIO — 2 COLUMNS, UHF / APPLE TV+ STYLE)
+   ========================================================================== */
+#iptvWorkspaceView {
+  height: calc(100vh - 56px);
+  max-height: calc(100vh - 56px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--ms-bg);
+  color: var(--ms-ink);
+  position: relative;
+}
+#iptvWorkspaceView.hidden {
+  display: none;
+}
+
+.ms-iptv-studio-grid {
+  display: flex;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ms-bg);
+}
+
+.ms-iptv-studio-sidebar {
+  width: 332px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+}
+@media (max-width: 960px) {
+  .ms-iptv-studio-sidebar { width: 264px; }
+}
+
+.ms-iptv-sidebar-head {
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 1px solid var(--ms-border);
+  flex-shrink: 0;
+}
+
+.ms-iptv-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-iptv-search-input {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  outline: none;
+}
+.ms-iptv-search-input::placeholder {
+  color: var(--ms-muted);
+}
+.ms-iptv-search-input:focus {
+  border-color: var(--ms-accent);
+}
+
+.ms-iptv-refresh-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.ms-iptv-refresh-btn:hover {
+  border-color: var(--ms-accent);
+  color: var(--ms-accent);
+}
+.ms-iptv-refresh-btn.is-spinning {
+  animation: spin 0.9s linear infinite;
+  opacity: 0.65;
+}
+
+.ms-iptv-segment-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+}
+
+.ms-iptv-seg-btn {
+  padding: 6px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--ms-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.ms-iptv-seg-btn:hover {
+  color: var(--ms-ink);
+}
+.ms-iptv-seg-btn.active {
+  background: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+.ms-iptv-sports-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ms-iptv-sports-bar.hidden {
+  display: none;
+}
+.ms-iptv-sport-pill {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-muted);
+  cursor: pointer;
+}
+.ms-iptv-sport-pill.active {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+.ms-iptv-sidebar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--ms-ink);
+}
+
+/* Channel Rows & Cards */
+#iptvChannelListContainer > div {
+  border-radius: var(--ms-radius-sm);
+  margin: 4px 2px;
+  border: 1px solid transparent;
+  color: var(--ms-ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+#iptvChannelListContainer > div:hover {
+  background: var(--ms-hover);
+  border-color: var(--ms-border);
+}
+
+.tv-channel-card,
+.tv-category-card {
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  color: var(--ms-ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.tv-channel-card:hover,
+.tv-category-card:hover {
+  border-color: var(--ms-accent-border);
+  background: var(--ms-hover);
+}
+
+.channel-active,
+.tv-channel-card.channel-active {
+  background: var(--ms-accent-soft);
+  border-color: var(--ms-accent);
+  border-left: 3px solid var(--ms-accent);
+}
+
+.ms-iptv-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+  flex: 1;
+  align-content: start;
+}
+.ms-iptv-cards-grid.hidden,
+#iptvCardsGridContainer.hidden,
+#iptvEpgTimelineContainer.hidden,
+#iptvChannelListContainer.hidden {
+  display: none;
+}
+
+.ms-iptv-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  cursor: pointer;
+  color: var(--ms-ink);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.ms-iptv-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ms-accent);
+  box-shadow: var(--ms-shadow-sm);
+}
+.ms-iptv-card.active {
+  border-color: var(--ms-accent);
+  background: var(--ms-accent-soft);
+}
+
+.ms-ch-logo {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ms-accent);
+  letter-spacing: -0.4px;
+  flex-shrink: 0;
+}
+.ms-ch-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 3px;
+  display: block;
+}
+
+.ms-q-pill {
+  padding: 2px 6px;
+  border-radius: var(--ms-radius-xs);
+  font-size: 9px;
+  font-family: var(--ms-font-mono);
+  font-weight: 600;
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-muted);
+  cursor: pointer;
+}
+.ms-q-pill:hover {
+  border-color: var(--ms-accent);
+  color: var(--ms-ink);
+}
+.ms-q-pill.active {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+/* IPTV Right Video Stage (Video stays #000000 always) */
+.ms-iptv-studio-stage {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--ms-bg);
+}
+
+.ms-iptv-video-stage {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 400px;
+  max-height: 66vh;
+  background: #000000;
+  border-bottom: 1px solid var(--ms-border);
+}
+
+.ms-iptv-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+  z-index: 15;
+}
+.ms-iptv-stage-box:hover .ms-iptv-hud,
+.ms-iptv-hud.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ms-iptv-hud-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 12, 14, 0.84);
+  color: #f5f4f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ms-iptv-hud-btn:hover {
+  border-color: var(--ms-accent);
+  background: rgba(224, 49, 34, 0.28);
+}
+.ms-iptv-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--ms-radius-pill);
+  background: rgba(12, 12, 14, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f5f4f0;
+  font-family: var(--ms-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.ms-iptv-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ms-radius-pill);
+  background: #e03122;
+}
+.ms-iptv-vol-slider {
+  width: 84px;
+  height: 4px;
+  accent-color: #e03122;
+  cursor: pointer;
+}
+
+.ms-iptv-control-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  flex-shrink: 0;
+}
+
+.ms-iptv-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.ms-iptv-ctrl-btn:hover {
+  border-color: var(--ms-accent);
+  color: var(--ms-accent);
+}
+
+.ms-iptv-epg-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 16px;
+  flex-shrink: 0;
+}
+@media (max-width: 780px) {
+  .ms-iptv-epg-strip { grid-template-columns: 1fr; }
+}
+.ms-iptv-epg-card {
+  padding: 12px 14px;
+  border-radius: var(--ms-radius-md);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+  min-width: 0;
+}
+
+/* IPTV Status Overlay (always dark cinema over video) */
+.ms-iptv-status-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(11, 11, 13, 0.72);
+  pointer-events: auto;
+}
+.ms-iptv-status-overlay.hidden {
+  display: none;
+}
+.ms-iptv-status-overlay.is-buffering {
+  background: transparent;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 14px;
+  pointer-events: none;
+}
+.ms-iptv-status-card {
+  max-width: 360px;
+  width: 100%;
+  background: #14161c;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--ms-radius-md);
+  padding: 14px 16px;
+  color: #f5f4f0;
+}
+.ms-iptv-status-overlay.is-buffering .ms-iptv-status-card {
+  width: auto;
+  max-width: 280px;
+  padding: 8px 12px;
+  background: rgba(11, 12, 15, 0.90);
+}
+.ms-iptv-status-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #e03122;
+  border-radius: var(--ms-radius-pill);
+  flex-shrink: 0;
+  animation: msSpin 0.8s linear infinite;
+}
+.ms-iptv-status-btn {
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #1f222b;
+  color: #f5f4f0;
+  cursor: pointer;
+}
+.ms-iptv-status-btn:hover { background: #2a2e3a; }
+.ms-iptv-status-btn--primary {
+  background: #e03122;
+  border-color: #e03122;
+  color: #ffffff;
+}
+.ms-iptv-status-btn--primary:hover { background: #c92416; }
+
+.ms-signal-popover {
+  position: absolute;
+  top: 52px;
+  right: 16px;
+  width: 336px;
+  background: var(--ms-elevated);
+  border: 1px solid var(--ms-border-strong);
+  border-radius: var(--ms-radius-md);
+  padding: 16px;
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-lg);
+  z-index: 50;
+}
+.ms-signal-popover.hidden {
+  display: none;
+}
+
+/* IPTV Alternative View Modes (Cards, EPG, Theater) */
+#iptvWorkspaceView[data-view="theater"] #iptvCenterExplorerPane,
+#iptvWorkspaceView[data-view="theater"] #iptvLowerEpgSection {
+  display: none;
+}
+#iptvWorkspaceView[data-view="cards"] #iptvCenterExplorerPane,
+#iptvWorkspaceView[data-view="epg"] #iptvCenterExplorerPane {
+  flex: 1;
+  width: auto;
+  max-width: none;
+}
+#iptvWorkspaceView[data-view="cards"] #iptvRightPlayerColumn,
+#iptvWorkspaceView[data-view="epg"] #iptvRightPlayerColumn {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 336px;
+  max-height: 256px;
+  border-radius: var(--ms-radius-md);
+  border: 1px solid var(--ms-accent-border);
+  background: #0b0c0f;
+  box-shadow: var(--ms-shadow-lg);
+  overflow: hidden;
+  z-index: 35;
+}
+#iptvWorkspaceView[data-view="cards"] #iptvLowerEpgSection,
+#iptvWorkspaceView[data-view="epg"] #iptvLowerEpgSection {
+  display: none;
+}
+
+/* ==========================================================================
+   7. FULLSCREEN VIDEO PLAYER (#playerModal — ALWAYS #000000 CINEMA SCOPE)
+   ========================================================================== */
+#playerModal {
+  background-color: #000000;
+  color: #f5f4f0;
+  color-scheme: dark;
+}
+#playerModal,
+#playerModal * {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#videoDropZone {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+}
+
+#playerTopHud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  padding-left: 84px;
+  -webkit-app-region: drag;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 70%, transparent 100%);
+  border-bottom: none;
+}
+#playerTopHud button,
+#playerTopHud input,
+#playerTopHud select,
+#playerTopHud a {
+  -webkit-app-region: no-drag;
+}
+#playerModal:fullscreen #playerTopHud {
+  padding-left: 20px;
+}
+
+#playerBottomHud {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 0%, rgba(0, 0, 0, 0.60) 65%, transparent 100%);
+}
+
+#playerModal.hud-hidden #playerTopHud,
+#playerModal.hud-hidden #playerBottomHud {
+  opacity: 0;
+  pointer-events: none;
+}
+#playerModal.hud-hidden {
+  cursor: none;
+}
+
+.ms-player-deck {
+  background: rgba(14, 16, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--ms-radius-md);
+}
+
+.ms-seek-track {
+  height: 4px;
+  border-radius: var(--ms-radius-pill);
+  background: rgba(255, 255, 255, 0.18);
+}
+.ms-seek-buffer {
+  height: 4px;
+  border-radius: var(--ms-radius-pill);
+  background: rgba(255, 255, 255, 0.36);
+}
+.ms-seek-played {
+  height: 4px;
+  border-radius: var(--ms-radius-pill);
+  background: #e03122;
+}
+#playerCacheMapBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 3px;
+  border-radius: var(--ms-radius-pill);
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  opacity: 0.85;
+}
+
+.seek-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 20px;
+  cursor: pointer;
+  margin: 0;
+}
+.seek-range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: transparent;
+}
+.seek-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px #e03122;
+}
+
+.ms-player-primary-btn {
+  background: #e03122;
+  border: 1px solid #e03122;
+  border-radius: var(--ms-radius-sm);
+  color: #ffffff;
+  cursor: pointer;
+}
+.ms-player-primary-btn:hover {
+  background: #f04436;
+}
+
+.ms-player-ctrl-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--ms-radius-sm);
+  color: #f5f4f0;
+  cursor: pointer;
+}
+.ms-player-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ms-dot-played,
+.ms-dot-cached,
+.ms-dot-dl {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.ms-dot-played { background: #e03122; }
+.ms-dot-cached { background: #22c55e; }
+.ms-dot-dl { background: #f59e0b; }
+
+#playerModal select,
+#playerModal select option,
+#playerModal #playerAudioSelect,
+#playerModal #subtitleTrackSelect,
+#playerModal #playerEpSeasonSelect {
+  background-color: #13151a;
+  color: #f5f4f0;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+#playerModal .ms-player-popover-menu {
+  background: #14161c;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f5f4f0;
+}
+
+#playerEpisodesPanel,
+#playerEpisodesPanel * {
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+}
+#playerEpisodesPanel {
+  top: 56px;
+  z-index: 60;
+  background: #0e1015;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: -18px 0 44px rgba(0, 0, 0, 0.85);
+}
+
+#playerFastSeekBadge {
+  position: absolute;
+  bottom: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  padding: 6px 14px;
+  border-radius: var(--ms-radius-pill);
+  background: rgba(14, 16, 22, 0.94);
+  border: 1px solid rgba(224, 49, 34, 0.55);
+  color: #f5f4f0;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+#playerFastSeekBadge.hidden {
+  display: none;
+}
+
+/* ==========================================================================
+   8. SETTINGS MODAL (#settingsModal)
+   ========================================================================== */
+.ms-settings-tabs {
+  border-bottom-color: var(--ms-border);
+}
+.ms-settings-tab {
+  padding: 10px 12px;
+  font-family: var(--ms-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.10em;
+  color: var(--ms-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.ms-settings-tab:hover {
+  color: var(--ms-ink);
+}
+.ms-settings-tab.active {
+  color: var(--ms-ink);
+  border-bottom-color: var(--ms-accent);
+}
+
+.ms-settings-body {
+  max-height: 72vh;
+  overflow-y: auto;
+}
