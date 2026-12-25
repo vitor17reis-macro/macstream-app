@@ -115,9 +115,12 @@
         }
       }
 
+      const _epMapInFlight = new Map();
       async function getSeriesEpisodesMap(item) {
         if (!item) return {};
         if (state.episodesCache[item.imdbId]) return state.episodesCache[item.imdbId];
+        if (item.imdbId && _epMapInFlight.has(item.imdbId)) return _epMapInFlight.get(item.imdbId);
+        const task = (async () => {
 
         const map = {};
         if (item.imdbId && item.imdbId.startsWith('tt')) {
@@ -160,6 +163,12 @@
           }
         }
         return map;
+        })();
+        if (item.imdbId) {
+          _epMapInFlight.set(item.imdbId, task);
+          task.finally(() => _epMapInFlight.delete(item.imdbId));
+        }
+        return task;
       }
 
       async function loadSeriesEpisodesMetadata(item) {
@@ -221,7 +230,7 @@
 
           row.innerHTML = `
             <div class="relative w-28 h-16 rounded-lg overflow-hidden bg-slate-900 shrink-0">
-              <img src="${esc(ep.thumbnail)}" alt="" class="w-full h-full object-cover" data-fb="${esc(state.selectedItem.backdrop || '')}" />
+              <img src="${esc(ep.thumbnail)}" alt="" loading="lazy" decoding="async" class="w-full h-full object-cover" data-fb="${esc(state.selectedItem.backdrop || '')}" />
               <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 font-mono text-[10px] text-white">E${String(ep.episode).padStart(2, '0')}</span>
               ${pct > 0 ? `<div class="absolute bottom-0 inset-x-0 h-1 bg-slate-800"><div class="h-full bg-amber-400" style="width:${pct}%"></div></div>` : ''}
             </div>

@@ -332,13 +332,17 @@
           try { const sr = parseFloat(localStorage.getItem('macstream_rate')); if (sr > 0) { v.defaultPlaybackRate = sr; v.playbackRate = sr; } } catch (e) {}
           v.play().catch(() => {});
         };
-        v.addEventListener('playing', hideBadge, { once: true });
+        clearTimeout(state._fastSeekFallbackTimer);
+        const onSeekPlaying = () => {
+          clearTimeout(state._fastSeekFallbackTimer);
+          hideBadge();
+        };
+        v.addEventListener('playing', onSeekPlaying, { once: true });
         v.src = newUrl;
         v.load();
         if (reqAt > 0) {
-          setTimeout(() => {
+          state._fastSeekFallbackTimer = setTimeout(() => {
             if (token !== state.playToken || v.readyState >= 2) return;
-            state.compatBaseSec = 0;
             v.src = `${E}/transcode/${info.infoHash}/${info.fileIdx}?start=0&audio=${audioIdx}&_ts=${Date.now()}`;
             v.load();
             if (typeof showToast === 'function') showToast('A retomar do início para garantir reprodução estável.');

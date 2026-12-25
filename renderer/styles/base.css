@@ -95,14 +95,13 @@ input[type="range"] {
   animation: msFadeIn 160ms ease-out;
 }
 
-/* Utility classes shared across app */
+/* Utility classes shared across app (Intel UHD 617: no box-shadow transitions) */
 .mac-transition {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
               opacity 160ms ease,
               background-color 160ms ease,
               border-color 160ms ease,
-              color 160ms ease,
-              box-shadow 180ms ease;
+              color 160ms ease;
 }
 
 .mac-border {
@@ -157,15 +156,38 @@ body.is-app #playModePills {
 }
 
 /* Content-visibility optimizations for Intel UHD 617 (60 FPS) */
-.poster-card {
+.poster-card,
+.ms-poster-card,
+.ms-catalog-card {
   contain: layout style;
   content-visibility: auto;
-  contain-intrinsic-size: auto 330px;
+  contain-intrinsic-size: auto 290px;
 }
 .ms-iptv-card,
 .ms-epg-row {
   content-visibility: auto;
   contain-intrinsic-size: 0 260px;
+}
+.tv-channel-card,
+#iptvChannelListContainer > div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.ms-ep-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+.ms-stream-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+.ms-cache-ep-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.ms-addon-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 /* Permanently hidden legacy elements (DOM IDs preserved for Test 30) */

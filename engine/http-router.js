@@ -745,7 +745,11 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         const buf = Buffer.from(String(j.torrentB64 || ''), 'base64');
         if (buf.length < 20 || buf[0] !== 0x64) return json(res, 400, { ok: false, error: '.torrent inválido.' });
         const fi = Number.isInteger(j.fileIdx) ? j.fileIdx : undefined;
-        return json(res, 200, await startTorrent(buf, fi, [], undefined, undefined, { title: j.title || '' }));
+        const info = await startTorrent(buf, fi, [], undefined, undefined, { title: j.title || '' });
+        if (info && info.remuxReady && info.infoHash && !info.mp4Url) {
+          info.mp4Url = `${SELF}/stream-mp4/${info.infoHash}/${info.fileIdx || 0}`;
+        }
+        return json(res, 200, info);
       } catch (e) { return json(res, 504, { ok: false, error: e && e.message ? e.message : String(e) }); }
     }
 
@@ -771,6 +775,9 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           eNum ? parseInt(eNum, 10) : undefined,
           meta
         );
+        if (info && info.remuxReady && info.infoHash && !info.mp4Url) {
+          info.mp4Url = `${SELF}/stream-mp4/${info.infoHash}/${info.fileIdx || 0}`;
+        }
         return json(res, 200, info);
       } catch (e) {
         return json(res, 504, { ok: false, error: e && e.message ? e.message : String(e) });

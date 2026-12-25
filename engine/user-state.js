@@ -19,7 +19,7 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
         .map(name => {
           try {
             const st = fs.statSync(path.join(BACKUP_DIR, name));
-            return { BACKUP_NAME_RE, name, size: st.size, mtime: st.mtimeMs };
+            return { name, size: st.size, mtime: st.mtimeMs };
           } catch (e) { return null; }
         })
         .filter(Boolean)
@@ -90,6 +90,8 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
       const newBytes = Buffer.byteLength(serialized);
       if (fs.existsSync(target)) {
         const st = fs.statSync(target);
+        // Protege snapshot diário existente contra encolhimento acidental ou writes frequentes
+        if (st.size > newBytes && st.size > 256) return;
         if ((Date.now() - st.mtimeMs) < 5 * 60 * 1000 && st.size >= newBytes) return;
       }
       const tmp = target + '.tmp';

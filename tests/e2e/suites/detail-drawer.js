@@ -99,6 +99,22 @@ async function runDetailDrawerSuite({ page, assertNoRuntimeErrors }) {
   await expect(page.locator('#trailerModalFrameWrap iframe')).toHaveCount(0);
   await expect(detailModal).toBeVisible();
 
+  // 6. Validar ergonomia desktop da gaveta de detalhes (sem sobreposição do botão Fechar nem overflow horizontal)
+  const detailMetrics = await page.evaluate(() => {
+    const closeBtn = document.getElementById('closeDetailModalBtn');
+    const badge = document.getElementById('streamsTotalBadge');
+    const pane = document.querySelector('#detailModal .ms-detail-streams-pane');
+    const cr = closeBtn ? closeBtn.getBoundingClientRect() : null;
+    const br = badge ? badge.getBoundingClientRect() : null;
+    const overlaps = Boolean(cr && br && !(cr.right <= br.left || cr.left >= br.right || cr.bottom <= br.top || cr.top >= br.bottom));
+    return {
+      overlaps,
+      paneOverflow: pane ? pane.scrollWidth > pane.clientWidth + 1 : true
+    };
+  });
+  expect(detailMetrics.overlaps, 'closeDetailModalBtn must not overlap streamsTotalBadge').toBe(false);
+  expect(detailMetrics.paneOverflow, 'detail streams pane horizontal overflow').toBe(false);
+
   // Fechar a gaveta de detalhes com Escape
   await page.keyboard.press('Escape');
   await expect(detailModal).toBeHidden();

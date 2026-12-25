@@ -1,3 +1,18 @@
+# HANDOFF — MacStream v4.4.0 Ergonomia Desktop, Performance Intel UHD 617 & Auditoria Completa (2026-12-25)
+
+## Resumo Atual (v4.4.0 — Modais Desktop, Fluidez, Motor/Player, Silero VAD Otimizado & Persistência)
+- **Frente 1 — Modais Desktop & Ergonomia:** `#settingsModal` redesenhado em 2 colunas estilo macOS System Settings (`min(92vw, 980px)` × `min(86vh, 760px)`, barra lateral fixa `224px` + conteúdo `754px`, grelha Debrid sem truncagem, loja curada 2 colunas, zero scroll horizontal); `#detailModal` com painel de fontes `clamp(380px, 36vw, 480px)`, zero sobreposição de `#closeDetailModalBtn` e scroll único de episódios; `#magnetModal` (`680px`), `#xtreamModal` (`700px`) e `#shortcutsModal` (`780px`) com botões semânticos Dark/Light, fecho no backdrop e `Escape` sequencial.
+- **Frente 2 — Performance Intel UHD 617:** diffing por assinatura antes de `innerHTML = ''` na cache e em Continuar a Ver; timers pausados fora de vista (`pollEpisodeCache`, `startIptvWatchdogLoop`, `__msEpgPrefetchInterval`); `Promise.all` no arranque IndexedDB; debounce único de `250ms` na pesquisa `⌘K`; deduplicação em voo de `getSeriesEpisodesMap` e `fetchAndInjectBrowserTorrent` (com `AbortController` partilhado); `content-visibility: auto` nas listas reais (`.tv-channel-card`, `.ms-catalog-card`, `.ms-ep-row`, `.ms-stream-card`, `.ms-cache-ep-card`, `.ms-addon-row`); remoção de transições de `box-shadow` e `width`; `loading="lazy" decoding="async"` nas miniaturas.
+- **Frente 3 — Motor P2P, Player, Silero VAD, IPTV & Persistência:**
+  - Motor/Cache: `/start` e `/start-torrent` devolvem `mp4Url` quando `remuxReady`; `evictCacheEntry` usa `targetIdx`; `pruneOrphanPackFiles` limpa `.remux.mp4`/`.tmp` órfãos na raiz; `enforceCachePolicy` contabiliza `remuxMp4Path` e faz debounce da limpeza; `triggerAutoRemuxIfNeeded` grava manifesto em `error`.
+  - Player: hot-swap `compat` → `.remux.mp4` usa `seekingExact = true` (elimina recuo de 5 s); timeout `fastCompatSeek` cancelável; `jumpToEpisode` só apaga a cache anterior após confirmar fonte seguinte; removida auto-calibração surpresa ao trocar manualmente de legenda.
+  - Legendas (Silero VAD mantido e melhorado): `vad-probe.js` reutiliza `inputTensor` fora do loop PCM (zero GC churn) e reduz janela padrão de `75s` → `45s` (~40% mais rápido mantendo precisão Silero VAD); timeout de `/videohash` no arranque reduzido de `2200ms` → `900ms`.
+  - IPTV: `-probesize 1M -analyzeduration 1500000` em `/iptv-remux` (zapping mais rápido); toggle `.channel-active` in-place ao trocar de canal sem limpar 5 contentores DOM.
+  - Persistência: removido `BACKUP_NAME_RE` vazado em `listAutoBackups`; `beforeunload` respeita `state.privateMode`; `hydrateUserStateFromDisk` só sincroniza de volta após sucesso; `maybeWriteAutoBackup` protege snapshot diário contra encolhimento; `applyImportedUserState` restaura também `addons` e `iptvHistory`.
+- **Validação:** `71/71` (`npm test`), `50/50` (`test:suite50`), `58/58` (`test:extra`), auditoria Chromium Dark/Light (`980×760`, `0` overflow, `4/4` abas sem corte, `overlaps: false`, `0` `pageerror`) e suites E2E `settings-shortcuts.js` + `detail-drawer.js` alargadas.
+
+---
+
 # HANDOFF — MacStream v4.3.1 Fecho da Refatoração Design System (2026-12-25)
 
 ## Resumo Atual (v4.3.1 — Cascata Limpa + Migração Semântica Completa)

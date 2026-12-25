@@ -245,6 +245,24 @@
           }
         }
 
+        const collapsedKey = Array.from(renderEpisodeCacheSection._collapsed).sort().join(',');
+        const gridSig = items.map(e => [
+          e.cacheKey || e.infoHash,
+          e.fileIdx,
+          Math.round((e.progress || 0) * 1000),
+          e.remuxReady ? 1 : 0,
+          e.remuxing ? 1 : 0,
+          e.paused ? 1 : 0,
+          Math.round((e.downloadSpeed || 0) / 10240),
+          e.numPeers || 0,
+          e.season || 0,
+          e.episode || 0
+        ].join(':')).join('|') + '##' + collapsedKey + '##' + items.length;
+        if (renderEpisodeCacheSection._lastSig === gridSig && grid.childElementCount > 0) {
+          return;
+        }
+        renderEpisodeCacheSection._lastSig = gridSig;
+
         grid.innerHTML = '';
 
         // Agrupar por série/título para manter a Home compacta

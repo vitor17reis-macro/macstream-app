@@ -98,7 +98,7 @@
         const mono = esc(getChannelMonogram(ch && ch.name));
         const logoUrl = ch && ch.logo && /^https?:\/\//i.test(ch.logo) ? ch.logo : '';
         if (logoUrl) {
-          return `<div class="ms-ch-logo"><img src="${esc(logoUrl)}" alt="${mono}" loading="lazy" data-mono="${mono}" /></div>`;
+          return `<div class="ms-ch-logo"><img src="${esc(logoUrl)}" alt="${mono}" loading="lazy" decoding="async" data-mono="${mono}" /></div>`;
         }
         return `<div class="ms-ch-logo">${mono}</div>`;
       }

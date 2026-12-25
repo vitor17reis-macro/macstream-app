@@ -804,7 +804,7 @@
           if (!r || !r.ok) return false;
           const data = await r.json();
           const st = data && data.state;
-          if (!st || typeof st !== 'object') return;
+          if (!st || typeof st !== 'object') return true;
 
           if (st.watchProgressMap && typeof st.watchProgressMap === 'object') {
             for (const [k, rec] of Object.entries(st.watchProgressMap)) {
@@ -863,7 +863,10 @@
             }));
             saveAddons(state.addons);
           }
-        } catch (e) {}
+          return true;
+        } catch (e) {
+          return false;
+        }
       }
 
       // Backup & restauro extraídos para core-backup.js
@@ -953,7 +956,10 @@
             });
           } else {
             stopIptvScreenEl(el.iptvPrimaryVideo, 1);
+            if (typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();
           }
+          clearInterval(window.__msEpgPrefetchInterval);
+          window.__msEpgPrefetchInterval = null;
           const sigPop = document.getElementById('iptvSignalPopover');
           if (sigPop) sigPop.classList.add('hidden');
 

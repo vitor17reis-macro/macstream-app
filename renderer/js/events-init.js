@@ -4,8 +4,11 @@
       async function init() {
         await CineDB.init();
 
-        // Hydrate Saved Watch Progress & Library from IndexedDB
-        const savedProgress = await CineDB.getAll('watch_progress');
+        // Hydrate Saved Watch Progress & Library from IndexedDB in parallel
+        const [savedProgress, savedLibrary] = await Promise.all([
+          CineDB.getAll('watch_progress'),
+          CineDB.getAll('library')
+        ]);
         savedProgress.forEach(p => {
           if (p && p.key) state.watchProgressMap[p.key] = p;
         });
@@ -50,7 +53,6 @@
           localStorage.removeItem('ms_lastpos');
         } catch (e) {}
 
-        const savedLibrary = await CineDB.getAll('library');
         savedLibrary.forEach(item => {
           if (item && item.imdbId) state.libraryMap[item.imdbId] = item;
         });
@@ -86,29 +88,31 @@
         }
         bindEvents();
         renderAllSections();
-        hydrateUserStateFromDisk().then(() => {
-          renderAllSections();
-          if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
-          syncUserStateToDisk(true);
-        }).catch(() => {
-          syncUserStateToDisk(true);
-        });
+        hydrateUserStateFromDisk().then((hydrated) => {
+          if (hydrated) {
+            renderAllSections();
+            if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
+            syncUserStateToDisk(true);
+          }
+        }).catch(() => {});
         // Garantir que a cache em disco é sincronizada imediatamente no arranque (com retry rápido de 1s se o motor ainda estiver a abrir)
         if (typeof pollEpisodeCache === 'function') {
           let bootRetries = 0;
-          const guardedPoll = () => {
+          const guardedPoll = (force = false) => {
             if (document.hidden) return;
             if (el.playerModal && !el.playerModal.classList.contains('hidden')) return;
+            const hasActiveDl = Array.isArray(state.episodeCacheItems) && state.episodeCacheItems.some(x => x && (x.downloadSpeed || 0) > 1024 && (x.progress || 0) < 1);
+            if (!force && state.appMode === 'iptv' && !hasActiveDl) return;
             pollEpisodeCache();
           };
-          guardedPoll();
+          guardedPoll(true);
           const bootTimer = setInterval(() => {
             bootRetries++;
             if (bootRetries >= 12 || (Array.isArray(state.episodeCacheItems) && state.episodeCacheItems.length > 0)) {
               clearInterval(bootTimer);
               return;
             }
-            guardedPoll();
+            guardedPoll(true);
           }, 300);
           clearInterval(window.__msEpisodeCacheInterval);
           window.__msEpisodeCacheInterval = setInterval(guardedPoll, 8000);
@@ -119,7 +123,7 @@
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;
               if (E && navigator.sendBeacon) {
-                if (state.watchProgressMap) {
+                if (!state.privateMode && state.watchProgressMap) {
                   navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));
                 }
                 navigator.sendBeacon(`${E}/iptv-close?screen=1`);
@@ -129,7 +133,7 @@
           });
         }
         syncCatalogFromApis(false);
-        startIptvWatchdogLoop();
+        if (state.appMode === 'iptv') startIptvWatchdogLoop();
         if (window.macstreamApp && window.macstreamApp.isApp && !state.privateMode) {
           setTimeout(() => checkForAppUpdates(false), 6000);
         }

@@ -81,6 +81,14 @@
           state.iptvPinnedCategories = st.iptvPinnedCategories;
           storage.set('ms_iptv_pinned_cats', state.iptvPinnedCategories);
         }
+        if (Array.isArray(st.iptvHistory)) {
+          state.iptvHistory = st.iptvHistory;
+          storage.set('ms_iptv_history', state.iptvHistory);
+        }
+        if (Array.isArray(st.addons) && st.addons.length && typeof mergeEssentialAddons === 'function') {
+          state.addons = mergeEssentialAddons(st.addons);
+          if (typeof saveAddons === 'function') saveAddons(state.addons);
+        }
         if (st.introMap && typeof st.introMap === 'object') {
           for (const [ik, iv] of Object.entries(st.introMap)) {
             if (ik && iv) {

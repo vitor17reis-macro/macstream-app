@@ -45,10 +45,12 @@ function pickBestStream(streams, prefRes, preferDirect, epTitle, otherEpTitles) 
 }
 
 const _injectedHashes = new Set();
+const _inFlightInject = new Map();
 async function fetchAndInjectBrowserTorrent(E, infoHash) {
   if (!E || !infoHash || !/^[a-f0-9]{40}$/i.test(infoHash)) return false;
   const h = infoHash.toLowerCase();
   if (_injectedHashes.has(h)) return true;
+  if (_inFlightInject.has(h)) return _inFlightInject.get(h);
   const H = h.toUpperCase();
   const urls = [
     `https://itorrents.org/torrent/${H}.torrent`,
@@ -56,20 +58,27 @@ async function fetchAndInjectBrowserTorrent(E, infoHash) {
     `https://torrage.info/torrent.php?h=${H}`,
     `https://btcache.me/torrent/${H}`
   ];
-  return new Promise((resolve) => {
+  const prom = new Promise((resolve) => {
     let settled = false;
     let pending = urls.length;
-    const timer = setTimeout(() => { if (!settled) { settled = true; resolve(false); } }, 4500);
+    const sharedCtrl = new AbortController();
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { sharedCtrl.abort(); } catch (_) {}
+        resolve(false);
+      }
+    }, 4500);
     urls.forEach(async (u) => {
       try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 4000);
-        const r = await fetch(u, { signal: ctrl.signal });
-        clearTimeout(t);
+        const r = await fetch(u, { signal: sharedCtrl.signal });
         if (r.ok) {
           const ab = await r.arrayBuffer();
           const bytes = new Uint8Array(ab);
-          if (bytes.length > 40 && bytes[0] === 0x64) {
+          if (!settled && bytes.length > 40 && bytes[0] === 0x64) {
+            settled = true;
+            clearTimeout(timer);
+            try { sharedCtrl.abort(); } catch (_) {}
             let bin = '';
             const chunk = 0x8000;
             for (let i = 0; i < bytes.length; i += chunk) {
@@ -82,11 +91,7 @@ async function fetchAndInjectBrowserTorrent(E, infoHash) {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ infoHash: h, torrentB64: b64 })
             }).catch(() => {});
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              return resolve(true);
-            }
+            return resolve(true);
           }
         }
       } catch (e) {}
@@ -97,5 +102,7 @@ async function fetchAndInjectBrowserTorrent(E, infoHash) {
         resolve(false);
       }
     });
-  });
+  }).finally(() => _inFlightInject.delete(h));
+  _inFlightInject.set(h, prom);
+  return prom;
 }

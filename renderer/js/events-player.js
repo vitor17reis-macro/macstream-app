@@ -132,20 +132,19 @@ function bindCineAndPlayerEvents() {
             }, 90);
           } else {
             clearTimeout(window.__msCineRenderTimer);
-            window.__msCineRenderTimer = setTimeout(() => {
+            clearTimeout(searchDebounceTimer);
+            const qTrim = val.trim();
+            searchDebounceTimer = setTimeout(() => {
               const exp = document.getElementById('catalogExplorerSection');
               const expVisible = exp && !exp.classList.contains('hidden');
-              if (!val.trim()) {
+              if (!qTrim) {
                 if (expVisible) renderCatalogGrid();
                 else renderHomeRows();
-              } else if (val.trim().length >= 2) {
+              } else if (qTrim.length >= 2) {
                 renderCatalogGrid();
+                performLiveMetaSearch(qTrim);
               }
-            }, 300);
-            clearTimeout(searchDebounceTimer);
-            if (val.trim().length >= 2) {
-              searchDebounceTimer = setTimeout(() => performLiveMetaSearch(val.trim()), 320);
-            }
+            }, 250);
           }
         });
 
@@ -521,11 +520,7 @@ function bindCineAndPlayerEvents() {
         el.subtitleTrackSelect.addEventListener('change', () => {
           applySelectedSubtitleTrack(el.subtitleTrackSelect.value);
           showPlayerOsd(`Legendas: ${el.subtitleTrackSelect.options[el.subtitleTrackSelect.selectedIndex].text}`);
-          const selEntry = (state.subtitleTracks || []).find(t => t.code === el.subtitleTrackSelect.value);
-          if (selEntry && !selEntry.fromHashMatch && !selEntry._autoSynced && state.engineInfo && state.engineInfo.infoHash && typeof calibrateActiveSubtitleNow === 'function') {
-            selEntry._autoSynced = true;
-            setTimeout(() => calibrateActiveSubtitleNow({ allowSwitch: false }), 400);
-          }
+          // Invariante on-demand: troca manual de faixa é instantânea (calibração VAD só via botão Auto / tecla A)
         });
 
         const autoCalBtn = document.getElementById('subAutoCalibrateBtn');

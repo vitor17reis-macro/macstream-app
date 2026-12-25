@@ -295,6 +295,7 @@
                   el.p2pEngineModeBadge.textContent = '⚡ Cache MP4 (0ms)';
                   if (prevSubCode) { state.activeSubCode = prevSubCode; state.activeSubOffset = prevSubOffset; }
                   remountAllSubtitles();
+                  state.seekingExact = true;
                   attachMediaSource(d.mp4Url, at, switchTok);
                   if (wasPaused) setTimeout(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) {} } }, 300);
                 }

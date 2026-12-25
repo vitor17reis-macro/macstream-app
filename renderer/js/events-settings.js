@@ -139,6 +139,13 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
             if (ev.target === el.shortcutsModal) toggleShortcutsModal(true);
           });
         }
+        [el.settingsModal, el.magnetModal, el.xtreamModal].forEach((modalEl) => {
+          if (modalEl) {
+            modalEl.addEventListener('click', (ev) => {
+              if (ev.target === modalEl) modalEl.classList.add('hidden');
+            });
+          }
+        });
         el.saveTmdbKeyBtn.addEventListener('click', () => {
           state.tmdbApiKey = el.tmdbApiKeyInput.value.trim();
           writeSecret('macstream_tmdb_key', state.tmdbApiKey);
@@ -218,9 +225,18 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
               el.detailModal.classList.add('hidden');
               return;
             }
-            el.magnetModal.classList.add('hidden');
-            el.xtreamModal.classList.add('hidden');
-            el.settingsModal.classList.add('hidden');
+            if (el.magnetModal && !el.magnetModal.classList.contains('hidden')) {
+              el.magnetModal.classList.add('hidden');
+              return;
+            }
+            if (el.xtreamModal && !el.xtreamModal.classList.contains('hidden')) {
+              el.xtreamModal.classList.add('hidden');
+              return;
+            }
+            if (el.settingsModal && !el.settingsModal.classList.contains('hidden')) {
+              el.settingsModal.classList.add('hidden');
+              return;
+            }
             return;
           }
 
@@ -335,9 +351,9 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
           card.className = 'ms-addon-row flex flex-col justify-between gap-1.5';
           card.innerHTML = `
             <div>
-              <div class="flex items-center justify-between gap-1">
-                <span class="font-bold text-slate-100 text-[11px] truncate">${esc(item.name)}</span>
-                <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">${esc(item.category)}</span>
+              <div class="flex items-center justify-between flex-wrap gap-1.5">
+                <span class="font-bold ms-text-ink text-[11px]">${esc(item.name)}</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.5 rounded ms-badge-accent ms-text-accent border shrink-0">${esc(item.category)}</span>
               </div>
               <p class="text-[10px] ms-text-muted mt-0.5 line-clamp-2">${esc(item.desc)}</p>
             </div>
@@ -442,8 +458,8 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
           info.className = 'min-w-0 flex-1';
           info.innerHTML = `
             <div class="flex items-center gap-1.5">
-              <span class="text-[10px] font-mono text-indigo-400">#${idx + 1}</span>
-              <p class="font-semibold text-slate-100 truncate">${esc(ad.name)}</p>
+              <span class="text-[10px] font-mono ms-text-accent">#${idx + 1}</span>
+              <p class="font-semibold ms-text-ink truncate">${esc(ad.name)}</p>
               ${pingBadge}
             </div>
             <p class="text-[10px] font-mono ms-text-muted truncate">${esc(host)}</p>

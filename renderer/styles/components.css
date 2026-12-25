@@ -574,7 +574,7 @@
   justify-content: space-between;
   cursor: pointer;
   position: relative;
-  transition: border-color 160ms ease, transform 180ms ease, box-shadow 180ms ease;
+  transition: border-color 160ms ease, transform 180ms ease;
 }
 .ms-cw-card:hover {
   border-color: var(--ms-accent);

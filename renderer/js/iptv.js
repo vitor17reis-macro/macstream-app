@@ -391,7 +391,16 @@
         resetIptvScreenMonitor('screen1');
         pushIptvHistory(ch.id);
         updateCurrentIptvChannelInfoUI();
-        renderIptvChannelList();
+        const existingList = el.iptvChannelListContainer;
+        const targetNode = existingList && existingList.querySelector(`[data-ch-id="${CSS.escape(String(ch.id))}"]`);
+        if (targetNode && existingList.childElementCount > 0) {
+          existingList.querySelectorAll('.channel-active').forEach(n => n.classList.remove('channel-active'));
+          targetNode.classList.add('channel-active');
+          if (typeof renderSiblingVariantsBar === 'function') renderSiblingVariantsBar();
+          if (typeof renderIptvQuickFavsBar === 'function') renderIptvQuickFavsBar();
+        } else {
+          renderIptvChannelList();
+        }
 
         if (ch.xtreamStreamId && state.xtreamConfig.server && (ch.section || 'live') === 'live') {
           fetchXtreamShortEpg(ch);
@@ -843,7 +852,7 @@
       function startIptvWatchdogLoop() {
         clearInterval(iptvWatchdogInterval);
         iptvWatchdogInterval = setInterval(() => {
-          if (state.appMode !== 'iptv') return;
+          if (document.hidden || state.appMode !== 'iptv') return;
 
           const buf1 = getBufferAhead(el.iptvPrimaryVideo);
           if (state.multiViewActive) {

@@ -389,7 +389,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       remuxProcs.delete(key);
       try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
       const curEntry = getCacheEntry(h, fIdx);
-      if (curEntry) curEntry.remuxing = false;
+      if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
     });
   }
 
@@ -488,8 +488,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     } else {
       // Limpa também o .remux.mp4 específico deste fileIdx e remove pasta DL_DIR/<hash> se ficou vazia
       try {
-        if (Number.isInteger(specificFileIdx)) {
-          const rPath = getRemuxMp4Path(h, specificFileIdx);
+        if (Number.isInteger(targetIdx)) {
+          const rPath = getRemuxMp4Path(h, targetIdx);
           if (fs.existsSync(rPath)) removePath(rPath, false);
         }
         const tDir = path.join(DL_DIR, h);
@@ -551,7 +551,20 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         (typeof client !== 'undefined' && client) ? client.torrents.map(t => t.infoHash && t.infoHash.toLowerCase()).filter(Boolean) : []
       );
 
+      const allKeepRemux = new Set();
+      for (const set of keepPathsByHash.values()) {
+        for (const fp of set) allKeepRemux.add(fp);
+      }
       for (const dirEnt of fs.readdirSync(DL_DIR, { withFileTypes: true })) {
+        if (dirEnt.isFile() && /^([a-f0-9]{40})_\d+\.remux\.mp4(\.tmp)?$/i.test(dirEnt.name)) {
+          const m = dirEnt.name.match(/^([a-f0-9]{40})_/i);
+          const fh = m ? m[1].toLowerCase() : '';
+          const full = path.resolve(path.join(DL_DIR, dirEnt.name));
+          if (!allKeepRemux.has(full) && !activeHashes.has(fh)) {
+            try { fs.rmSync(full, { force: true }); removed++; } catch (e) {}
+          }
+          continue;
+        }
         if (!dirEnt.isDirectory() || !/^[a-f0-9]{40}$/i.test(dirEnt.name)) continue;
         const h = dirEnt.name.toLowerCase();
         const hashDir = path.join(DL_DIR, dirEnt.name);
@@ -615,8 +628,16 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     });
 
+    const entryDiskBytes = (it) => {
+      if (!it) return 0;
+      let b = it.length || 0;
+      if (it.remuxMp4Path) {
+        try { if (fs.existsSync(it.remuxMp4Path)) b += fs.statSync(it.remuxMp4Path).size; } catch (_) {}
+      }
+      return b;
+    };
     let totalKeepBytes = 0;
-    keepKeys.forEach(k => { totalKeepBytes += (cacheManifest.items[k] && cacheManifest.items[k].length) || 0; });
+    keepKeys.forEach(k => { totalKeepBytes += entryDiskBytes(cacheManifest.items[k]); });
 
     if (keepKeys.size < effectiveMaxEpisodes) {
       const remaining = allKeys
@@ -638,7 +659,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         });
       for (const k of remaining) {
         if (keepKeys.size >= effectiveMaxEpisodes) break;
-        const itemLen = (cacheManifest.items[k] && cacheManifest.items[k].length) || 0;
+        const itemLen = entryDiskBytes(cacheManifest.items[k]);
         if (totalKeepBytes + itemLen > effectiveMaxCacheBytes) continue;
         keepKeys.add(k);
         totalKeepBytes += itemLen;
@@ -673,7 +694,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     }
     if (act) cacheManifest.primaryHash = act;
-    setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500).unref();
+    clearTimeout(enforceCachePolicy._pruneTimer);
+    enforceCachePolicy._pruneTimer = setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500);
+    if (enforceCachePolicy._pruneTimer.unref) enforceCachePolicy._pruneTimer.unref();
     saveCacheManifest();
   }
 

@@ -178,6 +178,7 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
     const ctxSize = isV5 ? 64 : 0;
     const prevCtx = new Float32Array(ctxSize);
     const frameBuf = new Float32Array(ctxSize + chunk);
+    const inputTensor = new runtime.Tensor('float32', frameBuf, [1, ctxSize + chunk]);
     const probs = [];
 
     for (let offset = 0; offset + chunk <= totalSamples; offset += chunk) {
@@ -188,8 +189,8 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       if (ctxSize > 0) prevCtx.set(frameBuf.subarray(chunk, chunk + ctxSize), 0);
 
       const feeds = isV5
-        ? { input: new runtime.Tensor('float32', frameBuf, [1, ctxSize + chunk]), state: stateTensor, sr: srTensor }
-        : { input: new runtime.Tensor('float32', frameBuf, [1, chunk]), h: hTensor, c: cTensor, sr: srTensor };
+        ? { input: inputTensor, state: stateTensor, sr: srTensor }
+        : { input: inputTensor, h: hTensor, c: cTensor, sr: srTensor };
       const out = await session.run(feeds);
       const prob = out.output && out.output.data ? out.output.data[0] : 0;
       probs.push(prob);
@@ -213,7 +214,7 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
 
   function serveVad(req, res, hash, idx, startSec, durSec, audioN = 0) {
     if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
-    const dur = Math.min(180, Math.max(20, durSec || 75));
+    const dur = Math.min(180, Math.max(20, durSec || 45));
     const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
     const vKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
     if (vadCache[vKey]) {

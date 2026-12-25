@@ -373,8 +373,8 @@
         try {
           const cur = Math.max(10, Math.floor(pbCur() || 30));
           const dur = pbDur() || 2400;
-          let winStart = Math.max(10, Math.min(Math.max(15, dur - 90), cur > 45 ? cur - 30 : 30));
-          let winDur = 75;
+          let winStart = Math.max(10, Math.min(Math.max(15, dur - 60), cur > 30 ? cur - 15 : 20));
+          let winDur = 45;
 
           // CAMADA 0 (Instantânea, ~5ms): APENAS legenda verdadeiramente embutida no MKV/MP4 (!isForced, >=50 cues) + confiança alta
           const refTrack = (state.subtitleTracks || []).find(t => t.code !== entry.code && t.vtt && !t.isForced && t.isEmbedded);
@@ -673,7 +673,7 @@
         let vHash = (extra && extra.videoHash) || (info && info.videoHash) || (ctx.stream && ctx.stream.videoHash) || null;
         if (!vHash && E && info && info.infoHash && Number.isInteger(info.fileIdx)) {
           try {
-            const hr = await fetch(`${E}/videohash/${info.infoHash}/${info.fileIdx}?timeout=2200`);
+            const hr = await fetch(`${E}/videohash/${info.infoHash}/${info.fileIdx}?timeout=900`);
             if (hr.ok) {
               const hd = await hr.json();
               if (hd && hd.ok && hd.videoHash) {

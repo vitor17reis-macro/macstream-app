@@ -198,10 +198,64 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
   await expect(ecoToggle).toBeChecked({ checked: initialEco });
   await addonsTabBtn.click();
 
+  // 3b. Auditoria de Ergonomia Desktop & Zero Overflow Horizontal no #settingsModal (Escuro + Claro)
+  await addonsTabBtn.click();
+  const auditSettingsLayout = async (themeLabel) => {
+    const metrics = await page.evaluate(() => {
+      const checkOverflow = (sel) => {
+        const el = document.querySelector(sel);
+        return el ? { sel, sw: el.scrollWidth, cw: el.clientWidth, overflow: el.scrollWidth > el.clientWidth + 1 } : null;
+      };
+      const bar = document.querySelector('#settingsTabsBar');
+      const barRect = bar ? bar.getBoundingClientRect() : null;
+      const tabs = bar ? Array.from(bar.querySelectorAll('[data-settings-tab]')).map((btn) => {
+        const r = btn.getBoundingClientRect();
+        return {
+          key: btn.getAttribute('data-settings-tab'),
+          clipped: Boolean(barRect && (r.right > barRect.right + 1 || r.left < barRect.left - 1 || btn.scrollWidth > btn.clientWidth + 1))
+        };
+      }) : [];
+      const sel = document.getElementById('debridProviderSelect');
+      const inp = document.getElementById('debridApiKeyInput');
+      const btn = document.getElementById('applyTorrentioConfigBtn');
+      const panel = document.querySelector('#settingsModal .ms-modal-panel');
+      return {
+        panelWidth: panel ? panel.getBoundingClientRect().width : 0,
+        overflows: [
+          checkOverflow('#settingsModal .ms-modal-panel'),
+          checkOverflow('#settingsTabsBar'),
+          checkOverflow('#settingsModal .ms-settings-body')
+        ].filter(Boolean),
+        tabs,
+        debrid: sel && inp && btn ? {
+          selW: sel.getBoundingClientRect().width,
+          inpW: inp.getBoundingClientRect().width,
+          btnOverflow: btn.scrollWidth > btn.clientWidth + 1
+        } : null
+      };
+    });
+    expect(metrics.panelWidth, `settings panel width (${themeLabel})`).toBeGreaterThanOrEqual(760);
+    for (const o of metrics.overflows) {
+      expect(o.overflow, `${o.sel} horizontal overflow in ${themeLabel} (${o.sw} > ${o.cw})`).toBe(false);
+    }
+    expect(metrics.tabs, `4 settings tabs (${themeLabel})`).toHaveLength(4);
+    for (const t of metrics.tabs) {
+      expect(t.clipped, `settings tab ${t.key} clipped in ${themeLabel}`).toBe(false);
+    }
+    expect(metrics.debrid, `debrid controls (${themeLabel})`).toBeTruthy();
+    expect(metrics.debrid.selW, `debrid select width (${themeLabel})`).toBeGreaterThanOrEqual(200);
+    expect(metrics.debrid.inpW, `debrid input width (${themeLabel})`).toBeGreaterThanOrEqual(190);
+    expect(metrics.debrid.btnOverflow, `debrid button overflow (${themeLabel})`).toBe(false);
+  };
+  await auditSettingsLayout('dark');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await auditSettingsLayout('light');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+
   await page.locator('#closeSettingsModalBtn').click();
   await expect(settingsModal).toBeHidden();
 
-  // 4. Modal Magnet Link: abrir, preencher exemplo e fechar com Escape
+  // 4. Modal Magnet Link: abrir, preencher exemplo, validar largura/zero overflow e fechar com Escape
   const magnetModal = page.locator('#magnetModal');
   await page.locator('#headerMoreActionsBtn').click();
   await expect(page.locator('#openMagnetModalBtn')).toBeVisible();
@@ -210,6 +264,16 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
 
   await page.locator('#fillSampleMagnetBtn').click();
   await expect(page.locator('#directMagnetTextarea')).toHaveValue(/^magnet:\?/);
+  const magMetrics = await page.evaluate(() => {
+    const p = document.querySelector('#magnetModal .ms-modal-panel');
+    const ta = document.getElementById('directMagnetTextarea');
+    return {
+      overflow: p ? p.scrollWidth > p.clientWidth + 1 : true,
+      taWidth: ta ? ta.getBoundingClientRect().width : 0
+    };
+  });
+  expect(magMetrics.overflow, 'magnetModal horizontal overflow').toBe(false);
+  expect(magMetrics.taWidth, 'directMagnetTextarea desktop width').toBeGreaterThanOrEqual(500);
 
   await page.keyboard.press('Escape');
   await expect(magnetModal).toBeHidden();
@@ -220,6 +284,11 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
   await expect(page.locator('#openShortcutsModalBtn')).toBeVisible();
   await page.locator('#openShortcutsModalBtn').click();
   await expect(shortcutsModal).toBeVisible();
+  const scOverflow = await page.evaluate(() => {
+    const p = document.querySelector('#shortcutsModal .ms-modal-panel');
+    return p ? p.scrollWidth > p.clientWidth + 1 : true;
+  });
+  expect(scOverflow, 'shortcutsModal horizontal overflow').toBe(false);
 
   await page.keyboard.press('Escape');
   await expect(shortcutsModal).toBeHidden();

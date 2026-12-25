@@ -193,20 +193,14 @@
           return;
         }
 
-        // Ao avançar para o próximo episódio, apaga automaticamente o anterior da cache
-        if (delta > 0 && state.engineInfo && state.engineInfo.infoHash && Number.isInteger(state.engineInfo.fileIdx)) {
-          const E = window.macstreamApp && window.macstreamApp.engineUrl;
-          const prevHash = state.engineInfo.infoHash;
-          const prevIdx = state.engineInfo.fileIdx;
-          if (E) {
-            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
-          }
-        }
+        const evictPrev = (delta > 0 && state.engineInfo && state.engineInfo.infoHash && Number.isInteger(state.engineInfo.fileIdx))
+          ? { hash: state.engineInfo.infoHash, idx: state.engineInfo.fileIdx }
+          : null;
 
-        return playEpisodeTarget(ctx, target);
+        return playEpisodeTarget(ctx, target, { evictPrev });
       }
 
-      async function playEpisodeTarget(ctx, target) {
+      async function playEpisodeTarget(ctx, target, opts = {}) {
         const myTargetTok = (state._jumpToken = (state._jumpToken || 0) + 1);
         clearInterval(state.upNextTimer);
         el.upNextEpisodeCard.classList.add('hidden');
@@ -232,6 +226,15 @@
           el.playerLoadingOverlay.classList.add('hidden');
           showToast(`Nenhuma fonte encontrada para ${label}.`);
           return;
+        }
+
+        if (opts && opts.evictPrev && opts.evictPrev.hash && Number.isInteger(opts.evictPrev.idx)) {
+          const E = window.macstreamApp && window.macstreamApp.engineUrl;
+          const prevHash = opts.evictPrev.hash;
+          const prevIdx = opts.evictPrev.idx;
+          if (E) {
+            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
+          }
         }
 
         if (state.selectedItem && state.selectedItem.imdbId === ctx.item.imdbId) {

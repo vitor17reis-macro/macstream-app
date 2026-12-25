@@ -43,12 +43,13 @@
         switchSettingsTab(btn.getAttribute('data-settings-tab'));
       });
       tabsBar.addEventListener('keydown', (ev) => {
-        if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+        if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft' && ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
         const tabs = Array.from(tabsBar.querySelectorAll('.ms-settings-tab[data-settings-tab]'));
         const idx = tabs.indexOf(document.activeElement);
         if (idx < 0 || !tabs.length) return;
         ev.preventDefault();
-        const next = tabs[(idx + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        const step = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : -1;
+        const next = tabs[(idx + step + tabs.length) % tabs.length];
         if (next) {
           switchSettingsTab(next.getAttribute('data-settings-tab'));
           next.focus();
