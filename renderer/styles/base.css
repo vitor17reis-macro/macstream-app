@@ -458,7 +458,7 @@
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: all 0.14s ease;
+      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
     }
     .ms-iptv-chip:hover {
       background: rgba(37, 99, 235, 0.25);
@@ -688,7 +688,7 @@
       border-radius: 12px;
       padding: 10px 12px;
       margin-bottom: 8px;
-      transition: all 0.14s ease;
+      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
     }
     .tv-channel-card:hover, .tv-channel-card:focus {
       background: rgba(99, 102, 241, 0.18);
@@ -706,7 +706,7 @@
       border-radius: 12px;
       padding: 13px 16px;
       margin-bottom: 8px;
-      transition: all 0.14s ease;
+      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
     }
     .tv-category-card:hover {
       background: rgba(99, 102, 241, 0.22);
@@ -716,7 +716,7 @@
       background: rgba(30, 41, 59, 0.85);
       border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 9999px;
-      transition: all 0.14s ease;
+      transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.14s ease;
     }
     .tv-pill-btn:hover, .tv-pill-btn.active {
       background: #4f46e5;

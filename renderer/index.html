@@ -6,17 +6,15 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob: http://127.0.0.1:*; connect-src 'self' https: http: wss: ws: http://127.0.0.1:*; frame-src http://127.0.0.1:* https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MacStream</title>
-  <link rel="stylesheet" href="./styles/editorial-theme.css" />
-  <link rel="stylesheet" href="tailwind.css">
   <!-- Hls.js for Hybrid HLS & IPTV Streams -->
   <script defer src="vendor/hls.min.js"></script>
   <!-- MPEG-TS Engine for .ts Live IPTV Streams -->
   <script defer src="vendor/mpegts.js"></script>
-  <!-- Inter & JetBrains Mono Fonts -->
-  <link rel="stylesheet" href="fonts.css">
-
-
+  <!-- Fonts & Ordered Stylesheet Cascade (base -> tailwind -> editorial-theme) -->
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="tailwind.css" />
   <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/editorial-theme.css" />
 </head>
 
 <body class="h-screen w-screen flex flex-col bg-[#0b0f19] text-slate-100">
@@ -74,10 +72,15 @@
     <div class="flex items-center gap-2 shrink-0">
       <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1 text-[10px] font-mono uppercase border rounded-full items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases"></button>
 
-      <button id="toggleThemeBtn" type="button" class="ms-pill-btn px-3 py-1.5 shrink-0" title="Mudar para Modo Claro Editorial">☀ CLARO</button>
+      <span id="headerP2pStatusPill" class="ms-header-p2p-pill items-center gap-1.5 px-2.5 py-1 border font-mono text-[9px] uppercase tracking-[0.14em]" title="Estado do motor P2P e cache local">
+        <span id="headerP2pStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span id="headerP2pStatusText">P2P PRONTO</span>
+      </span>
+
+      <button id="toggleThemeBtn" aria-label="Alternar tema claro e escuro" type="button" class="ms-pill-btn px-3 py-1.5 shrink-0" title="Mudar para Modo Claro Editorial">☀ CLARO</button>
 
       <div class="relative">
-        <button id="headerMoreActionsBtn" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Mais ferramentas e atalhos">•••</button>
+        <button id="headerMoreActionsBtn" aria-label="Mais ações" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Mais ferramentas e atalhos">•••</button>
 
         <div id="headerMoreActionsDropdown" class="hidden absolute right-0 mt-2 w-48 border p-1.5 z-50 text-xs space-y-1" style="background:var(--ms-surface); border-color:var(--ms-hairline);">
           <button id="openMagnetModalBtn" type="button" class="w-full text-left px-3 py-2 hover:opacity-80 flex items-center gap-2" title="Colar Magnet Link ou abrir ficheiro .torrent">
@@ -102,7 +105,7 @@
         <span id="headerBackupStatusLabel">Local</span>
       </button>
 
-      <button id="openSettingsModalBtn" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Definições, Add-ons, Debrid & Backup">⚙</button>
+      <button id="openSettingsModalBtn" aria-label="Abrir definições" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center justify-center" title="Definições, Add-ons, Debrid & Backup">⚙</button>
     </div>
   </header>
 
@@ -178,7 +181,7 @@
         <div class="pt-2 mt-2 border-t mac-border">
           <button id="dockJumpToLiveTvBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 mac-transition">
             <div class="flex items-center gap-3 truncate">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
               <span class="sidebar-text hidden md:inline truncate">TV Direto (IPTV)</span>
             </div>
             <span class="hidden md:inline text-[10px] font-mono">→</span>
@@ -190,7 +193,7 @@
       <div id="sidebarSystemCard" class="hidden md:block p-2 rounded-2xl bg-[#090d16]/90 border border-white/10 space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between px-1 text-[11px] text-slate-300">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-sm animate-pulse"></span>
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-sm"></span>
             <span class="font-semibold text-slate-200">P2P</span>
           </div>
           <span class="font-mono text-emerald-300 font-bold text-[10px]" id="ecoHudLabel">Em pausa</span>
@@ -220,7 +223,7 @@
               <option value="pause">⏸ Pausar ao sair</option>
               <option value="continue">⬇ Continuar até 100%</option>
             </select>
-            <button id="clearHistoryBtn" type="button" class="w-full py-1 rounded-xl bg-white/5 hover:bg-rose-950/60 text-[10px] font-medium text-slate-300 hover:text-rose-200 border border-white/10 mac-transition">🗑️ Limpar Histórico</button>
+            <button id="sidebarClearHistoryBtn" type="button" class="w-full py-1.5 bg-white/5 hover:bg-rose-950/60 text-[10px] font-mono uppercase tracking-wider text-slate-300 hover:text-rose-200 border border-white/10 mac-transition">Limpar Histórico</button>
             <button id="copyReportBtn" type="button" class="w-full py-1 rounded-xl bg-white/5 hover:bg-slate-800 text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">📋 Copiar relatório</button>
             <button id="clearCacheBtn" type="button" class="hidden w-full py-1 rounded-xl bg-white/5 hover:bg-slate-800 text-[10px] font-medium text-slate-300 border border-white/10 mac-transition">Libertar espaço</button>
           </div>
@@ -296,35 +299,38 @@
                 data-fb="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201280%20500%22%20width%3D%221280%22%20height%3D%22500%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23131825%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23D92B1C%22%20font-family%3D%22-apple-system%2Csans-serif%22%20font-size%3D%2228%22%20font-weight%3D%22700%22%3EMacStream%20Cine%3C%2Ftext%3E%3C%2Fsvg%3E"
               />
               <div class="absolute top-2 right-2 flex items-center gap-1">
-                <button id="heroPrevBtn" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Anterior">‹</button>
-                <button id="heroNextBtn" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Seguinte">›</button>
+                <button id="heroPrevBtn" aria-label="Destaque anterior" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Anterior">‹</button>
+                <button id="heroNextBtn" aria-label="Próximo destaque" type="button" class="w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center" title="Seguinte">›</button>
               </div>
             </div>
             <div class="pt-2 flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.14em] opacity-70">
-              <span>FIG. 01 — DESTAQUE</span>
+              <span id="heroIndexCounter">FIG. 01 — DESTAQUE</span>
               <div id="heroDots" class="flex items-center gap-1"></div>
             </div>
           </div>
         </section>
 
-        <!-- FAIXA DE CONTRASTE #121212 (TICKER CACHE EM DISCO) -->
-        <section id="episodeCacheSection" class="bg-[#121212] text-[#FAF8F3] px-4 py-2">
+        <!-- TELEMETRIA & GESTOR DE CACHE EM DISCO (EDITORIAL) -->
+        <section id="episodeCacheSection" class="ms-cache-telemetry">
           <details class="group">
-            <summary class="flex items-center justify-between gap-2 cursor-pointer select-none list-none">
-              <div class="flex items-center gap-2 min-w-0">
+            <summary class="ms-cache-summary flex items-center justify-between gap-3 cursor-pointer select-none list-none">
+              <div class="flex items-center gap-3 min-w-0">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-                <span class="text-xs font-semibold text-slate-200 truncate">⚡ Cache em Disco</span>
-                <span class="text-[11px] text-slate-500 hidden sm:inline">• Clica para gerir episódios descarregados</span>
+                <span class="ms-cache-label font-mono text-[10px] uppercase tracking-[0.16em] font-semibold shrink-0">Cache em Disco</span>
+                <div id="episodeCacheMeterBar" class="ms-cache-meter hidden sm:block" title="Ocupação da cache face ao limite em disco">
+                  <div id="episodeCacheMeterFill" class="ms-cache-meter-fill" style="width: 0%;"></div>
+                </div>
+                <span id="episodeCacheSummaryText" class="text-[11px] font-mono opacity-65 truncate hidden md:inline">Clica para gerir episódios guardados</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span id="episodeCacheSizeBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">0 MB</span>
-                <button id="pruneZeroCacheBtn" type="button" class="px-1.5 py-0.5 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 text-[10px]" title="Limpar entradas presas a 0% e ficheiros órfãos">Limpar 0%</button>
-                <button id="clearAllEpisodeCacheBtn" type="button" class="px-1.5 py-0.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-[10px]" title="Limpar pasta de Cache">🗑</button>
-                <span class="text-slate-400 text-[10px] group-open:rotate-180 transition-transform">▾</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span id="episodeCacheSizeBadge" class="ms-cache-size-badge text-[10px] font-mono px-2 py-0.5">0 MB / 16 GB</span>
+                <button id="pruneZeroCacheBtn" type="button" class="ms-cache-action-btn" title="Limpar entradas presas a 0% e ficheiros órfãos">Limpar 0%</button>
+                <button id="clearAllEpisodeCacheBtn" type="button" class="ms-cache-action-btn ms-cache-action-danger" title="Limpar pasta de Cache">Limpar Tudo</button>
+                <span class="ms-cache-chevron text-[10px] group-open:rotate-180 transition-transform">▾</span>
               </div>
             </summary>
-            <div class="mt-2 pt-2 border-t mac-border space-y-2">
-              <div id="episodeCacheGrid" class="flex flex-col justify-start gap-1.5 max-h-44 overflow-y-auto"></div>
+            <div class="ms-cache-body mt-3 pt-3 border-t space-y-2.5">
+              <div id="episodeCacheGrid" class="flex flex-col justify-start gap-2 max-h-64 overflow-y-auto"></div>
               <div class="hidden">
                 <button type="button" id="dashOpenAddonStoreBtn">Add-ons</button>
                 <button type="button" id="dashQuickBackupBtn">Backup</button>
@@ -413,7 +419,7 @@
           </button>
         </div>
 
-        <div class="p-2.5 rounded-2xl bg-[#0c111d] border mac-border space-y-2.5">
+        <div id="catalogToolbarBox" class="ms-catalog-toolbar p-3 border space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 overflow-x-auto">
               <button type="button" data-genre="ALL" class="genre-pill px-3 py-1 rounded-full text-xs font-semibold bg-indigo-600 text-white">Todos</button>
@@ -459,6 +465,7 @@
             </div>
             <div id="catalogThemes" class="flex items-center gap-1.5 overflow-x-auto pt-1 border-t mac-border"></div>
           </div>
+          <div id="catalogActiveFiltersBar" class="hidden flex flex-wrap items-center gap-1.5 pt-2 border-t mac-border"></div>
         </div>
 
         <div id="profilePanel" class="hidden space-y-3">
@@ -511,7 +518,7 @@
 
         <!-- Centro: Filtros Rápidos de Região + Pesquisa Instantânea -->
         <div class="flex items-center gap-2 flex-1 justify-center min-w-[260px]">
-          <div id="iptvPortalPillsBar" class="hidden xl:flex items-center gap-1 text-[11px]">
+          <div id="iptvPortalPillsBar" class="ms-iptv-portal-bar items-center gap-1 text-[11px]">
             <button type="button" data-portal="ALL" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-semibold bg-indigo-600 text-white">🌍 Todos</button>
             <button type="button" data-portal="PT" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-slate-300 hover:text-white border mac-border">🇵🇹 Portugal</button>
             <button type="button" data-portal="SPORT" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-emerald-300 hover:text-white border mac-border">⚽ Desporto</button>
@@ -521,7 +528,7 @@
           <div class="relative flex-1 max-w-xs">
             <input id="iptvLocalFilterInput" type="text" placeholder="Filtrar canais..." class="w-full bg-white/5 border mac-border rounded-lg px-3 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
           </div>
-          <span id="iptvRichExplorerCountBadge" class="hidden 2xl:inline-block text-[10px] font-mono px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">0 canais</span>
+          <span id="iptvRichExplorerCountBadge" class="ms-iptv-count-badge text-[10px] font-mono px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">0 canais</span>
         </div>
 
         <!-- Direita: Agrupamento + Vistas + Sinal -->
@@ -554,7 +561,7 @@
     <div id="iptvSignalPopover" class="ms-signal-popover hidden space-y-3 text-xs">
       <div class="flex items-center justify-between border-b mac-border pb-2">
         <div class="flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span class="font-bold text-white">Motor de Sinal &amp; Auto-Cura</span>
         </div>
         <span id="engineBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Safari Nativo</span>
@@ -701,7 +708,7 @@
               ></video>
 
               <!-- Top-Right Floating Channel OSD Badge (Ecrã 1) -->
-              <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/80 backdrop-blur-md border border-white/10 pointer-events-none z-10">
+              <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/80 border border-white/10 pointer-events-none z-10">
                 <span id="screen1HealthDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
                 <span id="osdChannelName" class="text-[11px] font-semibold text-white truncate max-w-[160px]">Seleciona um canal</span>
                 <span id="osdEngineTag" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Nativo</span>
@@ -709,7 +716,7 @@
 
               <!-- Auto-Healing Overlay Pill on Screen 1 -->
               <div id="screen1HealBadge" class="hidden absolute bottom-12 left-3 px-3 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[11px] shadow-lg flex items-center gap-2 z-20">
-                <span class="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
+                <span class="w-2 h-2 rounded-full bg-slate-950"></span>
                 <span id="screen1HealText">Auto-Cura Ecrã 1...</span>
               </div>
 
@@ -839,7 +846,7 @@
   <!-- ========================================================================= -->
   <!-- STREMIO-STYLE DETAIL DRAWER & TORRENTIO STREAM SCRAPER MODAL              -->
   <!-- ========================================================================= -->
-  <div id="detailModal" class="hidden fixed inset-0 z-40 mac-glass-heavy flex flex-col lg:flex-row overflow-hidden animate-fadeIn">
+  <div id="detailModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-40 mac-glass-heavy flex flex-col lg:flex-row overflow-hidden animate-fadeIn">
     <!-- Top Floating Close Button -->
     <button id="closeDetailModalBtn" type="button" class="absolute top-4 right-4 z-50 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold flex items-center gap-1.5 shadow-xl mac-transition">
       <span>✕ Fechar</span>
@@ -936,7 +943,7 @@
         <div class="flex items-center justify-between">
           <div>
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
               <span>Fontes de Stream (Add-ons)</span>
             </h3>
             <p id="streamsSubtitleTarget" class="text-[11px] text-slate-400 mt-0.5">Ordenadas por Resolução, link direto e Seeders</p>
@@ -975,12 +982,12 @@
   <!-- ========================================================================= -->
   <!-- FULLSCREEN REAL-TIME P2P WEBTORRENT & NATIVE HTML5 VIDEO PLAYER OVERLAY   -->
   <!-- ========================================================================= -->
-  <div id="playerModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between select-none">
+  <div id="playerModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black flex flex-col justify-between select-none">
 
     <!-- TOP PLAYER HUD: TITLE, REAL P2P SEQUENTIAL TELEMETRY & EPISODE NAVIGATION -->
     <div id="playerTopHud" class="relative z-20 p-3 sm:px-5 bg-gradient-to-b from-black/95 via-black/80 to-transparent flex flex-wrap items-center justify-between gap-2 mac-transition border-b border-white/10">
       <div class="flex items-center gap-2.5 min-w-0">
-        <button id="closePlayerBtn" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/10 mac-transition" title="Voltar ao Catálogo (ESC)">
+        <button id="closePlayerBtn" aria-label="Fechar leitor" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/10 mac-transition" title="Voltar ao Catálogo (ESC)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
@@ -1046,12 +1053,12 @@
       ></video>
 
       <!-- Center Seek / Action OSD Feedback Pill -->
-      <div id="playerCenterOsd" class="hidden absolute px-5 py-3 rounded-2xl bg-black/80 backdrop-blur-md border border-white/15 text-white font-bold text-sm shadow-2xl pointer-events-none z-30">
+      <div id="playerCenterOsd" class="hidden absolute px-5 py-3 rounded-2xl bg-black/80 border border-white/15 text-white font-bold text-sm shadow-2xl pointer-events-none z-30">
         ▶ Play
       </div>
 
       <!-- P2P Sequential Buffering & Local Micro-Backend Helper Overlay -->
-      <div id="playerLoadingOverlay" class="hidden absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center gap-4 z-20 p-5 text-center">
+      <div id="playerLoadingOverlay" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center gap-4 z-20 p-5 text-center">
         <div class="w-10 h-10 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin"></div>
         <div class="space-y-2 max-w-lg">
           <p id="playerLoadingText" class="text-sm sm:text-base font-bold text-white">A iniciar download P2P sequencial do episódio...</p>
@@ -1085,7 +1092,7 @@
 
       <!-- Subtle Non-Blocking Fast Seek Pill -->
       <div id="playerFastSeekBadge" class="hidden">
-        <span class="w-2 h-2 rounded-full bg-indigo-400 animate-ping"></span>
+        <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
         <span id="playerFastSeekText">⚡ A saltar na cache…</span>
       </div>
 
@@ -1121,49 +1128,48 @@
       </div>
     </div>
 
-    <!-- BOTTOM PLAYER CONTROLS (Floating Island / Estilo QuickTime & Apple TV) -->
-    <div id="playerBottomHud" class="relative z-20 px-4 sm:px-8 pb-5 pt-3 bg-gradient-to-t from-black/95 via-black/60 to-transparent space-y-3">
-      <!-- Floating Island Wrapper -->
-      <div class="max-w-4xl mx-auto rounded-3xl bg-[#0c101d]/90 backdrop-blur-2xl border border-white/10 shadow-2xl p-3 sm:p-4 space-y-3">
-        <!-- Interactive Timeline Scrubber -->
+    <!-- BOTTOM PLAYER CONTROLS (Edge-to-Edge Editorial Cinema Deck) -->
+    <div id="playerBottomHud" class="ms-player-bottom-hud relative z-20 px-5 sm:px-8 pb-5 pt-8">
+      <div class="ms-player-deck max-w-6xl mx-auto p-3.5 sm:p-4 space-y-3">
+        <!-- Interactive Precision Timeline Scrubber -->
         <div class="flex items-center gap-3 text-xs font-mono">
-          <span id="playerCurrentTime" class="text-slate-200 w-12 text-right font-semibold">00:00</span>
-          <div id="playerSeekWrap" class="relative flex-1 h-6 flex items-center cursor-pointer group">
-            <div class="absolute inset-x-0 h-1.5 group-hover:h-2 rounded-full bg-slate-700/80 pointer-events-none mac-transition"></div>
-            <div id="playerBufferBar" class="absolute left-0 h-1.5 group-hover:h-2 rounded-full bg-white/25 pointer-events-none mac-transition" style="width:0"></div>
-            <div id="playerPlayedBar" class="absolute left-0 h-1.5 group-hover:h-2 rounded-full bg-indigo-500 pointer-events-none mac-transition" style="width:0"></div>
-            <div id="playerCacheMapBar" title="Verde = Já guardado em Cache no disco | Laranja = A descarregar"></div>
+          <span id="playerCurrentTime" class="text-slate-100 w-14 text-right font-semibold tracking-wider">00:00</span>
+          <div id="playerSeekWrap" class="ms-seek-wrap relative flex-1 h-7 flex items-center cursor-pointer group">
+            <div class="ms-seek-track absolute inset-x-0 pointer-events-none"></div>
+            <div id="playerBufferBar" class="ms-seek-buffer absolute left-0 pointer-events-none" style="width:0"></div>
+            <div id="playerPlayedBar" class="ms-seek-played absolute left-0 pointer-events-none" style="width:0"></div>
+            <div id="playerCacheMapBar" title="Verde = Guardado em Cache no disco | Âmbar = A descarregar"></div>
             <input id="playerSeekInput" type="range" min="0" max="1000" value="0" class="seek-range relative w-full" />
-            <div id="playerSeekTip" class="hidden absolute -top-8 px-2 py-0.5 rounded-lg bg-black/95 border border-white/15 text-[11px] font-mono text-white pointer-events-none whitespace-nowrap shadow-lg" style="transform:translateX(-50%)">00:00</div>
+            <div id="playerSeekTip" class="hidden absolute -top-8 px-2 py-0.5 bg-[#0B0B0D] border border-white/20 text-[11px] font-mono text-white pointer-events-none whitespace-nowrap" style="transform:translateX(-50%)">00:00</div>
           </div>
-          <span id="playerDurationTime" class="text-slate-400 w-12 font-semibold">00:00</span>
+          <span id="playerDurationTime" class="text-slate-400 w-14 font-semibold tracking-wider">00:00</span>
         </div>
 
         <!-- Controls Row -->
         <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-          <!-- Left Controls: Play/Pause, -10s, +10s, Volume, Resume Indicator -->
+          <!-- Left Controls: Play/Pause, -10s, +10s, Volume, Timeline Legend -->
           <div class="flex items-center gap-2">
-            <button id="playerPlayPauseBtn" type="button" class="px-4 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold mac-transition flex items-center gap-2 shadow-lg active:scale-95" title="Reproduzir / Pausa (Espaço)">
+            <button id="playerPlayPauseBtn" type="button" class="ms-player-primary-btn px-4 py-2 text-xs font-mono uppercase tracking-wider font-bold flex items-center gap-2" title="Reproduzir / Pausa (Espaço)">
               <span id="playerPlayPauseIcon">⏸ Pausa</span>
             </button>
 
-            <button id="playerRewindBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-mono mac-transition flex items-center justify-center border border-white/5 active:scale-95" title="Recuar 10 segundos (Seta Esquerda)">
-              ⏪
+            <button id="playerRewindBtn" type="button" class="ms-player-ctrl-btn px-2.5 h-8 text-[11px] font-mono flex items-center justify-center" title="Recuar 10 segundos (Seta Esquerda)">
+              −10s
             </button>
 
-            <button id="playerForwardBtn" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-mono mac-transition flex items-center justify-center border border-white/5 active:scale-95" title="Avançar 10 segundos (Seta Direita)">
-              ⏩
+            <button id="playerForwardBtn" type="button" class="ms-player-ctrl-btn px-2.5 h-8 text-[11px] font-mono flex items-center justify-center" title="Avançar 10 segundos (Seta Direita)">
+              +10s
             </button>
 
-            <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/5 border border-white/10">
-              <button id="playerMuteBtn" type="button" class="text-xs text-slate-200 hover:text-white" title="Silenciar (Tecla M)">🔊</button>
+            <div class="hidden sm:flex items-center gap-2 px-2.5 h-8 bg-white/5 border border-white/15">
+              <button id="playerMuteBtn" aria-label="Silenciar ou ativar som" type="button" class="text-xs text-slate-200 hover:text-white" title="Silenciar (Tecla M)">🔊</button>
               <input id="playerVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" class="w-16 h-1 cursor-pointer" />
             </div>
 
-            <span id="playerAutoSaveIndicator" class="text-[11px] font-mono text-slate-300 hidden lg:inline-flex items-center gap-2 ml-1 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10" title="Significado das cores na barra de tempo">
-              <span>🟣 Visto</span>
-              <span>🟢 Em Cache</span>
-              <span>🟠 A receber</span>
+            <span id="playerAutoSaveIndicator" class="ms-player-legend text-[10px] font-mono ms-player-autosave-pill items-center gap-3 ml-1 px-2.5 h-8 border border-white/10" title="Significado das cores na barra de tempo">
+              <span class="inline-flex items-center gap-1"><i class="ms-dot-played"></i>Visto</span>
+              <span class="inline-flex items-center gap-1"><i class="ms-dot-cached"></i>Cache</span>
+              <span class="inline-flex items-center gap-1"><i class="ms-dot-dl"></i>A receber</span>
             </span>
           </div>
 
@@ -1213,11 +1219,11 @@
               </details>
             </div>
 
-            <button id="playerFitBtn" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Tamanho da imagem (Tecla Z)">
+            <button id="playerFitBtn" aria-label="Ajustar proporção do vídeo" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Tamanho da imagem (Tecla Z)">
               ⤢
             </button>
 
-            <button id="playerPipBtn" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Picture-in-Picture (Tecla P)">
+            <button id="playerPipBtn" aria-label="Picture-in-Picture" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Picture-in-Picture (Tecla P)">
               ⧉
             </button>
 
@@ -1228,10 +1234,9 @@
         </div>
       </div>
     </div>
-    </div>
   </div>
 
-  <div id="trailerModal" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-6">
+  <div id="trailerModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-6">
     <div style="width:100%; max-width:960px; background:#0B0B0D; border:1px solid rgba(255,255,255,0.16); border-top:2px solid #D92B1C; border-radius:0; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.85);">
       <div class="px-5 py-3 border-b border-white/10 flex items-center justify-between gap-4 bg-[#0B0B0D]">
         <div class="flex items-center gap-3 min-w-0">
@@ -1240,7 +1245,7 @@
         </div>
         <div class="flex items-center gap-4 shrink-0">
           <a id="trailerOpenExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-300 hover:text-white border-b border-white/25 pb-0.5">Abrir no YouTube ↗</a>
-          <button id="closeTrailerModalBtn" type="button" class="px-2 py-1 border border-white/15 text-slate-300 hover:text-white hover:border-white/40 font-mono text-xs" style="border-radius:0;">✕</button>
+          <button id="closeTrailerModalBtn" aria-label="Fechar trailer" type="button" class="px-2 py-1 border border-white/15 text-slate-300 hover:text-white hover:border-white/40 font-mono text-xs" style="border-radius:0;">✕</button>
         </div>
       </div>
       <div id="trailerModalFrameWrap" style="width:100%; aspect-ratio:16/9; max-height:74vh; background:#000;"></div>
@@ -1250,7 +1255,7 @@
   <!-- ========================================================================= -->
   <!-- MODAL 1: DIRECT MAGNET LINK / .TORRENT STREAMER                           -->
   <!-- ========================================================================= -->
-  <div id="magnetModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="magnetModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="w-full max-w-lg rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
         <div>
@@ -1298,7 +1303,7 @@
   <!-- ========================================================================= -->
   <!-- MODAL 1.5: XTREAM CODES SERVER LOGIN & .M3U PLAYLIST IMPORT               -->
   <!-- ========================================================================= -->
-  <div id="xtreamModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="xtreamModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="w-full max-w-lg rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
         <div>
@@ -1369,17 +1374,27 @@
   <!-- ========================================================================= -->
   <!-- MODAL 2: TMDB API CONFIGURATION & STREMIO ADD-ONS MANAGER                 -->
   <!-- ========================================================================= -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="settingsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="w-full max-w-xl rounded-2xl bg-[#131825] border mac-border shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
+      <div class="px-6 py-4 border-b mac-border flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Add-ons Stremio, API TMDB &amp; Otimização MacBook Air</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Configura a tua chave TMDB opcional e gere os motores de scraping Torrentio</p>
+          <span class="font-mono text-[9px] uppercase tracking-[0.2em]" style="color:var(--ms-accent)">CONFIGURAÇÃO</span>
+          <h3 class="text-xl font-normal tracking-tight" style="font-family:'Instrument Serif',Georgia,serif">Definições do MacStream</h3>
         </div>
-        <button id="closeSettingsModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white">✕</button>
+        <button id="closeSettingsModalBtn" aria-label="Fechar definições" type="button" class="px-2.5 py-1 border font-mono text-xs" style="border-color:var(--ms-hairline)">✕ ESC</button>
       </div>
 
-      <div class="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+      <!-- Navegação Editorial por Abas em Definições -->
+      <div id="settingsTabsBar" role="tablist" class="ms-settings-tabs flex items-center gap-1 px-6 border-b overflow-x-auto" style="border-color:var(--ms-hairline)">
+        <button role="tab" aria-selected="true" type="button" data-settings-tab="addons" class="ms-settings-tab active">01 Fontes &amp; Add-ons</button>
+        <button role="tab" aria-selected="false" type="button" data-settings-tab="metadata" class="ms-settings-tab">02 Metadados &amp; Legendas</button>
+        <button role="tab" aria-selected="false" type="button" data-settings-tab="backup" class="ms-settings-tab">03 Backups &amp; Privacidade</button>
+        <button role="tab" aria-selected="false" type="button" data-settings-tab="system" class="ms-settings-tab">04 Sistema</button>
+      </div>
+
+      <div class="ms-settings-body p-6 space-y-4 text-xs  overflow-y-auto">
+        <!-- ABA 02: METADADOS & LEGENDAS -->
+        <div data-settings-panel="metadata" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- TMDB API Key Box -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-2.5">
           <div class="flex items-center justify-between">
@@ -1428,6 +1443,10 @@
           </div>
         </div>
 
+        </div>
+
+        <!-- ABA 01: FONTES & ADD-ONS (ATIVA POR DEFEITO) -->
+        <div data-settings-panel="addons" role="tabpanel" class="ms-settings-panel space-y-4">
         <!-- Stremio / Torrentio Addons List + Priority Ordering + Live Ping Check -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
@@ -1486,6 +1505,10 @@
           </div>
         </div>
 
+        </div>
+
+        <!-- ABA 03: BACKUPS & PRIVACIDADE -->
+        <div data-settings-panel="backup" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- Backup 100% Privado em Disco Local (~/.macstream-cache/user-state.json) -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border border-emerald-500/30 space-y-2.5">
           <div class="flex items-center justify-between">
@@ -1527,10 +1550,14 @@
           </div>
         </div>
 
+        </div>
+
+        <!-- ABA 04: SISTEMA & ATUALIZAÇÕES -->
+        <div data-settings-panel="system" role="tabpanel" class="ms-settings-panel hidden space-y-4">
         <!-- Atualizações via GitHub Releases -->
         <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
-            <p class="font-bold text-white flex items-center gap-2">Atualizações (GitHub Releases) <span id="settingsAppVersionLabel" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">v3.0.0</span></p>
+            <p class="font-bold text-white flex items-center gap-2">Atualizações (GitHub Releases) <span id="settingsAppVersionLabel" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">v4.0.0</span></p>
             <p id="updateCheckStatusLabel" class="text-[11px] text-slate-400">Verifica se existe um novo .dmg no GitHub Releases.</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -1545,14 +1572,15 @@
             <p class="font-bold text-white">Modo Eco MacBook Air 2019 (Baixo Consumo CPU/RAM)</p>
             <p class="text-[11px] text-slate-400">Limita conexões WebRTC simultâneas a 25 peers e desativa animações em segundo plano</p>
           </div>
-          <input id="ecoModeToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 rounded cursor-pointer" />
+          <input id="ecoModeToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 cursor-pointer" />
+        </div>
         </div>
       </div>
     </div>
   </div>
 
   <!-- SHORTCUTS OVERLAY MODAL (⌘/) -->
-  <div id="shortcutsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="shortcutsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
     <div class="mac-glass-heavy rounded-2xl border max-w-2xl w-full p-5 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b mac-border pb-3">
         <div>

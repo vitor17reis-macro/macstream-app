@@ -781,12 +781,30 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const h = parts[1].toLowerCase();
       const idx = parseInt(parts[2], 10);
       const entry = getCacheEntry(h, idx);
-      const mp4Path = (entry && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path)) ? entry.remuxMp4Path : getRemuxMp4Path(h, idx);
-      if (fs.existsSync(mp4Path)) {
-        return serveDiskFileRange(req, res, mp4Path, 'video/mp4');
+      const candidates = [
+        entry && entry.remuxMp4Path,
+        entry && entry.mp4Path,
+        getRemuxMp4Path(h, idx),
+        entry && entry.completed && entry.localPath && /\.mp4$/i.test(entry.localPath) ? entry.localPath : null
+      ].filter(Boolean);
+      let dlBase = null;
+      try { dlBase = fs.realpathSync(DL_DIR); } catch (_) { dlBase = path.resolve(DL_DIR); }
+      for (const cand of candidates) {
+        try {
+          if (!fs.existsSync(cand)) continue;
+          const resolved = fs.realpathSync(cand);
+          if (resolved !== dlBase && !resolved.startsWith(dlBase + path.sep)) continue;
+          const st = fs.statSync(resolved);
+          if (st.isFile() && st.size > 0) {
+            return serveDiskFileRange(req, res, resolved, 'video/mp4');
+          }
+        } catch (_) {}
       }
       const found = findFile(h, idx);
-      if (found) return serveFile(req, res, found.file, found.torrent, h, idx);
+      if (found) {
+        res.setHeader('X-MacStream-Fallback', 'raw-stream');
+        return serveFile(req, res, found.file, found.torrent, h, idx);
+      }
       return json(res, 404, { ok: false, error: 'MP4 em cache ainda não disponível.' });
     }
 
@@ -800,7 +818,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       return serveTranscode(req, res, h, idx, parseFloat(u.searchParams.get('start') || '0') || 0, parseInt(u.searchParams.get('audio') || '0', 10) || 0, found, u.searchParams.get('hw') === '1');
     }
 
-    json(res, 200, { ok: true, engine: 'MacStream interno v3.0' });
+    json(res, 200, { ok: true, engine: 'MacStream interno v4.0' });
   };
 }
 

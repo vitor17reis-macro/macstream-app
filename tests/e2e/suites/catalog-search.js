@@ -23,6 +23,8 @@ async function runCatalogSearchSuite({ page, assertNoRuntimeErrors }) {
 
   // Filtrar por género Sci-Fi
   await page.locator('#fltGenre').selectOption('Sci-Fi');
+  await expect(page.locator('#catalogActiveFiltersBar')).toBeVisible();
+  await expect(page.locator('#catalogActiveFiltersBar')).toContainText('Ficção Científica');
   await expect(catalogGrid).toContainText('Interstellar');
   await expect(catalogGrid).not.toContainText('The Dark Knight');
 

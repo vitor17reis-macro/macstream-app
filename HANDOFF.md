@@ -134,3 +134,30 @@ Redesign total da UI/UX do MacStream (Cine + TV Direto/IPTV) para estética **Ed
 
 ## 7. Próximo Passo Exato
 Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas funcionalidades.
+---
+
+## Atualização v4.1 — Redesenho Editorial UI/UX, Segurança do Motor & Simulação E2E de Vídeo Real
+
+### 1. Redesenho UI/UX (Swiss Cinema — Dark & Light Mode)
+- **Cascata CSS & Performance Intel UHD 617:** `editorial-theme.css` reordenado após `tailwind.css` e `base.css`; removidos todos os `backdrop-blur-*` residuais (`renderer/index.html` e `renderer/js/catalog.js`), `@import` externo de Google Fonts, `animate-ping`/`animate-pulse` em estado *idle*, `transition: all` e transições que causavam *layout thrashing* (`padding-left` → `transform: translateX(4px)`).
+- **7 Secções Redesenhadas:**
+  - **Home/Hero:** indicador `#heroIndexCounter` (`FIG. 01 / 07 — DESTAQUE`), pausa de auto-rotação no *hover*, Dossier com `quickPlayItemDirect(lead)` (preservando retoma de séries/filmes) e campos normalizados (`rating`, `plot`, `backdrop`).
+  - **Catálogo:** barra sticky `#catalogToolbarBox` e chips removíveis de filtros ativos (`#catalogActiveFiltersBar`).
+  - **Cache:** medidor visual de quota (`#episodeCacheMeterBar` / `#episodeCacheMeterFill` com limiares warn/danger), resumo dinâmico (`#episodeCacheSummaryText`) e indicador P2P no Masthead (`#headerP2pStatusPill`).
+  - **Detalhes, IPTV & Player:** split editorial 62/38, HUD edge-to-edge no Player (`ms-player-deck` com `−10s`/`+10s`), contraste Light/Dark unificado em todos os modais, `<select>`/`<option>`, badges sobre pósteres e `.cache-play-btn`.
+  - **Definições:** organização em 4 abas (`#settingsTabsBar`: `addons`, `metadata`, `backup`, `system`) com navegação por teclado (`ArrowLeft`/`ArrowRight`) e atributos ARIA completos (`role="dialog"`, `aria-modal="true"`, `role="tablist"`, `role="tab"`, `role="tabpanel"`).
+- **Invariantes preservados:** todos os 376 IDs DOM originais preservados (Teste 30 OK), zero `backdrop-filter: blur` (Teste 50 OK), CSP estrita mantida.
+
+### 2. Bugs Reais & Segurança Encontrados e Corrigidos
+1. **Confinamento de caminho (`path traversal` / symlink) em `/stream-mp4` (`engine/http-router.js`) e `findFile` (`engine.js`):** validação via `fs.realpathSync` dentro de `DL_DIR` + `st.isFile() && st.size > 0` antes de servir qualquer ficheiro do disco, mais cabeçalho `X-MacStream-Fallback: raw-stream` no fallback.
+2. **Suporte completo a `.mp4` em `/stream-mp4`:** passa a verificar `entry.remuxMp4Path`, `entry.mp4Path`, `getRemuxMp4Path` e `entry.localPath` (`.mp4` concluído).
+3. **ID duplicado `#clearHistoryBtn` (`renderer/index.html`) e `#surpriseBtn` em runtime (`catalog-home.js`):** renomeados para `#sidebarClearHistoryBtn` e `#statsSurpriseBtn`, eliminando empilhamento de *event listeners*.
+4. **Tag `</div>` órfã em `#playerModal` (`renderer/index.html`):** removida; estrutura HTML 100% balanceada.
+5. **Classes Tailwind JIT inexistentes no CSS estático:** substituídas por regras reais em `editorial-theme.css` (`.ms-header-p2p-pill`, `.ms-player-autosave-pill`, `.ms-iptv-portal-bar`, `.ms-iptv-count-badge`, `.ms-settings-body`).
+6. **Retoma quebrada no Dossier & campos não normalizados (`catalog-home.js`):** corrigido `quickPlayItemDirect(lead)` e leitura de `rating`/`plot`/`backdrop`.
+7. **Versão desatualizada:** `#settingsAppVersionLabel` e banner do motor atualizados para `v4.0.0` / `v4.0`.
+
+### 3. Suíte Playwright E2E + Simulação Determinística de Vídeo Real
+- `tests/e2e/sharedFixture.js`: pré-semeia um vídeo real H.264/AAC (4s MKV + faststart remux MP4 via `ffmpeg-static`) em `downloads/cache-state.json` **antes** do arranque do motor para carregar em `cacheManifest.items` em memória; adiciona `setStrictMediaErrors(true)`.
+- `tests/e2e/suites/real-video-flow.js`: valida ciclo completo local sem trackers externos — `/cache-info` em memória → telemetria parcial 35% → HTTP 206 em `/stream-mp4` e `/stream` → reprodução real no `<video id="cineVideoPlayer">` (`readyState >= 2`, `videoWidth === 640`, `duration >= 3.5`, avanço real de `currentTime`, *seek* para `2.0s`, velocidade `1.25x`, atraso de legendas, *mute*) → `/evict` + `POST /cache-prune` com verificação de remoção em memória e disco (`mkvPath` e `mp4Path`).
+- Suítes `discover-home.js`, `catalog-search.js`, `cache-panel.js`, `settings-shortcuts.js` e `all-in-one.spec.js` atualizadas sem qualquer `if (isVisible())` silencioso.

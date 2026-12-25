@@ -40,7 +40,8 @@ async function runPlayerUiSuite({ page, fixture, assertNoRuntimeErrors }) {
     if (el.playerLoadingOverlay) el.playerLoadingOverlay.classList.add('hidden');
     if (videoUrl && el.cineVideoPlayer) {
       el.cineVideoPlayer.src = videoUrl;
-      el.cineVideoPlayer.muted = true;
+      el.cineVideoPlayer.muted = false;
+      if (el.playerMuteBtn) el.playerMuteBtn.textContent = "🔊";
       el.cineVideoPlayer.load();
     }
     const navGrp = document.getElementById('playerEpisodeNavGroup');

@@ -313,7 +313,7 @@
               
               <!-- Play Icon Glow on Hover -->
               <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div class="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-white text-base shadow-xl transform scale-90 group-hover:scale-100 transition-transform">
+                <div class="w-10 h-10 rounded-full bg-black/75 border border-white/30 flex items-center justify-center text-white text-base shadow-xl transform scale-90 group-hover:scale-100 transition-transform">
                   ▶
                 </div>
               </div>

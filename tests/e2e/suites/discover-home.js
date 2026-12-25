@@ -15,6 +15,8 @@ async function runDiscoverHomeSuite({ page, assertNoRuntimeErrors }) {
   await expect(page.locator('#homeTopDashboard')).toBeVisible();
 
   // 1. Hero Banner: título visível e navegação Prev / Next
+  await expect(page.locator('#heroIndexCounter')).toContainText('FIG.');
+  await expect(page.locator('#headerP2pStatusPill')).toBeAttached();
   const heroTitle = page.locator('#heroTitle');
   await expect(heroTitle).toBeVisible();
   const initialHero = (await heroTitle.textContent()).trim();
@@ -51,6 +53,8 @@ async function runDiscoverHomeSuite({ page, assertNoRuntimeErrors }) {
   await expect(page.locator('#catalogExplorerSection')).toBeVisible();
   if (!wasInLib) {
     await expect(page.locator('#catalogGrid')).toContainText(initialHero);
+  } else {
+    await expect(page.locator('#catalogGrid')).not.toContainText(initialHero);
   }
   await page.locator('button[data-cine-pill="discover"]').click();
   await expect(page.locator('#homeTopDashboard')).toBeVisible();

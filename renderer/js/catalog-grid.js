@@ -416,6 +416,33 @@
           const on = b.getAttribute('data-theme') === f.theme;
           b.className = 'theme-chip px-3 py-1.5 rounded-xl text-xs ' + (on ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border') + ' mac-transition';
         });
+        const chipsBar = document.getElementById('catalogActiveFiltersBar');
+        if (chipsBar) {
+          const chips = [];
+          if (state.activeGenre && state.activeGenre !== 'ALL') chips.push({ k: 'genre', label: `Género: ${ptG(state.activeGenre)}` });
+          if (f.yearMin || f.yearMax) chips.push({ k: 'decade', label: f.yearMax <= 1979 ? 'Antes de 1980' : `Anos ${f.yearMin}` });
+          if (f.minRating) chips.push({ k: 'rating', label: `IMDb ★ ${f.minRating}+` });
+          if (f.hideSeen) chips.push({ k: 'hideSeen', label: 'Só por ver' });
+          if (f.theme) chips.push({ k: 'theme', label: `Tema: ${f.theme}` });
+          chipsBar.classList.toggle('hidden', chips.length === 0);
+          chipsBar.innerHTML = '';
+          chips.forEach((chItem) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ms-active-filter-chip';
+            btn.textContent = `${chItem.label} ✕`;
+            btn.addEventListener('click', () => {
+              const fl = catFilters();
+              if (chItem.k === 'genre') state.activeGenre = 'ALL';
+              else if (chItem.k === 'decade') { delete fl.yearMin; delete fl.yearMax; }
+              else if (chItem.k === 'rating') delete fl.minRating;
+              else if (chItem.k === 'hideSeen') delete fl.hideSeen;
+              else if (chItem.k === 'theme') delete fl.theme;
+              catRefresh();
+            });
+            chipsBar.appendChild(btn);
+          });
+        }
       }
       function catRefresh() { saveCatFilters(); syncCatalogFilterUi(); CAT.chain = 0; renderCatalogGrid(); renderHomeRows(); }
 

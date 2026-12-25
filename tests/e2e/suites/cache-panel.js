@@ -15,6 +15,8 @@ async function runCachePanelSuite({ page, assertNoRuntimeErrors }) {
   const cacheSection = page.locator('#episodeCacheSection');
   const cacheGrid = page.locator('#episodeCacheGrid');
   await expect(cacheSection).toBeVisible();
+  await expect(page.locator('#episodeCacheMeterFill')).toBeAttached();
+  await expect(page.locator('#episodeCacheSummaryText')).toBeAttached();
   await cacheSection.locator('summary').click();
   await expect(cacheGrid).toBeVisible();
 

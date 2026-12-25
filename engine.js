@@ -985,16 +985,25 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     // Fallback se o ficheiro já estiver 100% em cache no disco mesmo sem torrent ativo
     const entry = getCacheEntry(h, idx);
     if (entry && entry.localPath && fs.existsSync(entry.localPath) && (idx === undefined || entry.fileIdx === idx)) {
-      return {
-        torrent: null,
-        file: {
-          name: entry.name || path.basename(entry.localPath),
-          length: entry.length || fs.statSync(entry.localPath).size,
-          path: path.relative(DL_DIR, entry.localPath),
-          progress: 1,
-          createReadStream: (opts) => fs.createReadStream(entry.localPath, opts)
-        }
-      };
+      try {
+        const dlBase = fs.realpathSync(DL_DIR);
+        const resolved = fs.realpathSync(entry.localPath);
+        if (resolved !== dlBase && !resolved.startsWith(dlBase + path.sep)) return null;
+        const st = fs.statSync(resolved);
+        if (!st.isFile() || st.size <= 0) return null;
+        return {
+          torrent: null,
+          file: {
+            name: entry.name || path.basename(resolved),
+            length: st.size,
+            path: path.relative(dlBase, resolved),
+            progress: 1,
+            createReadStream: (opts) => fs.createReadStream(resolved, opts)
+          }
+        };
+      } catch (_) {
+        return null;
+      }
     }
     return null;
   }

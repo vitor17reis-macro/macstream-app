@@ -53,12 +53,21 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
   await page.locator('#openSettingsModalBtn').click();
   await expect(settingsModal).toBeVisible();
 
+  // Validar navegação editorial por abas em Definições (01 Fontes -> 02 Metadados -> 04 Sistema)
+  const metaTabBtn = page.locator('#settingsTabsBar button[data-settings-tab="metadata"]');
+  const sysTabBtn = page.locator('#settingsTabsBar button[data-settings-tab="system"]');
+  const addonsTabBtn = page.locator('#settingsTabsBar button[data-settings-tab="addons"]');
+  await expect(addonsTabBtn).toBeVisible();
+  await metaTabBtn.click();
+
   const subdlInput = page.locator('#subdlApiKeyInput');
   const saveSubdlBtn = page.locator('#saveSubdlKeyBtn');
   await expect(subdlInput).toBeVisible();
   await subdlInput.fill('test-subdl-key-e2e-only');
   await saveSubdlBtn.click();
 
+  await sysTabBtn.click();
+  await expect(page.locator('#settingsAppVersionLabel')).toContainText('v4.0.0');
   const ecoToggle = page.locator('#ecoModeToggle');
   await expect(ecoToggle).toBeVisible();
   const initialEco = await ecoToggle.isChecked();
@@ -74,14 +83,19 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
 
   await page.locator('#openSettingsModalBtn').click();
   await expect(settingsModal).toBeVisible();
+  await metaTabBtn.click();
   await expect(subdlInput).toHaveValue('test-subdl-key-e2e-only');
+  await sysTabBtn.click();
   await expect(ecoToggle).toBeChecked({ checked: !initialEco });
 
   // Limpar chave SubDL fictícia e restaurar Modo Eco
+  await metaTabBtn.click();
   await subdlInput.fill('');
   await saveSubdlBtn.click();
+  await sysTabBtn.click();
   await ecoToggle.click();
   await expect(ecoToggle).toBeChecked({ checked: initialEco });
+  await addonsTabBtn.click();
 
   await page.locator('#closeSettingsModalBtn').click();
   await expect(settingsModal).toBeHidden();

@@ -228,6 +228,66 @@ async function createIsolatedFixture() {
     }
   };
 
+  // Semear vídeo real determinístico (4s H.264/AAC MKV + faststart remux MP4) ANTES do arranque do motor
+  // para que o motor carregue o hash em cacheManifest.items em memória (exercendo /cache-info, /stream-mp4 e /evict reais)
+  const simHash = 'dddd444444444444444444444444444444444444';
+  const simDir = path.join(episodeCacheDir, simHash);
+  fs.mkdirSync(simDir, { recursive: true });
+  const simMkvPath = path.join(simDir, 'E2E.RealVideo.S01E01.1080p.mkv');
+  const simMp4Path = path.join(episodeCacheDir, `${simHash}_0.remux.mp4`);
+  let simReady = false;
+  try {
+    let ff = null;
+    try { ff = require('ffmpeg-static'); } catch (_) {}
+    if (!ff || !fs.existsSync(ff)) {
+      ff = fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg';
+    }
+    execFileSync(ff, [
+      '-y',
+      '-f', 'lavfi', '-i', 'testsrc=duration=4:size=640x360:rate=24',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '96k', '-shortest',
+      simMkvPath
+    ], { stdio: 'ignore', timeout: 25_000 });
+    execFileSync(ff, [
+      '-y', '-i', simMkvPath,
+      '-c', 'copy', '-movflags', '+faststart',
+      simMp4Path
+    ], { stdio: 'ignore', timeout: 20_000 });
+    simReady = fs.existsSync(simMkvPath) && fs.existsSync(simMp4Path) && fs.statSync(simMp4Path).size > 2000;
+  } catch (e) {
+    simReady = false;
+  }
+  if (simReady) {
+    const simStat = fs.statSync(simMp4Path);
+    cacheState.items[`${simHash}:0`] = {
+      cacheKey: `${simHash}:0`,
+      infoHash: simHash,
+      fileIdx: 0,
+      imdbId: 'tt9999901',
+      title: 'E2E Real Video Test',
+      name: 'E2E.RealVideo.S01E01.1080p.mkv',
+      season: 1,
+      episode: 1,
+      length: simStat.size,
+      progress: 1,
+      completed: true,
+      remuxReady: true,
+      localPath: simMkvPath,
+      remuxMp4Path: simMp4Path,
+      mp4Path: simMp4Path,
+      existsOnDisk: true,
+      updatedAt: now - 30_000
+    };
+  }
+  const realVideo = {
+    hash: simHash,
+    mkvPath: simMkvPath,
+    mp4Path: simMp4Path,
+    ready: simReady
+  };
+
   fs.writeFileSync(
     path.join(episodeCacheDir, 'cache-state.json'),
     JSON.stringify(cacheState, null, 2),
@@ -323,6 +383,7 @@ async function createIsolatedFixture() {
     enginePort,
     sampleVideoPath: hasRealMp4 ? sampleVideoPath : null,
     hashes: { hashBb, hashOffice, hashZero },
+    realVideo,
     testIptvChannels: TEST_IPTV_CHANNELS,
     cleanup() {
       try {
@@ -468,7 +529,9 @@ async function launchMacStreamApp() {
   await page.setViewportSize({ width: 1360, height: 860 });
 
   const runtimeErrors = [];
+  let strictMediaErrors = false;
   const IGNORED_CONSOLE_RE = /Failed to load resource|ERR_CERT|net::ERR_|Hls\.js|MediaError|AbortError|NotSupportedError|Failed to fetch|The play\(\) request was interrupted/i;
+  const STRICT_IGNORED_RE = /ERR_CERT|net::ERR_NAME_NOT_RESOLVED|Hls\.js/i;
 
   page.on('pageerror', (err) => {
     runtimeErrors.push(`[pageerror] ${err && err.stack ? err.stack : String(err)}`);
@@ -477,11 +540,16 @@ async function launchMacStreamApp() {
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const txt = msg.text();
-      if (!IGNORED_CONSOLE_RE.test(txt)) {
+      const re = strictMediaErrors ? STRICT_IGNORED_RE : IGNORED_CONSOLE_RE;
+      if (!re.test(txt)) {
         runtimeErrors.push(`[console.error] ${txt}`);
       }
     }
   });
+
+  function setStrictMediaErrors(enabled) {
+    strictMediaErrors = Boolean(enabled);
+  }
 
   await installExternalNetworkMocks(electronApp, page, fixture.enginePort);
   await page.waitForLoadState('domcontentloaded');
@@ -525,6 +593,7 @@ async function launchMacStreamApp() {
     page,
     fixture,
     runtimeErrors,
+    setStrictMediaErrors,
     assertNoRuntimeErrors,
     close
   };

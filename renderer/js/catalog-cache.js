@@ -183,17 +183,47 @@
         const items = state.episodeCacheItems || [];
         const mb = (state.episodeCacheBytes || 0) / (1024 * 1024);
         const limitGb = state.lowDiskSpace ? 4 : (state.cacheLimitGb || 16);
+        const pctUsed = Math.min(100, Math.round((mb / (limitGb * 1024)) * 100));
+        const meterFill = document.getElementById('episodeCacheMeterFill');
+        if (meterFill) {
+          meterFill.style.width = `${mb > 0 ? Math.max(3, pctUsed) : 0}%`;
+          meterFill.classList.toggle('is-warn', !state.lowDiskSpace && pctUsed >= 70 && pctUsed < 90);
+          meterFill.classList.toggle('is-danger', Boolean(state.lowDiskSpace) || pctUsed >= 90);
+        }
+        const readyTotal = items.filter(x => x && (x.remuxReady || (x.progress || 0) >= 1)).length;
+        const activeDl = items.filter(x => x && (x.downloadSpeed || 0) > 1024 && (x.progress || 0) < 1);
+        const aggSpeedMB = activeDl.reduce((acc, x) => acc + (x.downloadSpeed || 0), 0) / (1024 * 1024);
+        const sumEl = document.getElementById('episodeCacheSummaryText');
+        if (sumEl) {
+          if (!items.length) sumEl.textContent = 'Sem episódios em cache · clica para gerir';
+          else if (aggSpeedMB > 0.05) sumEl.textContent = `${readyTotal}/${items.length} prontos · ↓ ${aggSpeedMB.toFixed(1)} MB/s`;
+          else sumEl.textContent = `${readyTotal}/${items.length} prontos em disco`;
+        }
+        const p2pPill = document.getElementById('headerP2pStatusPill');
+        const p2pTxt = document.getElementById('headerP2pStatusText');
+        if (p2pPill && p2pTxt) {
+          if (aggSpeedMB > 0.05) {
+            p2pTxt.textContent = `↓ ${aggSpeedMB.toFixed(1)} MB/s`;
+            p2pPill.classList.add('is-active');
+          } else if (readyTotal > 0) {
+            p2pTxt.textContent = `${readyTotal} EM CACHE`;
+            p2pPill.classList.add('is-active');
+          } else {
+            p2pTxt.textContent = 'P2P PRONTO';
+            p2pPill.classList.remove('is-active');
+          }
+        }
         if (sizeBadge) {
           const sizeTxt = (items.length || mb >= 1)
             ? (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB / ${limitGb} GB` : `${Math.max(1, Math.round(mb))} MB / ${limitGb} GB`)
             : `0 MB / ${limitGb} GB`;
           if (state.lowDiskSpace) {
-            sizeBadge.textContent = `⚠️ SSD < 10 GB • ${sizeTxt}`;
-            sizeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35';
+            sizeBadge.textContent = `SSD < 10 GB · ${sizeTxt}`;
+            sizeBadge.className = 'ms-cache-size-badge text-[10px] font-mono px-2 py-0.5 text-amber-300';
             sizeBadge.title = 'Espaço livre no disco abaixo de 10 GB: limite automático da cache reduzido para 4 GB / 2 episódios.';
           } else {
             sizeBadge.textContent = sizeTxt;
-            sizeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
+            sizeBadge.className = 'ms-cache-size-badge text-[10px] font-mono px-2 py-0.5';
             sizeBadge.title = `Espaço ocupado na cache face ao limite de ${limitGb} GB`;
           }
         }
@@ -453,6 +483,7 @@
         const row = document.getElementById('homeIptvChipsRow');
         const lbl = document.getElementById('homeIptvTotalLabel');
         if (!sec || !row) return;
+        if (window.getComputedStyle && window.getComputedStyle(sec).display === 'none') return;
         const show = state.appMode === 'cine' && state.activeNav === 'discover' && !state.searchQuery.trim() && !state.forceShowExplorer && Array.isArray(state.iptvChannels) && state.iptvChannels.length > 0;
         sec.classList.toggle('hidden', !show);
         if (!show) return;

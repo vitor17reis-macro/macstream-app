@@ -3,7 +3,7 @@
    Inspiração: Monocle / Swiss-Modernist (vitoreis.vercel.app)
    Fontes: Instrument Serif + Space Grotesk + Plus Jakarta Sans + JetBrains Mono
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 :root,
 [data-theme="light"] {
@@ -366,7 +366,7 @@ body > header {
 #continueWatchingGrid > div,
 #continueWatchingRow > div,
 #catalogGrid > div,
-#homeRowsContainer .poster-card {
+#homeRows .poster-card {
   background: var(--ms-surface) !important;
   border: 1px solid var(--ms-hairline) !important;
   border-radius: 0 !important;
@@ -390,17 +390,17 @@ body > header {
 #catalogGrid .text-white,
 #catalogGrid .text-slate-100,
 #catalogGrid .text-slate-200,
-#homeRowsContainer .text-white,
-#homeRowsContainer .text-slate-100,
-#homeRowsContainer .text-slate-200 {
+#homeRows .text-white,
+#homeRows .text-slate-100,
+#homeRows .text-slate-200 {
   font-family: 'Space Grotesk', sans-serif !important;
   color: var(--ms-ink) !important;
 }
 
-#homeRowsContainer .text-blue-300,
-#homeRowsContainer .text-blue-400,
-#homeRowsContainer .text-indigo-300,
-#homeRowsContainer .text-indigo-400 {
+#homeRows .text-blue-300,
+#homeRows .text-blue-400,
+#homeRows .text-indigo-300,
+#homeRows .text-indigo-400 {
   color: var(--ms-accent) !important;
 }
 
@@ -568,16 +568,16 @@ video,
 }
 
 /* Pósteres do catálogo retos (sem cantos arredondados) + hover Vermilion */
-#homeRowsContainer .poster-card,
-#homeRowsContainer .poster-card img,
-#homeRowsContainer .rounded-xl,
-#homeRowsContainer .rounded-2xl,
+#homeRows .poster-card,
+#homeRows .poster-card img,
+#homeRows .rounded-xl,
+#homeRows .rounded-2xl,
 #catalogGrid .rounded-xl,
 #catalogGrid img {
   border-radius: 0 !important;
 }
 
-#homeRowsContainer button[class*="bg-indigo"],
+#homeRows button[class*="bg-indigo"],
 #catalogGrid button[class*="bg-indigo"] {
   background: var(--ms-accent) !important;
   border-color: var(--ms-accent) !important;
@@ -587,8 +587,8 @@ video,
 /* Zapping Rápido (IPTV na aba Cine) — editorial 1px */
 #homeIptvQuickRow,
 #homeIptvQuickSection,
-#homeRowsContainer [class*="bg-blue-950"],
-#homeRowsContainer [class*="bg-[#0e1526]"] {
+#homeRows [class*="bg-blue-950"],
+#homeRows [class*="bg-[#0e1526]"] {
   background: var(--ms-surface) !important;
   border: 1px solid var(--ms-hairline) !important;
   border-radius: 0 !important;
@@ -636,9 +636,9 @@ video,
 [data-theme="light"] #mainCatalogViewport .poster-card p,
 [data-theme="light"] #mainCatalogViewport .poster-card h3,
 [data-theme="light"] #mainCatalogViewport .poster-card h4,
-[data-theme="light"] #homeRowsContainer h4,
-[data-theme="light"] #homeRowsContainer .font-semibold,
-[data-theme="light"] #homeRowsContainer .font-bold {
+[data-theme="light"] #homeRows h4,
+[data-theme="light"] #homeRows .font-semibold,
+[data-theme="light"] #homeRows .font-bold {
   color: #121212 !important;
 }
 
@@ -652,9 +652,9 @@ video,
   border-color: #121212 !important;
 }
 
-[data-theme="light"] #homeRowsContainer [class*="bg-[#"],
-[data-theme="light"] #homeRowsContainer [class*="bg-slate-9"],
-[data-theme="light"] #homeRowsContainer [class*="bg-indigo-950"] {
+[data-theme="light"] #homeRows [class*="bg-[#"],
+[data-theme="light"] #homeRows [class*="bg-slate-9"],
+[data-theme="light"] #homeRows [class*="bg-indigo-950"] {
   background: #FAF8F3 !important;
   color: #121212 !important;
   border-color: #D6D0C4 !important;
@@ -734,12 +734,12 @@ body > header nav {
   padding: 12px 18px !important;
 }
 #continueWatchingSection,
-#homeRowsContainer > section,
-#homeRowsContainer > div {
+#homeRows > section,
+#homeRows > div {
   margin-top: 28px !important;
 }
-#homeRowsContainer h2,
-#homeRowsContainer h3 {
+#homeRows h2,
+#homeRows h3 {
   line-height: 1.15 !important;
   margin-bottom: 6px !important;
 }
@@ -768,8 +768,8 @@ input[type="checkbox"] {
 }
 
 /* 4. Botões de seta carrossel (< >) e Explorar Catálogo Completo */
-#homeRowsContainer button[aria-label*="Anterior"],
-#homeRowsContainer button[aria-label*="Seguinte"],
+#homeRows button[aria-label*="Anterior"],
+#homeRows button[aria-label*="Seguinte"],
 #mainCatalogViewport button.w-8.h-8,
 #mainCatalogViewport button.w-7.h-7 {
   background: var(--ms-surface) !important;
@@ -806,7 +806,7 @@ input[type="checkbox"] {
   text-transform: uppercase !important;
   letter-spacing: 0.14em !important;
   padding: 5px 12px !important;
-  transition: all 0.14s ease !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
 }
 .ms-hub-pill:hover,
 .ms-time-pill:hover {
@@ -1443,12 +1443,9 @@ input[type="file"]::file-selector-button {
 }
 
 
-/* Print 7: Player de Vídeo — remover conflito vermelho + verde e roxo no volume */
-#playerModal [class*="bg-emerald"],
-#playerModal [class*="bg-green"],
-#playerCacheBar,
+/* Print 7 atualizado v4.1: Player Buffer translúcido; Cache em Disco preserva verde/âmbar */
 #playerBufferBar {
-  background-color: rgba(244, 241, 234, 0.28) !important;
+  background-color: rgba(244, 241, 234, 0.24) !important;
 }
 #playerModal input[type="range"] {
   accent-color: #F4F1EA !important;
@@ -1540,3 +1537,873 @@ input[type="file"]::file-selector-button {
 }
 
 .ms-poster-card { content-visibility: auto; contain-intrinsic-size: 168px 252px; }
+
+
+/* ==========================================================================
+   MACSTREAM v4.1 — REDESENHO EDITORIAL CINEMATOGRÁFICO (SWISS CINEMA)
+   Zero backdrop-filter: blur | Dark & Light mode | GPU-only transitions
+   ========================================================================== */
+:root,
+[data-theme="light"] {
+  --ms-surface-2: #E6E0D5;
+  --ms-ok: #0F8A5F;
+  --ms-ok-soft: rgba(15, 138, 95, 0.12);
+  --ms-warn: #B45309;
+  --ms-warn-soft: rgba(180, 83, 9, 0.12);
+  --ms-danger: #B91C1C;
+  --ms-danger-soft: rgba(185, 28, 28, 0.12);
+  --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  --ms-surface-2: #19191F;
+  --ms-ok: #10B981;
+  --ms-ok-soft: rgba(16, 185, 129, 0.14);
+  --ms-warn: #F59E0B;
+  --ms-warn-soft: rgba(245, 158, 11, 0.14);
+  --ms-danger: #EF4444;
+  --ms-danger-soft: rgba(239, 68, 68, 0.16);
+  --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Foco acessível editorial em teclado */
+:focus-visible {
+  outline: 2px solid var(--ms-accent) !important;
+  outline-offset: 2px !important;
+}
+
+/* --------------------------------------------------------------------------
+   1. MASTHEAD & LIVE P2P STATUS PILL
+   -------------------------------------------------------------------------- */
+.ms-header-p2p-pill {
+  background: var(--ms-surface) !important;
+  border-color: var(--ms-hairline) !important;
+  color: var(--ms-muted) !important;
+  transition: border-color 0.16s var(--ms-ease), color 0.16s var(--ms-ease);
+}
+.ms-header-p2p-pill.is-active {
+  border-color: var(--ms-ok) !important;
+  color: var(--ms-ink) !important;
+}
+.ms-search-wrap:focus-within {
+  border-bottom-color: var(--ms-accent) !important;
+}
+#searchSuggest {
+  border-top: 2px solid var(--ms-accent) !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42) !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. HERO CINEMATOGRÁFICO EDITORIAL (WIDESCREEN SHOWCASE)
+   -------------------------------------------------------------------------- */
+#heroBannerSection {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.15fr) !important;
+  gap: 36px !important;
+  align-items: center !important;
+  padding: 28px 0 32px 0 !important;
+  border-bottom: 1px solid var(--ms-hairline) !important;
+}
+#heroTitle {
+  font-family: 'Instrument Serif', Georgia, serif !important;
+  font-size: clamp(2.85rem, 5.2vw, 4.4rem) !important;
+  line-height: 0.94 !important;
+  letter-spacing: -0.028em !important;
+  margin: 8px 0 10px 0 !important;
+  white-space: normal !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#heroOverview {
+  font-size: 0.92rem !important;
+  line-height: 1.65 !important;
+  max-width: 36rem !important;
+}
+#heroQuickPlayBtn {
+  background: var(--ms-accent) !important;
+  border: 1px solid var(--ms-accent) !important;
+  color: #FFFFFF !important;
+  padding: 9px 18px !important;
+  font-weight: 700 !important;
+  transition: background-color 0.16s var(--ms-ease), transform 0.14s var(--ms-ease);
+}
+#heroQuickPlayBtn:hover {
+  background: #B91C1C !important;
+  border-color: #B91C1C !important;
+}
+#heroWatchBtn,
+#heroPreloadBtn,
+#heroLibraryBtn {
+  padding: 9px 14px !important;
+  transition: border-color 0.16s var(--ms-ease), color 0.16s var(--ms-ease), background-color 0.16s var(--ms-ease);
+}
+#heroBannerSection > div:last-child {
+  border: 1px solid var(--ms-hairline) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+  background: var(--ms-surface) !important;
+  padding: 10px !important;
+}
+#heroBannerSection .aspect-\[16\/10\] {
+  aspect-ratio: 16 / 9 !important;
+}
+#heroBannerSection:hover #heroBackdropImg {
+  transform: scale(1.025);
+}
+#heroPrevBtn,
+#heroNextBtn {
+  background: rgba(11, 11, 13, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 0 !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+#heroPrevBtn:hover,
+#heroNextBtn:hover {
+  background: var(--ms-accent) !important;
+  border-color: var(--ms-accent) !important;
+}
+#heroDots button,
+#heroDots span {
+  height: 3px !important;
+  width: 18px !important;
+  border-radius: 0 !important;
+  transition: background-color 0.2s ease, width 0.2s ease;
+}
+#heroDots button.bg-white,
+#heroDots button.active,
+#heroDots span.bg-white {
+  width: 30px !important;
+  background-color: var(--ms-accent) !important;
+}
+
+/* Continuar a Ver — 16:9 Editorial */
+.ms-cw-card {
+  width: 292px !important;
+  min-width: 292px !important;
+  max-width: 292px !important;
+  border-radius: 0 !important;
+  background: var(--ms-surface) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  transition: border-color 0.18s var(--ms-ease), transform 0.18s var(--ms-ease);
+}
+.ms-cw-card:hover {
+  border-color: var(--ms-accent) !important;
+  transform: translateY(-2px);
+}
+.ms-cw-thumb {
+  width: 100% !important;
+  height: 138px !important;
+}
+.ms-cw-card [class*="bg-indigo-500"],
+.ms-cw-card [class*="bg-indigo-600"] {
+  background-color: var(--ms-accent) !important;
+}
+
+/* Top 10 Índice Suíço — hover cue */
+.ms-top10-row {
+  position: relative;
+  transition: background-color 0.15s var(--ms-ease), transform 0.15s var(--ms-ease);
+}
+.ms-top10-row:hover {
+  background: var(--ms-surface-2) !important;
+  padding-left: 20px;
+}
+.ms-top10-row:hover .ms-top10-idx {
+  color: var(--ms-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. PAINEL DE CACHE & TELEMETRIA DE DISCO (#episodeCacheSection)
+   -------------------------------------------------------------------------- */
+#episodeCacheSection.ms-cache-telemetry {
+  background: var(--ms-surface) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-left: 3px solid var(--ms-accent) !important;
+  padding: 12px 16px !important;
+}
+.ms-cache-meter {
+  width: 112px;
+  height: 5px;
+  background: var(--ms-muted-bg);
+  border: 1px solid var(--ms-hairline);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ms-cache-meter-fill {
+  height: 100%;
+  background: var(--ms-ok);
+  transition: width 0.25s var(--ms-ease), background-color 0.2s ease;
+}
+.ms-cache-meter-fill.is-warn {
+  background: var(--ms-warn);
+}
+.ms-cache-meter-fill.is-danger {
+  background: var(--ms-accent);
+}
+.ms-cache-size-badge {
+  background: var(--ms-muted-bg) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  font-weight: 600 !important;
+}
+.ms-cache-action-btn {
+  padding: 4px 10px !important;
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  color: var(--ms-ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.ms-cache-action-btn:hover {
+  border-color: var(--ms-accent) !important;
+  color: var(--ms-accent) !important;
+}
+.ms-cache-action-danger:hover {
+  background: var(--ms-danger-soft) !important;
+  border-color: var(--ms-danger) !important;
+  color: var(--ms-danger) !important;
+}
+.ms-cache-body {
+  border-color: var(--ms-hairline) !important;
+}
+#episodeCacheGrid > div {
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  padding: 10px 12px !important;
+  transition: border-color 0.15s ease;
+}
+#episodeCacheGrid > div:hover {
+  border-color: var(--ms-accent) !important;
+}
+#episodeCacheGrid .piece-map-mini {
+  height: 5px;
+  background: var(--ms-muted-bg);
+  border-radius: 0 !important;
+  gap: 1px;
+}
+
+/* --------------------------------------------------------------------------
+   4. CATÁLOGO STICKY, CHIPS ATIVOS & PERFIL DOSSIER
+   -------------------------------------------------------------------------- */
+.ms-catalog-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 18;
+  background: var(--ms-surface) !important;
+  border-color: var(--ms-hairline) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+}
+#catalogExplorerSection .genre-pill {
+  background: transparent !important;
+  color: var(--ms-muted) !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.1em !important;
+  padding: 6px 10px !important;
+}
+#catalogExplorerSection .genre-pill:hover {
+  color: var(--ms-ink) !important;
+  border-bottom-color: var(--ms-hairline) !important;
+}
+#catalogExplorerSection .genre-pill.bg-indigo-600,
+#catalogExplorerSection .genre-pill.active {
+  background: transparent !important;
+  color: var(--ms-ink) !important;
+  border-bottom-color: var(--ms-accent) !important;
+  font-weight: 700 !important;
+}
+#catalogFilterBar select,
+#catalogFilterBar label {
+  background: var(--ms-bg) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-radius: 0 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  padding: 5px 8px !important;
+}
+.ms-active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: var(--ms-accent-soft);
+  border: 1px solid var(--ms-accent);
+  color: var(--ms-ink);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+#catalogGrid {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)) !important;
+  gap: 18px !important;
+}
+#profileStats > div {
+  background: var(--ms-surface) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+  padding: 16px !important;
+}
+#profileStats .text-xl,
+#profileStats .text-2xl {
+  font-family: 'Instrument Serif', Georgia, serif !important;
+  font-size: 2.1rem !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  color: var(--ms-ink) !important;
+}
+.profile-tab-btn {
+  background: transparent !important;
+  color: var(--ms-muted) !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.12em !important;
+  padding: 6px 12px !important;
+}
+.profile-tab-btn.bg-indigo-600,
+.profile-tab-btn.active {
+  background: transparent !important;
+  color: var(--ms-ink) !important;
+  border-bottom-color: var(--ms-accent) !important;
+  font-weight: 700 !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. GAVETA DE DETALHES (#detailModal) — SPLIT EDITORIAL 62% / 38%
+   -------------------------------------------------------------------------- */
+#detailModal {
+  background: var(--ms-bg) !important;
+  color: var(--ms-ink) !important;
+  padding-top: 0 !important;
+}
+#detailModal > div:first-of-type {
+  background: var(--ms-bg) !important;
+  border-color: var(--ms-hairline) !important;
+}
+#detailModal > div:last-of-type {
+  background: var(--ms-surface) !important;
+  border-left: 1px solid var(--ms-hairline) !important;
+}
+#closeDetailModalBtn {
+  background: var(--ms-surface) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.12em !important;
+}
+#closeDetailModalBtn:hover {
+  border-color: var(--ms-accent) !important;
+  color: var(--ms-accent) !important;
+}
+#detailTitle {
+  font-family: 'Instrument Serif', Georgia, serif !important;
+  font-size: clamp(2.1rem, 3.6vw, 3.2rem) !important;
+  font-weight: 400 !important;
+  line-height: 0.98 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--ms-ink) !important;
+}
+#detailPoster {
+  border: 1px solid var(--ms-hairline) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45) !important;
+}
+#detailPlot {
+  color: var(--ms-ink) !important;
+  font-size: 0.92rem !important;
+  line-height: 1.65 !important;
+  max-width: 42rem;
+}
+#detailQuickPlayBtn {
+  background: var(--ms-accent) !important;
+  border: 1px solid var(--ms-accent) !important;
+  color: #FFFFFF !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.12em !important;
+  padding: 9px 16px !important;
+}
+#detailQuickPlayBtn:hover {
+  background: #B91C1C !important;
+}
+#detailToggleLibraryBtn,
+#detailPreloadCacheBtn,
+#detailMarkWatchedBtn,
+#detailTrailerBtn {
+  background: var(--ms-surface) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+  padding: 9px 12px !important;
+}
+#detailToggleLibraryBtn:hover,
+#detailPreloadCacheBtn:hover,
+#detailMarkWatchedBtn:hover,
+#detailTrailerBtn:hover {
+  border-color: var(--ms-accent) !important;
+  color: var(--ms-accent) !important;
+}
+#seasonTabsList button {
+  background: transparent !important;
+  color: var(--ms-muted) !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.1em !important;
+  padding: 6px 10px !important;
+}
+#seasonTabsList button.bg-indigo-600,
+#seasonTabsList button.active {
+  background: transparent !important;
+  color: var(--ms-ink) !important;
+  border-bottom-color: var(--ms-accent) !important;
+  font-weight: 700 !important;
+}
+#episodesListContainer > div {
+  background: var(--ms-surface) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-radius: 0 !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+#episodesListContainer > div:hover {
+  border-color: var(--ms-accent) !important;
+  background: var(--ms-surface-2) !important;
+}
+#streamsListContainer > div,
+#streamsListContainer > button {
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-radius: 0 !important;
+  transition: border-color 0.15s ease, transform 0.14s ease;
+}
+#streamsListContainer > div:hover,
+#streamsListContainer > button:hover {
+  border-color: var(--ms-accent) !important;
+}
+.res-filter-btn,
+#streamsPtSubFilterBtn {
+  background: var(--ms-bg) !important;
+  color: var(--ms-muted) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.08em !important;
+}
+.res-filter-btn.bg-indigo-600,
+.res-filter-btn.active,
+#streamsPtSubFilterBtn.bg-indigo-600,
+#streamsPtSubFilterBtn.active {
+  background: var(--ms-accent) !important;
+  border-color: var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+
+/* Light mode backdrop readability in Detail Modal */
+[data-theme="light"] #detailModal .bg-gradient-to-t {
+  background: linear-gradient(to top, #EAE5DC 12%, rgba(234, 229, 220, 0.85) 55%, rgba(234, 229, 220, 0.35) 100%) !important;
+}
+[data-theme="dark"] #detailModal .bg-gradient-to-t {
+  background: linear-gradient(to top, #0B0B0D 12%, rgba(11, 11, 13, 0.82) 55%, rgba(11, 11, 13, 0.25) 100%) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. TV DIRETO / IPTV — BARRA ÚNICA & CARTÕES EDITORIAIS
+   -------------------------------------------------------------------------- */
+#iptvTopNavHeader {
+  min-height: 48px;
+  border-bottom: 1px solid var(--ms-hairline) !important;
+  border-top: none !important;
+}
+#iptvLocalFilterInput {
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  color: var(--ms-ink) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 11px !important;
+}
+#iptvLocalFilterInput:focus {
+  border-color: var(--ms-accent) !important;
+}
+#iptvCardsGridContainer {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+  padding: 4px 4px 16px 0;
+}
+.ms-iptv-card {
+  background: var(--ms-surface) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  padding: 12px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.ms-iptv-card:hover,
+.ms-iptv-card.active {
+  border-color: var(--ms-accent) !important;
+}
+.ms-iptv-card.active {
+  border-left: 3px solid var(--ms-accent) !important;
+}
+.ms-q-pill {
+  padding: 2px 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  border: 1px solid var(--ms-hairline);
+  background: var(--ms-bg);
+  color: var(--ms-muted);
+}
+.ms-q-pill.active {
+  background: var(--ms-accent) !important;
+  border-color: var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+#iptvLowerEpgSection .space-y-2\.5 {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px !important;
+}
+#iptvLowerEpgSection .space-y-2\.5 > div {
+  margin-top: 0 !important;
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+}
+@media (max-width: 960px) {
+  #iptvLowerEpgSection .space-y-2\.5 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. PLAYER DE VÍDEO (#playerModal) — EDGE-TO-EDGE CINEMA HUD
+   -------------------------------------------------------------------------- */
+#playerTopHud {
+  background: linear-gradient(to bottom, rgba(8, 8, 10, 0.94) 0%, rgba(8, 8, 10, 0.65) 70%, transparent 100%) !important;
+  border-bottom: none !important;
+}
+.ms-player-bottom-hud {
+  background: linear-gradient(to top, rgba(6, 6, 8, 0.98) 0%, rgba(6, 6, 8, 0.84) 68%, transparent 100%) !important;
+}
+.ms-player-deck {
+  background: rgba(11, 11, 13, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+}
+.ms-seek-track {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.ms-seek-wrap:hover .ms-seek-track,
+.ms-seek-wrap:hover .ms-seek-buffer,
+.ms-seek-wrap:hover .ms-seek-played {
+  height: 7px;
+}
+.ms-seek-buffer {
+  height: 4px;
+  background: rgba(244, 241, 234, 0.25);
+}
+.ms-seek-played {
+  height: 4px;
+  background: var(--ms-accent) !important;
+}
+#playerModal .seek-range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -3px;
+  border-radius: 0 !important;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2px var(--ms-accent);
+}
+.ms-player-primary-btn {
+  background: var(--ms-accent) !important;
+  border: 1px solid var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+.ms-player-primary-btn:hover {
+  background: #B91C1C !important;
+}
+.ms-player-ctrl-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F4F1EA !important;
+}
+.ms-player-ctrl-btn:hover {
+  border-color: var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+.ms-player-legend {
+  background: rgba(255, 255, 255, 0.04);
+  color: #A1A1AA;
+}
+.ms-dot-played,
+.ms-dot-cached,
+.ms-dot-dl {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+}
+.ms-dot-played { background: #D92B1C; }
+.ms-dot-cached { background: #10B981; }
+.ms-dot-dl { background: #F59E0B; }
+
+#playerEpisodesPanel {
+  background: #0B0B0D !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+}
+#upNextEpisodeCard {
+  background: #0B0B0D !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. DEFINIÇÕES POR ABAS & MODAIS UNIFICADOS + TOAST EDITORIAL
+   -------------------------------------------------------------------------- */
+#settingsModal > div,
+#magnetModal > div,
+#xtreamModal > div,
+#shortcutsModal > div {
+  background: var(--ms-bg) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-top: 2px solid var(--ms-accent) !important;
+  color: var(--ms-ink) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65) !important;
+}
+.ms-settings-tabs {
+  background: var(--ms-surface) !important;
+}
+.ms-settings-tab {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  color: var(--ms-muted) !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.12em !important;
+  padding: 11px 14px !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ms-settings-tab:hover {
+  color: var(--ms-ink) !important;
+}
+.ms-settings-tab.active {
+  color: var(--ms-ink) !important;
+  border-bottom-color: var(--ms-accent) !important;
+  font-weight: 700 !important;
+}
+#settingsModal input[type="text"],
+#settingsModal input[type="password"],
+#settingsModal select,
+#xtreamModal input,
+#xtreamModal textarea,
+#magnetModal textarea {
+  background: var(--ms-bg) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+}
+#settingsModal input:focus,
+#xtreamModal input:focus,
+#magnetModal textarea:focus {
+  border-color: var(--ms-accent) !important;
+}
+#toastBanner {
+  background: var(--ms-surface) !important;
+  color: var(--ms-ink) !important;
+  border: 1px solid var(--ms-hairline) !important;
+  border-left: 3px solid var(--ms-accent) !important;
+  border-radius: 0 !important;
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 11px !important;
+  letter-spacing: 0.04em !important;
+}
+
+/* ============================================================================
+   MacStream v4.1 — Round 2 Specialist Fixes (Light/Dark Contrast, Responsive
+   JIT Replacements, Selects & Modal Accessibility)
+   ============================================================================ */
+
+/* 1. Responsive replacements for non-compiled Tailwind JIT classes */
+.ms-header-p2p-pill {
+  display: none;
+}
+@media (min-width: 768px) {
+  .ms-header-p2p-pill {
+    display: inline-flex;
+  }
+}
+
+.ms-player-autosave-pill {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .ms-player-autosave-pill {
+    display: inline-flex;
+  }
+}
+
+.ms-iptv-portal-bar {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .ms-iptv-portal-bar {
+    display: flex;
+  }
+}
+
+.ms-iptv-count-badge {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .ms-iptv-count-badge {
+    display: inline-block;
+  }
+}
+
+.ms-settings-body {
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+#episodeCacheGrid {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+/* 2. Light Mode & Dark Mode Contrast Unification across all Modals & Popovers */
+:root[data-theme="light"] #detailModal .text-white,
+:root[data-theme="light"] #detailModal .text-slate-100,
+:root[data-theme="light"] #detailModal .text-slate-200,
+:root[data-theme="light"] #settingsModal .text-white,
+:root[data-theme="light"] #settingsModal .text-slate-100,
+:root[data-theme="light"] #settingsModal .text-slate-200,
+:root[data-theme="light"] #magnetModal .text-white,
+:root[data-theme="light"] #magnetModal .text-slate-100,
+:root[data-theme="light"] #magnetModal .text-slate-200,
+:root[data-theme="light"] #xtreamModal .text-white,
+:root[data-theme="light"] #xtreamModal .text-slate-100,
+:root[data-theme="light"] #xtreamModal .text-slate-200,
+:root[data-theme="light"] #shortcutsModal .text-white,
+:root[data-theme="light"] #shortcutsModal .text-slate-100,
+:root[data-theme="light"] #shortcutsModal .text-slate-200,
+:root[data-theme="light"] #iptvSignalPopover .text-white,
+:root[data-theme="light"] #iptvSignalPopover .text-slate-100,
+:root[data-theme="light"] #iptvSignalPopover .text-slate-200 {
+  color: var(--ms-ink) !important;
+}
+
+:root[data-theme="light"] #detailModal .text-slate-300,
+:root[data-theme="light"] #detailModal .text-slate-400,
+:root[data-theme="light"] #detailModal .text-slate-500,
+:root[data-theme="light"] #settingsModal .text-slate-300,
+:root[data-theme="light"] #settingsModal .text-slate-400,
+:root[data-theme="light"] #settingsModal .text-slate-500,
+:root[data-theme="light"] #magnetModal .text-slate-300,
+:root[data-theme="light"] #magnetModal .text-slate-400,
+:root[data-theme="light"] #xtreamModal .text-slate-300,
+:root[data-theme="light"] #xtreamModal .text-slate-400,
+:root[data-theme="light"] #shortcutsModal .text-slate-300,
+:root[data-theme="light"] #shortcutsModal .text-slate-400,
+:root[data-theme="light"] #iptvSignalPopover .text-slate-300,
+:root[data-theme="light"] #iptvSignalPopover .text-slate-400 {
+  color: var(--ms-muted) !important;
+}
+
+:root[data-theme="light"] #detailModal .text-emerald-300,
+:root[data-theme="light"] #settingsModal .text-emerald-300,
+:root[data-theme="light"] #episodeCacheSection .text-emerald-300,
+:root[data-theme="light"] #iptvSignalPopover .text-emerald-300 {
+  color: var(--ms-ok) !important;
+}
+
+:root[data-theme="light"] #detailModal .text-amber-300,
+:root[data-theme="light"] #settingsModal .text-amber-300,
+:root[data-theme="light"] #episodeCacheSection .text-amber-300,
+:root[data-theme="light"] #iptvWorkspaceView .text-amber-400,
+:root[data-theme="light"] #iptvWorkspaceView .text-amber-300 {
+  color: var(--ms-warn) !important;
+}
+
+:root[data-theme="light"] #detailModal .text-indigo-300,
+:root[data-theme="light"] #settingsModal .text-indigo-300,
+:root[data-theme="light"] #settingsModal .text-blue-300,
+:root[data-theme="light"] #episodeCacheSection .text-rose-300 {
+  color: var(--ms-accent) !important;
+}
+
+/* Keep solid Vermilion / primary action buttons crisp white text in ALL themes */
+#episodeCacheSection button.cache-play-btn,
+#episodeCacheSection button[class*="bg-indigo-600"],
+#detailModal button[class*="bg-indigo-600"],
+#detailModal #detailQuickPlayBtn,
+#settingsModal button[class*="bg-indigo-600"],
+#magnetModal button[class*="bg-indigo-600"],
+#xtreamModal button[class*="bg-indigo-600"],
+:root[data-theme="light"] #detailModal .ms-btn-accent,
+:root[data-theme="light"] #settingsModal button.text-white[class*="bg-indigo-600"],
+:root[data-theme="light"] #detailModal button.text-white[class*="bg-indigo-600"] {
+  background: var(--ms-accent) !important;
+  border-color: var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+
+/* 3. Readable badges over dark poster thumbnails */
+#catalogGrid [class*="bg-black/"],
+#homeRows [class*="bg-black/"],
+#continueWatchingGrid [class*="bg-black/"] {
+  color: #F4F1EA !important;
+}
+
+/* 4. Native <select> and <option> contrast in both themes + fixed dark inside Player */
+select,
+select option {
+  background-color: var(--ms-bg);
+  color: var(--ms-ink);
+}
+#playerModal select,
+#playerModal select option,
+#playerModal #playerAudioSelect,
+#playerModal #subtitleTrackSelect,
+#playerModal #playerEpSeasonSelect {
+  background-color: #0B0B0D !important;
+  color: #F4F1EA !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* 5. Lighter modal shadows for Intel UHD 617 compositor */
+#settingsModal > div,
+#detailModal > div,
+#magnetModal > div,
+#xtreamModal > div,
+#shortcutsModal > div {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+}

@@ -9,6 +9,7 @@ const { runCachePanelSuite } = require('./suites/cache-panel');
 const { runIptvSuite } = require('./suites/iptv');
 const { runSettingsShortcutsSuite } = require('./suites/settings-shortcuts');
 const { runPlayerUiSuite } = require('./suites/player-ui');
+const { runRealVideoFlowSuite } = require('./suites/real-video-flow');
 
 test.describe.serial('MacStream v4.0.0 — E2E Unificado (1 Janela, Aba por Aba)', () => {
   let ctx = null;
@@ -53,5 +54,9 @@ test.describe.serial('MacStream v4.0.0 — E2E Unificado (1 Janela, Aba por Aba)
 
   test('7. Player de Vídeo UI (Controlos de Áudio, Velocidade, Ajuste, Episódios & Escape)', async () => {
     await runPlayerUiSuite(ctx);
+  });
+
+  test('8. Simulação de Download & Reprodução de Vídeo Real (MKV/MP4 → /stream-mp4 → Player → Evict)', async () => {
+    await runRealVideoFlowSuite(ctx);
   });
 });
