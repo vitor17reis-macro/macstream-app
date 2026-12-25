@@ -939,6 +939,8 @@
         state.xtreamConfig = { profileName, server, username, password };
         storage.set('macstream_xtream', state.xtreamConfig);
         showXtreamModalFeedback('A sincronizar canais em direto, filmes e séries do servidor...', 'info');
+        showToast('↻ A atualizar lista de canais IPTV...', 'info');
+        if (el.refreshIptvPlaylistBtn) { el.refreshIptvPlaylistBtn.disabled = true; el.refreshIptvPlaylistBtn.classList.add('is-spinning'); }
 
         try {
           const authRes = await fetch(buildXtreamApiUrl(''));
@@ -1027,20 +1029,36 @@
 
           if (allMapped.length > 0) {
             state.iptvChannels = allMapped;
+            _iptvSearchIndex = null;
+            _iptvSearchIndexLen = -1;
             saveChannels(allMapped);
-            state.iptvCurrentChannelId = allMapped[0].id;
+            state.iptvNavTab = 'pt';
+            state.iptvActivePortal = 'PT';
+            state.iptvSelectedCategory = 'ALL';
+            state._iptvUserPickedCat = false;
+            const ptFirst = allMapped.find(c => (c.section || 'live') === 'live' && matchesIptvPortal(c.category, c.name, 'PT')) || allMapped[0];
+            state.iptvCurrentChannelId = ptFirst.id;
             el.headerSubStatus.textContent = `${profileName} • ${allMapped.length} canais IPTV + Cine P2P`;
             el.iptvAccountStatusFooter.textContent = `Watchdog Ativo • Ligações: ${activeCons}/${maxCons}`;
             updateIptvCounts();
+            populateIptvCategories();
+            if (typeof window.__msSyncIptvTabPills === 'function') window.__msSyncIptvTabPills();
+            renderIptvChannelList();
             setAppMode('iptv');
-            playIptvChannelById(allMapped[0].id);
+            playIptvChannelById(ptFirst.id);
             showXtreamModalFeedback(`Sincronizado! ${allMapped.length} canais carregados.`, 'success');
+            showToast(`✓ Lista atualizada: ${allMapped.length} canais carregados!`, 'success');
             setTimeout(() => el.xtreamModal.classList.add('hidden'), 650);
           } else {
             showXtreamModalFeedback('Ligado, mas não foram devolvidos canais.', 'error');
+            showToast('Servidor ligado mas sem canais devolvidos.', 'warn');
           }
         } catch (err) {
-          showXtreamModalFeedback('Erro ao comunicar com o servidor Xtream. No Safari, confirma se "Disable Cross-Origin Restrictions" está ativo no menu Develop.', 'error');
+          const errMsg = err && err.message ? err.message : 'erro de ligação';
+          showXtreamModalFeedback('Erro ao comunicar com o servidor Xtream (' + errMsg + ').', 'error');
+          showToast('Erro ao atualizar lista IPTV: ' + errMsg, 'error');
+        } finally {
+          if (el.refreshIptvPlaylistBtn) { el.refreshIptvPlaylistBtn.disabled = false; el.refreshIptvPlaylistBtn.classList.remove('is-spinning'); }
         }
       }
 

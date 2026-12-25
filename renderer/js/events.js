@@ -86,11 +86,12 @@
         el.switchModeIptvBtn.addEventListener('click', () => setAppMode('iptv'));
         el.dockJumpToLiveTvBtn.addEventListener('click', () => setAppMode('iptv'));
 
-        el.toggleIptvSidebarBtn.addEventListener('click', () => {
-          el.iptvSidebarPanel.classList.toggle('hidden');
-          const isHidden = el.iptvSidebarPanel.classList.contains('hidden');
-          showToast(isHidden ? 'Painel de Pastas oculto (Tecla S para abrir)' : 'Pastas & Países visíveis');
-        });
+        if (el.toggleIptvSidebarBtn) {
+          el.toggleIptvSidebarBtn.addEventListener('click', () => {
+            const gBtn = document.getElementById('iptvTabGroupsBtn');
+            if (gBtn) gBtn.click();
+          });
+        }
         // Pílulas rápidas estilo Android TV no Cine (ligadas diretamente aos botões da sidebar)
         const syncCinePills = (activeNav) => {
           document.querySelectorAll('[data-cine-pill]').forEach(p => {
@@ -148,6 +149,8 @@
         if (tabSportsBtn) {
           tabSportsBtn.addEventListener('click', () => {
             state.iptvNavTab = 'sports';
+            state.iptvActivePortal = 'ALL';
+            state.iptvSelectedCategory = 'ALL';
             state.iptvSportsCountry = state.iptvSportsCountry || 'ALL';
             window.__msSyncIptvTabPills();
             renderIptvChannelList();
@@ -160,8 +163,6 @@
             document.querySelectorAll('[data-sports-country]').forEach(b => {
               const act = b.getAttribute('data-sports-country') === state.iptvSportsCountry;
               b.classList.toggle('active', act);
-              b.classList.toggle('text-white', act);
-              b.classList.toggle('text-slate-200', !act);
             });
             renderIptvChannelList();
           });
@@ -169,6 +170,7 @@
         if (tabPtBtn) {
           tabPtBtn.addEventListener('click', () => {
             state.iptvNavTab = 'pt';
+            state.iptvActivePortal = 'PT';
             state._iptvUserPickedCat = false;
             state.iptvSelectedCategory = 'ALL';
             populateIptvCategories();
@@ -179,6 +181,7 @@
         if (tabFavsBtn) {
           tabFavsBtn.addEventListener('click', () => {
             state.iptvNavTab = 'favs';
+            state.iptvActivePortal = 'ALL';
             state.iptvSelectedCategory = 'FAVS';
             el.iptvCategorySelect.value = 'FAVS';
             window.__msSyncIptvTabPills();
@@ -188,10 +191,93 @@
         if (tabGroupsBtn) {
           tabGroupsBtn.addEventListener('click', () => {
             state.iptvNavTab = 'groups';
+            state.iptvActivePortal = 'ALL';
+            state.iptvSelectedCategory = 'ALL';
             window.__msSyncIptvTabPills();
             renderIptvChannelList();
           });
         }
+
+        // HUD Personalizado Swiss Cinema para IPTV (substitui barra nativa do Chromium)
+        (() => {
+          const v = el.iptvPrimaryVideo;
+          const stage = document.getElementById('iptvPrimaryStageBox');
+          const hud = document.getElementById('iptvCustomHud');
+          const ppBtn = document.getElementById('iptvHudPlayPauseBtn');
+          const muteBtn = document.getElementById('iptvHudMuteBtn');
+          const volSlider = document.getElementById('iptvHudVolumeSlider');
+          const fsBtn = document.getElementById('iptvHudFullscreenBtn');
+          if (!v || !hud) return;
+
+          try {
+            const savedVol = parseFloat(localStorage.getItem('ms_iptv_vol'));
+            if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+              v.volume = savedVol;
+              if (volSlider) volSlider.value = String(savedVol);
+            }
+          } catch (e) {}
+
+          const syncHud = () => {
+            if (ppBtn) ppBtn.textContent = v.paused ? '▶' : '⏸';
+            const muted = v.muted || v.volume === 0;
+            if (muteBtn) muteBtn.textContent = muted ? '🔇' : (v.volume < 0.5 ? '🔉' : '🔊');
+            if (volSlider) volSlider.value = String(v.muted ? 0 : v.volume);
+          };
+
+          let hideTimer = null;
+          const showHud = () => {
+            hud.classList.add('is-visible');
+            clearTimeout(hideTimer);
+            if (!v.paused) {
+              hideTimer = setTimeout(() => hud.classList.remove('is-visible'), 2500);
+            }
+          };
+
+          if (stage) {
+            stage.addEventListener('mousemove', showHud);
+            stage.addEventListener('mouseenter', showHud);
+            stage.addEventListener('mouseleave', () => {
+              clearTimeout(hideTimer);
+              if (!v.paused) hud.classList.remove('is-visible');
+            });
+          }
+          v.addEventListener('click', () => {
+            if (v.paused) v.play().catch(() => {});
+            else v.pause();
+            showHud();
+          });
+          v.addEventListener('dblclick', () => {
+            if (el.iptvFullscreenBtn) el.iptvFullscreenBtn.click();
+          });
+          v.addEventListener('play', () => { syncHud(); showHud(); });
+          v.addEventListener('pause', () => { syncHud(); hud.classList.add('is-visible'); });
+          v.addEventListener('volumechange', syncHud);
+
+          if (ppBtn) ppBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (v.paused) v.play().catch(() => {});
+            else v.pause();
+          });
+          if (muteBtn) muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            v.muted = !v.muted;
+            syncHud();
+          });
+          if (volSlider) volSlider.addEventListener('input', (e) => {
+            e.stopPropagation();
+            const val = parseFloat(volSlider.value);
+            if (isFinite(val)) {
+              v.muted = val === 0;
+              v.volume = val;
+              try { localStorage.setItem('ms_iptv_vol', String(val)); } catch (_) {}
+            }
+          });
+          if (fsBtn) fsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (el.iptvFullscreenBtn) el.iptvFullscreenBtn.click();
+          });
+          syncHud();
+        })();
 
         // Header Multi-View Duplo Ecrã Toggle
         el.headerMultiViewBtn.addEventListener('click', () => {
@@ -365,7 +451,7 @@
         });
 
         el.refreshIptvPlaylistBtn.addEventListener('click', () => {
-          if (state.xtreamConfig.server && state.xtreamConfig.username) {
+          if (state.xtreamConfig && state.xtreamConfig.server && state.xtreamConfig.username && state.xtreamConfig.password) {
             el.xtreamProfileName.value = state.xtreamConfig.profileName || 'Servidor Principal Mac';
             el.xtreamServerInput.value = state.xtreamConfig.server;
             el.xtreamUserInput.value = state.xtreamConfig.username;
@@ -373,6 +459,7 @@
             syncXtreamServer();
           } else {
             el.xtreamModal.classList.remove('hidden');
+            showToast('Configura o servidor Xtream ou importa uma lista .M3U para atualizar.', 'warn');
           }
         });
 

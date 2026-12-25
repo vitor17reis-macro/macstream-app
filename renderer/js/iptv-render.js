@@ -318,6 +318,7 @@
             `;
             card.addEventListener('click', () => {
               state.iptvNavTab = 'cat';
+              state.iptvActivePortal = 'ALL';
               state.iptvSelectedCategory = cat;
               state._iptvUserPickedCat = true;
               el.iptvCategorySelect.value = cat;

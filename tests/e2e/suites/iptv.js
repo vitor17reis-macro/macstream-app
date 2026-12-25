@@ -4,10 +4,10 @@ const { expect } = require('@playwright/test');
 
 /**
  * Aba 5 — TV Direto / IPTV (#iptvWorkspaceView — Estúdio Minimalista 2 Colunas estilo UHF / Apple TV+)
- * Valida a eliminação da antiga barra com ~20 botões, o layout limpo de 2 colunas
- * (pesquisa rápida + Todos/Favoritos/Categorias + lista de canais à esquerda; player limpo +
- * controlos essenciais + menu discreto ⋯ + EPG compacto à direita), favoritos persistentes,
- * popover de Motor & Auto-Cura, Multi-View e importação M3U via "Configurar Lista".
+ * Valida eliminação da antiga barra de topo e da barra lateral duplicada (#iptvSidebarPanel / #toggleIptvSidebarBtn),
+ * predefinição em Portugal, separador Desporto + Favoritos + Países (sem filtro residual de portal ao escolher categoria),
+ * botão Atualizar Lista, HUD personalizado Swiss Cinema sem barra nativa Chromium, favoritos persistentes,
+ * menu discreto ⋯ (Motor & Auto-Cura + Configurar Lista), Multi-View e importação M3U.
  */
 async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   // 1. Entrar no Modo TV Direto (IPTV)
@@ -18,29 +18,50 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   const chList = page.locator('#iptvChannelListContainer');
   await expect(chList).toBeVisible();
 
-  // Confirmar reconstrução minimalista: antiga barra de topo com ~20 botões totalmente oculta
+  // Confirmar eliminação total de barras duplicadas e botões redundantes
   await expect(page.locator('#iptvTopNavHeader')).toBeHidden();
+  await expect(page.locator('#iptvSidebarPanel')).toBeHidden();
+  await expect(page.locator('#toggleIptvSidebarBtn')).toBeHidden();
   await expect(page.locator('#iptvRichExplorerCountBadge')).toBeHidden();
   await expect(page.locator('#iptvPortalPillsBar')).toBeHidden();
   await expect(page.locator('#iptvExpandTheaterBtn')).toBeHidden();
   await expect(page.locator('#copyStreamUrlBtn')).toBeHidden();
 
-  // Confirmar apenas os 3 filtros limpos + pesquisa visíveis na coluna esquerda
+  // Confirmar HUD personalizado Swiss Cinema (sem atributo nativo controls no <video>)
+  const hasNativeControls = await page.locator('#iptvPrimaryVideo').evaluate((v) => v.hasAttribute('controls'));
+  expect(hasNativeControls).toBe(false);
+  await expect(page.locator('#iptvCustomHud')).toBeAttached();
+  await expect(page.locator('#iptvHudPlayPauseBtn')).toBeAttached();
+  await expect(page.locator('#iptvHudVolumeSlider')).toBeAttached();
+
+  // Confirmar pesquisa + botão Atualizar + 4 separadores limpos (Portugal predefinido, Desporto, Favoritos, Países)
   await expect(page.locator('#iptvLocalFilterInput')).toBeVisible();
+  await expect(page.locator('#refreshIptvPlaylistBtn')).toBeVisible();
   await expect(page.locator('#iptvTabPortugalBtn')).toBeVisible();
+  await expect(page.locator('#iptvTabSportsBtn')).toBeVisible();
   await expect(page.locator('#iptvTabFavsBtn')).toBeVisible();
   await expect(page.locator('#iptvTabGroupsBtn')).toBeVisible();
 
-  // 2. Filtros Todos / Favoritos / Categorias
+  // 2. Filtros Portugal (predefinido) / Desporto / Favoritos / Países
   await page.locator('#iptvTabPortugalBtn').click();
   await expect(chList).toContainText('RTP 1');
   await expect(chList).toContainText('SIC');
+
+  await page.locator('#iptvTabSportsBtn').click();
+  await expect(page.locator('#iptvSportsCountryBar')).toBeVisible();
+  await expect(chList).toContainText('Sport TV 1');
 
   await page.locator('#iptvTabFavsBtn').click();
   await expect(chList).toContainText('RTP 1');
 
   await page.locator('#iptvTabGroupsBtn').click();
   await expect(chList).toContainText('PORTUGAL');
+  // Clicar numa categoria deve limpar iptvActivePortal para 'ALL' (nunca filtrar canais de outros países por PT)
+  const ptCatCard = chList.locator('.tv-category-card').filter({ hasText: 'PORTUGAL' }).first();
+  await expect(ptCatCard).toBeVisible();
+  await ptCatCard.click();
+  const activePortalAfterCat = await page.evaluate(() => (typeof state !== 'undefined' ? state.iptvActivePortal : ''));
+  expect(activePortalAfterCat).toBe('ALL');
 
   // 3. Pesquisa rápida IPTV + estado vazio
   await page.locator('#iptvTabPortugalBtn').click();
@@ -71,7 +92,6 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   await expect(chList).toContainText('SIC');
   await expect(chList).toContainText('RTP 1');
 
-  // Mudar para Cine e voltar a IPTV -> SIC continua nos Favoritos
   await page.locator('#switchModeCineBtn').click();
   await expect(page.locator('#cineWorkspaceView')).toBeVisible();
   await page.locator('#switchModeIptvBtn').click();
@@ -79,7 +99,6 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   await page.locator('#iptvTabFavsBtn').click();
   await expect(chList).toContainText('SIC');
 
-  // Remover SIC dos favoritos
   await favCurrentBtn.click();
   await expect(page.locator('#iptvFavCurrentStar')).toHaveText('☆');
 
@@ -117,7 +136,7 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   await mvBtn.click();
   await expect(page.locator('#iptvSecondaryPlayerCard')).toBeHidden();
 
-  // 7. Configurar Lista (Xtream / M3U) via botão discreto no menu ⋯ + importação M3U + Escape
+  // 7. Configurar Lista (Xtream / M3U) via menu ⋯ + importação M3U + Escape
   const isOpen = await moreMenu.evaluate((el) => el.hasAttribute('open'));
   if (!isOpen) await moreSummary.click();
   const configBtn = page.locator('#iptvOpenConfigBtn');
@@ -146,13 +165,11 @@ async function runIptvSuite({ page, assertNoRuntimeErrors }) {
   await page.locator('#iptvTabPortugalBtn').click();
   await expect(chList).toContainText('Canal Teste M3U');
 
-  // Reabrir modal Xtream e validar fecho com Escape
   await page.locator('#openXtreamModalBtn').click();
   await expect(xtreamModal).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(xtreamModal).toBeHidden();
 
-  // Voltar ao modo Cine
   await page.locator('#switchModeCineBtn').click();
   await expect(page.locator('#cineWorkspaceView')).toBeVisible();
 

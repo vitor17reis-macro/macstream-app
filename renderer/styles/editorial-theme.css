@@ -2444,8 +2444,12 @@ select option {
 }
 
 /* 3. IPTV Reconstruída — Estúdio Minimalista 2 Colunas (estilo UHF / Apple TV+) */
-#iptvTopNavHeader {
+#iptvTopNavHeader,
+#iptvSidebarPanel,
+#toggleIptvSidebarBtn {
   display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .ms-iptv-studio-grid {
@@ -2507,14 +2511,137 @@ select option {
   border-color: var(--ms-accent);
 }
 
+.ms-iptv-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-iptv-refresh-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--ms-hairline);
+  background: var(--ms-bg);
+  color: var(--ms-ink);
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.ms-iptv-refresh-btn:hover {
+  border-color: var(--ms-accent);
+  color: var(--ms-accent);
+}
+.ms-iptv-refresh-btn.is-spinning {
+  animation: spin 0.9s linear infinite;
+  opacity: 0.65;
+}
+
 .ms-iptv-segment-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
   padding: 3px;
   border-radius: 8px;
   background: var(--ms-bg);
   border: 1px solid var(--ms-hairline);
+}
+
+.ms-iptv-sports-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ms-iptv-sports-bar.hidden {
+  display: none !important;
+}
+.ms-iptv-sport-pill {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--ms-hairline);
+  background: var(--ms-bg);
+  color: var(--ms-muted);
+  cursor: pointer;
+}
+.ms-iptv-sport-pill.active {
+  background: var(--ms-accent) !important;
+  border-color: var(--ms-accent) !important;
+  color: #FFFFFF !important;
+}
+
+/* HUD Personalizado Swiss Cinema para TV Direto (substitui barra nativa do Chromium) */
+.ms-iptv-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+  z-index: 15;
+}
+.ms-iptv-stage-box:hover .ms-iptv-hud,
+.ms-iptv-hud.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ms-iptv-hud-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 12, 14, 0.82);
+  color: #F4F1EA;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ms-iptv-hud-btn:hover {
+  border-color: #D92B1C;
+  background: rgba(217, 43, 28, 0.22);
+}
+.ms-iptv-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: rgba(12, 12, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #F4F1EA;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.ms-iptv-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #D92B1C;
+}
+.ms-iptv-vol-slider {
+  width: 84px;
+  height: 4px;
+  accent-color: #D92B1C;
+  cursor: pointer;
 }
 
 .ms-iptv-seg-btn {

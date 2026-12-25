@@ -31,7 +31,7 @@
         <span class="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29] inline-block"></span>
       </div>
 
-      <button id="toggleIptvSidebarBtn" type="button" class="hidden p-1.5 border text-xs" title="Modo Teatro: Mostrar/Ocultar Lista Lateral (Atalho: S)">☰</button>
+      <button id="toggleIptvSidebarBtn" type="button" hidden style="display:none !important" aria-hidden="true">☰</button>
 
       <div class="flex items-center cursor-pointer" id="brandHomeBtn">
         <span class="ms-wordmark">MacStream<span style="color:#D92B1C">.</span></span>
@@ -511,8 +511,6 @@
         <button type="button" data-iptv-view="epg" class="iptv-view-mode-btn">Guia EPG</button>
         <button type="button" data-iptv-view="theater" class="iptv-view-mode-btn">Teatro</button>
         <div id="iptvQuickFavsRowWrap"><div id="iptvQuickFavsList"></div></div>
-        <button type="button" id="iptvTabSportsBtn">Desporto</button>
-        <div id="iptvSportsCountryBar"></div>
         <button id="iptvExpandTheaterBtn" type="button">Teatro</button>
         <button id="copyStreamUrlBtn" type="button">URL</button>
         <button id="copyM3uPlaylistUrlBtn" type="button">M3U</button>
@@ -589,35 +587,39 @@
     <!-- LAYOUT MINIMALISTA DE 2 COLUNAS (ESTILO UHF / APPLE TV+ / TIVIMATE) -->
     <div id="iptvBodyGrid" class="ms-iptv-studio-grid">
 
-      <!-- GAVETA DE CATEGORIAS (ABRE AO CLICAR EM "CATEGORIAS" OU NO TÍTULO DA PASTA) -->
-      <aside id="iptvSidebarPanel" class="hidden ms-iptv-cat-drawer">
-        <div class="p-2.5 border-b mac-border flex items-center gap-1.5">
-          <select id="iptvCategorySelect" class="hidden">
-            <option value="ALL">Todas as Pastas</option>
-          </select>
-          <input id="iptvPortalSearchInput" type="text" placeholder="Filtrar categoria..." class="flex-1 min-w-0 bg-white/5 border mac-border rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
-          <button id="pinCurrentIptvCategoryBtn" type="button" class="hidden" title="Fixar pasta">📌</button>
-          <button id="refreshIptvPlaylistBtn" type="button" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white shrink-0 text-xs" title="Atualizar lista IPTV">↻</button>
-        </div>
-        <div id="iptvWorkspacePortalsList" class="flex-1 overflow-y-auto divide-y divide-white/5"></div>
-        <div class="px-3 py-2 border-t mac-border flex items-center justify-between text-[10px] text-slate-500">
-          <span class="truncate" id="iptvAccountStatusFooter">Auto-Cura</span>
-          <button id="exportM3uBtn" type="button" class="text-slate-400 hover:text-white font-mono shrink-0" title="Exportar lista .M3U">.M3U</button>
-        </div>
+      <!-- COMPATIBILIDADE OCULTA DA ANTIGA BARRA DE PASTAS (eliminada da UI — Teste 30) -->
+      <aside id="iptvSidebarPanel" hidden style="display:none !important" aria-hidden="true">
+        <select id="iptvCategorySelect"><option value="ALL">Todas as Pastas</option></select>
+        <input id="iptvPortalSearchInput" type="text" />
+        <button id="pinCurrentIptvCategoryBtn" type="button">📌</button>
+        <div id="iptvWorkspacePortalsList"></div>
+        <span id="iptvAccountStatusFooter">Auto-Cura</span>
+        <button id="exportM3uBtn" type="button">.M3U</button>
       </aside>
 
       <!-- COLUNA ESQUERDA: PESQUISA + 3 FILTROS LIMPOS + LISTA DE CANAIS -->
       <section id="iptvCenterExplorerPane" class="ms-iptv-studio-sidebar">
         <div id="iptvRichExplorerSection" class="flex-1 flex flex-col min-h-0 overflow-hidden">
           <div class="ms-iptv-sidebar-head">
-            <input id="iptvLocalFilterInput" type="text" placeholder="Pesquisar canal..." class="ms-iptv-search-input" />
+            <div class="ms-iptv-search-row">
+              <input id="iptvLocalFilterInput" type="text" placeholder="Pesquisar canal..." class="ms-iptv-search-input" />
+              <button id="refreshIptvPlaylistBtn" type="button" class="ms-iptv-refresh-btn" title="Atualizar lista de canais IPTV">↻</button>
+            </div>
             <div class="ms-iptv-segment-bar" role="tablist" aria-label="Filtros de canais IPTV">
-              <button type="button" id="iptvTabPortugalBtn" class="ms-iptv-seg-btn active">Todos</button>
+              <button type="button" id="iptvTabPortugalBtn" class="ms-iptv-seg-btn active">Portugal</button>
+              <button type="button" id="iptvTabSportsBtn" class="ms-iptv-seg-btn">Desporto</button>
               <button type="button" id="iptvTabFavsBtn" class="ms-iptv-seg-btn">Favoritos</button>
-              <button type="button" id="iptvTabGroupsBtn" class="ms-iptv-seg-btn">Categorias</button>
+              <button type="button" id="iptvTabGroupsBtn" class="ms-iptv-seg-btn">Países</button>
+            </div>
+            <div id="iptvSportsCountryBar" class="hidden ms-iptv-sports-bar">
+              <button type="button" data-sports-country="ALL" class="ms-iptv-sport-pill active">Todos</button>
+              <button type="button" data-sports-country="PT" class="ms-iptv-sport-pill">🇵🇹 PT</button>
+              <button type="button" data-sports-country="UK" class="ms-iptv-sport-pill">🇬🇧 UK</button>
+              <button type="button" data-sports-country="ES" class="ms-iptv-sport-pill">🇪🇸 ES</button>
+              <button type="button" data-sports-country="FR" class="ms-iptv-sport-pill">🇫🇷 FR</button>
             </div>
             <div class="ms-iptv-sidebar-meta">
-              <button type="button" id="iptvHeaderFoldersTrigger" class="flex items-center gap-1.5 min-w-0 text-left hover:opacity-80" title="Escolher categoria ou país">
+              <button type="button" id="iptvHeaderFoldersTrigger" class="flex items-center gap-1.5 min-w-0 text-left hover:opacity-80" title="Ver todos os países e categorias">
                 <h3 id="iptvWorkspaceActivePortalLabel" class="text-xs font-semibold truncate">🇵🇹 PORTUGAL</h3>
               </button>
               <span id="iptvRichExplorerCount" class="text-[10px] font-mono opacity-60 shrink-0"></span>
@@ -641,14 +643,26 @@
         <div id="iptvVideoStageWrapper" class="ms-iptv-video-stage">
           <div id="iptvPlayersGrid" class="grid grid-cols-1 gap-1 bg-black w-full h-full">
 
-            <!-- PRIMARY IPTV PLAYER (ECRÃ 1) -->
-            <div class="relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
+            <!-- PRIMARY IPTV PLAYER (ECRÃ 1 — HUD SWISS CINEMA SEM BARRA NATIVA) -->
+            <div id="iptvPrimaryStageBox" class="ms-iptv-stage-box relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
               <video
                 id="iptvPrimaryVideo"
-                class="w-full h-full object-contain bg-black"
+                class="w-full h-full object-contain bg-black cursor-pointer"
                 playsinline
-                controls
               ></video>
+
+              <!-- HUD Personalizado Swiss Cinema (Live TV) -->
+              <div id="iptvCustomHud" class="ms-iptv-hud">
+                <div class="flex items-center gap-2.5">
+                  <button id="iptvHudPlayPauseBtn" type="button" class="ms-iptv-hud-btn" title="Pausar / Reproduzir (Espaço)">⏸</button>
+                  <span class="ms-iptv-live-pill"><span class="ms-iptv-live-dot"></span>AO VIVO</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button id="iptvHudMuteBtn" type="button" class="ms-iptv-hud-btn" title="Silenciar / Som (M)">🔊</button>
+                  <input id="iptvHudVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" class="ms-iptv-vol-slider" aria-label="Volume TV Direto" />
+                  <button id="iptvHudFullscreenBtn" type="button" class="ms-iptv-hud-btn" title="Ecrã Inteiro (F)">⛶</button>
+                </div>
+              </div>
 
               <!-- Pill discreto de estado (canto superior direito) -->
               <div class="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-white/10 pointer-events-none z-10">
