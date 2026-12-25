@@ -497,16 +497,22 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   function pruneOrphanPackFiles() {
+    const forceZero = Boolean(arguments[0]);
     let removed = 0;
     try {
-      // Remove entradas do manifesto presas a 0% há mais de 2 horas
+      // Remove entradas do manifesto presas a 0% há mais de 2 horas (ou imediatamente se pedido pelo utilizador via /cache-prune)
       const staleCutoff = Date.now() - 2 * 60 * 60 * 1000;
+      const activeSwarmHashes = new Set(
+        (typeof client !== 'undefined' && client) ? client.torrents.map(t => t.infoHash && t.infoHash.toLowerCase()).filter(Boolean) : []
+      );
       let manifestChanged = false;
       for (const [k, it] of Object.entries(cacheManifest.items)) {
         if (!it || it.completed || k === cacheManifest.primaryKey) continue;
         const pct = typeof it.progress === 'number' ? it.progress : 0;
         const updated = it.updatedAt || 0;
-        if (pct <= 0.005 && updated > 0 && updated < staleCutoff) {
+        const isInactive = !activeSwarmHashes.has(String(it.infoHash || '').toLowerCase());
+        const shouldPrune = pct <= 0.005 && ((forceZero && isInactive) || (updated > 0 && updated < staleCutoff));
+        if (shouldPrune) {
           delete cacheManifest.items[k];
           manifestChanged = true;
           removed++;

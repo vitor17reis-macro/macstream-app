@@ -791,10 +791,17 @@
 
       async function hydrateUserStateFromDisk() {
         const app = window.macstreamApp;
-        if (!app || !app.engineUrl) return;
+        if (!app || !app.engineUrl) return false;
         try {
-          const r = await fetch(`${app.engineUrl}/user-state`);
-          if (!r.ok) return;
+          let r = null;
+          for (let attempt = 0; attempt < 15; attempt++) {
+            try {
+              r = await fetch(`${app.engineUrl}/user-state`);
+              if (r && r.ok) break;
+            } catch (e) {}
+            await new Promise(resolve => setTimeout(resolve, 250));
+          }
+          if (!r || !r.ok) return false;
           const data = await r.json();
           const st = data && data.state;
           if (!st || typeof st !== 'object') return;

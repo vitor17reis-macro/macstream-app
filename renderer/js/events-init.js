@@ -89,7 +89,10 @@
         hydrateUserStateFromDisk().then(() => {
           renderAllSections();
           if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
-        }).catch(() => {});
+          syncUserStateToDisk(true);
+        }).catch(() => {
+          syncUserStateToDisk(true);
+        });
         // Garantir que a cache em disco é sincronizada imediatamente no arranque (com retry rápido de 1s se o motor ainda estiver a abrir)
         if (typeof pollEpisodeCache === 'function') {
           let bootRetries = 0;
@@ -121,7 +124,6 @@
             } catch (e) {}
           });
         }
-        syncUserStateToDisk(true);
         syncCatalogFromApis(false);
         startIptvWatchdogLoop();
         if (window.macstreamApp && window.macstreamApp.isApp && !state.privateMode) {

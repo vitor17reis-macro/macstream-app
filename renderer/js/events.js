@@ -170,6 +170,7 @@
           tabPtBtn.addEventListener('click', () => {
             state.iptvNavTab = 'pt';
             state._iptvUserPickedCat = false;
+            state.iptvSelectedCategory = 'ALL';
             populateIptvCategories();
             window.__msSyncIptvTabPills();
             renderIptvChannelList();

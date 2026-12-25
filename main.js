@@ -7,6 +7,10 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 
 app.setName('MacStream');
+if (process.env.MACSTREAM_USER_DATA) {
+  app.setPath('userData', path.resolve(process.env.MACSTREAM_USER_DATA));
+}
+const ENGINE_PORT = /^\d+$/.test(process.env.MACSTREAM_ENGINE_PORT || '') ? process.env.MACSTREAM_ENGINE_PORT : '11471';
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('log-level', '3');
@@ -280,7 +284,7 @@ app.whenReady().then(() => {
   const backupsDir = path.join(app.getPath('userData'), 'backups');
   try { fs.mkdirSync(episodeCacheDir, { recursive: true }); } catch (e) {}
 
-  ipcMain.on('engine-url', (e) => { e.returnValue = isTrustedIpcSender(e) ? `http://127.0.0.1:11471/${engineToken}` : ''; });
+  ipcMain.on('engine-url', (e) => { e.returnValue = isTrustedIpcSender(e) ? `http://127.0.0.1:${ENGINE_PORT}/${engineToken}` : ''; });
   ipcMain.on('app-version', (e) => { e.returnValue = isTrustedIpcSender(e) ? app.getVersion() : ''; });
   ipcMain.on('cache-dir', (e) => { e.returnValue = isTrustedIpcSender(e) ? episodeCacheDir : ''; });
   ipcMain.on('save-user-state-sync', (e, payloadStr) => {
@@ -426,7 +430,7 @@ app.whenReady().then(() => {
     engine = utilityProcess.fork(path.join(__dirname, 'engine-process.js'), [], {
       env: {
         ...process.env,
-        MS_PORT: '11471',
+        MS_PORT: ENGINE_PORT,
         MS_TOKEN: engineToken,
         MS_FFMPEG: resolveFfmpeg() || '',
         MS_CACHE_DIR: episodeCacheDir
@@ -455,7 +459,7 @@ app.whenReady().then(() => {
       if (u.includes('/embed/')) h['Referer'] = 'https://macstream.app/';
       return callback({ requestHeaders: h });
     }
-    if (u.startsWith('http://127.0.0.1:11471/')) {
+    if (u.startsWith(`http://127.0.0.1:${ENGINE_PORT}/`)) {
       if (!h.Origin && !h.origin) h.Origin = 'null';
       h['X-MacStream'] = '1';
       try {
@@ -481,7 +485,7 @@ app.whenReady().then(() => {
   });
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (details.url.startsWith('http://127.0.0.1:11471/')) return callback({});
+    if (details.url.startsWith(`http://127.0.0.1:${ENGINE_PORT}/`)) return callback({});
     const h = details.responseHeaders || {};
     const initiator = details.initiator || '';
     const isAppInitiator = !initiator || initiator === 'null' || initiator.startsWith('file://');

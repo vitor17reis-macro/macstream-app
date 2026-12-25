@@ -305,7 +305,7 @@
               const next = computeAdjacentEpisode({ item: it, season: r.season || 1, episode: r.episode || 1 }, 1, map);
               if (!next) continue; // Série terminada no último episódio — não mostrar como em curso
               activeQueue.push({ ...r, _nextEp: next });
-            } else if (!r.completed) {
+            } else if (!r.completed && it.type === 'series') {
               activeQueue.push(r);
             }
           }

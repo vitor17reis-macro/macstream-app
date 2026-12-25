@@ -675,7 +675,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
     }
 
     if (parts[0] === 'cache-prune' && req.method === 'POST') {
-      const removed = typeof pruneOrphanPackFiles === 'function' ? pruneOrphanPackFiles() : 0;
+      const removed = typeof pruneOrphanPackFiles === 'function' ? pruneOrphanPackFiles(true) : 0;
       return json(res, 200, { ok: true, removed });
     }
 

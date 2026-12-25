@@ -417,7 +417,13 @@
           const heroBase = [];
           if (state.home.recs && state.home.recs[0]) heroBase.push({ item: state.home.recs[0].it, tag: `🎯 Escolha para ti • ${matchPct(state.home.recs[0].s)}% compatível` });
           [...topM.slice(0, 3), ...topS.slice(0, 3)].forEach((it, i) => heroBase.push({ item: it, tag: i < 3 ? '🔥 Filme em alta' : '🔥 Série em alta' }));
-          setHeroList(heroBase.filter(h => h.item.backdrop));
+          if (heroBase.filter(h => h.item && h.item.backdrop).length < 2) {
+            const seenHeroIds = new Set(heroBase.map(h => h.item && h.item.imdbId));
+            (state.catalog || []).filter(it => it && it.backdrop && !seenHeroIds.has(it.imdbId)).slice(0, 5).forEach((it) => {
+              heroBase.push({ item: it, tag: it.type === 'series' ? '🔥 Série em destaque' : '🔥 Filme em destaque' });
+            });
+          }
+          setHeroList(heroBase.filter(h => h.item && h.item.backdrop));
         } catch (e) { console.error('[home]', e); }
       }
 

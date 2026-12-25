@@ -593,6 +593,11 @@ function bindCineAndPlayerEvents() {
             e.stopPropagation();
             moreActionsDropdown.classList.toggle('hidden');
           });
+          moreActionsDropdown.addEventListener('click', (e) => {
+            if (e.target.closest('button')) {
+              moreActionsDropdown.classList.add('hidden');
+            }
+          });
           document.addEventListener('click', (e) => {
             if (!moreActionsBtn.contains(e.target) && !moreActionsDropdown.contains(e.target)) {
               moreActionsDropdown.classList.add('hidden');
