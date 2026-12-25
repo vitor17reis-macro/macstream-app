@@ -332,17 +332,17 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
         CURATED_ADDON_CATALOG.forEach(item => {
           const installed = state.addons.some(a => a.manifestId === item.manifestId || a.base === item.base);
           const card = document.createElement('div');
-          card.className = 'p-2.5 rounded-xl bg-[#131825] border mac-border flex flex-col justify-between gap-1.5';
+          card.className = 'ms-addon-row flex flex-col justify-between gap-1.5';
           card.innerHTML = `
             <div>
               <div class="flex items-center justify-between gap-1">
                 <span class="font-bold text-slate-100 text-[11px] truncate">${esc(item.name)}</span>
                 <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">${esc(item.category)}</span>
               </div>
-              <p class="text-[10px] text-slate-400 mt-0.5 line-clamp-2">${esc(item.desc)}</p>
+              <p class="text-[10px] ms-text-muted mt-0.5 line-clamp-2">${esc(item.desc)}</p>
             </div>
             <div class="flex items-center justify-end pt-1">
-              <button type="button" data-store-install="${esc(item.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-bold mac-transition ${installed ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}">
+              <button type="button" data-store-install="${esc(item.id)}" class="px-2.5 py-1 rounded-lg text-[10px] font-bold mac-transition ${installed ? 'ms-btn ms-btn-ok' : 'ms-btn ms-btn-primary'}">
                 ${installed ? '✓ Instalado' : '+ Instalar 1-Clique'}
               </button>
             </div>
@@ -423,7 +423,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
         const box = el.addonsListContainer;
         box.innerHTML = '';
         if (state.addons.length === 0) {
-          box.innerHTML = '<p class="text-[11px] text-slate-400">Nenhum add-on instalado.</p>';
+          box.innerHTML = '<p class="text-[11px] ms-text-muted">Nenhum add-on instalado.</p>';
         }
         state.addons.forEach((ad, idx) => {
           let host = ad.base;
@@ -436,7 +436,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
             : '';
 
           const row = document.createElement('div');
-          row.className = 'p-2.5 rounded-xl bg-[#131825] border mac-border flex items-center justify-between gap-2';
+          row.className = 'ms-addon-row flex items-center justify-between gap-2';
 
           const info = document.createElement('div');
           info.className = 'min-w-0 flex-1';
@@ -446,7 +446,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
               <p class="font-semibold text-slate-100 truncate">${esc(ad.name)}</p>
               ${pingBadge}
             </div>
-            <p class="text-[10px] font-mono text-slate-400 truncate">${esc(host)}</p>
+            <p class="text-[10px] font-mono ms-text-muted truncate">${esc(host)}</p>
           `;
 
           const actions = document.createElement('div');
@@ -454,7 +454,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
 
           const upBtn = document.createElement('button');
           upBtn.type = 'button';
-          upBtn.className = 'px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]';
+          upBtn.className = 'ms-btn text-[10px] px-2 py-0.5';
           upBtn.textContent = '↑';
           upBtn.title = 'Subir prioridade';
           upBtn.disabled = idx === 0;
@@ -469,7 +469,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
 
           const downBtn = document.createElement('button');
           downBtn.type = 'button';
-          downBtn.className = 'px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]';
+          downBtn.className = 'ms-btn text-[10px] px-2 py-0.5';
           downBtn.textContent = '↓';
           downBtn.title = 'Descer prioridade';
           downBtn.disabled = idx === state.addons.length - 1;
@@ -494,7 +494,7 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
 
           const del = document.createElement('button');
           del.type = 'button';
-          del.className = 'px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-[11px]';
+          del.className = 'ms-btn ms-btn-danger text-[11px] px-2 py-0.5';
           del.textContent = '✕';
           del.title = 'Remover add-on';
           del.addEventListener('click', () => {

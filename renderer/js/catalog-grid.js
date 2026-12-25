@@ -301,7 +301,7 @@
           const finished = isSeriesFinished(item);
           if (finished === true) {
             typePill = 'Série • Fim';
-            pillColor = 'text-slate-300';
+            pillColor = 'ms-text-ink-2';
           } else if (finished === false) {
             typePill = 'Série • Em curso';
             pillColor = 'text-emerald-300';
@@ -309,9 +309,9 @@
         }
 
         const card = document.createElement('div');
-        card.className = 'poster-card group relative rounded-xl overflow-hidden bg-[#111726] border mac-border cursor-pointer flex flex-col';
+        card.className = 'poster-card ms-catalog-card group relative';
         card.innerHTML = `
-          <div class="relative aspect-[2/3] w-full bg-slate-900 overflow-hidden">
+          <div class="relative aspect-[2/3] w-full ms-skeleton-block overflow-hidden">
             <img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover"
               data-fb="${esc(localPosterSvg(item.title, 300, 450))}" />
             <div class="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
@@ -326,9 +326,9 @@
               <button type="button" data-qa="seen" class="ms-qa-ico ${st.done ? 'active-seen' : ''}" title="Marcar Visto">✓</button>
             </div>
           </div>
-          <div class="p-2.5 flex-1 flex flex-col justify-between bg-[#111726]">
+          <div class="ms-catalog-card-body">
             <h3 class="text-xs font-bold text-slate-100 group-hover:text-indigo-300 truncate">${esc(item.title)}</h3>
-            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
+            <div class="flex items-center justify-between text-[11px] ms-text-muted mt-0.5">
               <span>${esc(item.year || '—')}</span>
               <span class="truncate max-w-[80px]">${esc(ptG((item.genres && item.genres[0]) || 'HD'))}</span>
             </div>
@@ -351,10 +351,10 @@
           if (CAT.loading) {
             el.catalogGrid.innerHTML = Array.from({ length: 12 }, () => `
               <div class="rounded-2xl overflow-hidden bg-white/[0.03] border border-white/5 animate-pulse">
-                <div class="aspect-[2/3] bg-slate-800/70"></div>
+                <div class="aspect-[2/3] ms-skeleton-block"></div>
                 <div class="p-2.5 space-y-2">
-                  <div class="h-3 bg-slate-800/80 rounded w-3/4"></div>
-                  <div class="h-2.5 bg-slate-800/60 rounded w-1/2"></div>
+                  <div class="h-3 ms-skeleton-block rounded w-3/4"></div>
+                  <div class="h-2.5 ms-skeleton-block rounded w-1/2"></div>
                 </div>
               </div>
             `).join('');
@@ -365,8 +365,8 @@
           const dym = typed.length >= 4 ? catDidYouMean(typed) : '';
           el.catalogGrid.innerHTML = `
             <div class="col-span-full py-14 text-center space-y-2">
-              <p class="text-sm font-semibold text-slate-300">Nenhum título encontrado para este filtro.</p>
-              ${dym ? `<p class="text-xs text-slate-400">Querias dizer <button type="button" id="dymBtn" class="text-indigo-300 underline">${esc(dym)}</button>?</p>` : ''}
+              <p class="text-sm font-semibold ms-text-ink-2">Nenhum título encontrado para este filtro.</p>
+              ${dym ? `<p class="text-xs ms-text-muted">Querias dizer <button type="button" id="dymBtn" class="ms-text-accent underline">${esc(dym)}</button>?</p>` : ''}
               <p class="text-xs text-slate-500">Experimenta outro nome, afrouxar os filtros ou colar um Magnet Link no topo.</p>
             </div>`;
           const b = document.getElementById('dymBtn');
@@ -410,11 +410,11 @@
         const sort = document.getElementById('catalogSortSelect'); if (sort) sort.value = state.sortBy || 'popular';
         document.querySelectorAll('.genre-pill').forEach(b => {
           const on = b.getAttribute('data-genre') === state.activeGenre;
-          b.className = 'genre-pill px-3 py-1.5 rounded-xl text-xs ' + (on ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border') + ' mac-transition';
+          b.className = 'genre-pill' + (on ? ' active' : '');
         });
         document.querySelectorAll('.theme-chip').forEach(b => {
           const on = b.getAttribute('data-theme') === f.theme;
-          b.className = 'theme-chip px-3 py-1.5 rounded-xl text-xs ' + (on ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#131825] hover:bg-slate-800 text-slate-300 border mac-border') + ' mac-transition';
+          b.className = 'theme-chip' + (on ? ' active' : '');
         });
         const chipsBar = document.getElementById('catalogActiveFiltersBar');
         if (chipsBar) {

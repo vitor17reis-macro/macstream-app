@@ -709,3 +709,118 @@
   color: var(--ms-ink);
   box-shadow: var(--ms-shadow-lg);
 }
+
+/* --- Semantic Catalog Grid Cards, Stat Cards, Season Tabs & Addon Rows --- */
+.ms-catalog-card {
+  border-radius: var(--ms-radius-md);
+  overflow: hidden;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-sm);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 160ms ease,
+              box-shadow 180ms ease;
+}
+.ms-catalog-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--ms-accent);
+  box-shadow: var(--ms-shadow-md);
+}
+.ms-catalog-card-body {
+  padding: 10px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+}
+.ms-skeleton-block {
+  background: var(--ms-surface-2);
+}
+
+.ms-stat-card {
+  padding: 12px 14px;
+  border-radius: var(--ms-radius-md);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+  box-shadow: var(--ms-shadow-sm);
+}
+
+.ms-season-tab,
+.ms-mood-chip {
+  padding: 6px 12px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  background: var(--ms-surface-2);
+  color: var(--ms-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ms-season-tab:hover,
+.ms-mood-chip:hover {
+  border-color: var(--ms-border-strong);
+  background: var(--ms-hover);
+  color: var(--ms-ink);
+}
+.ms-season-tab.active,
+.ms-mood-chip.active {
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  color: var(--ms-accent-ink);
+}
+
+.ms-modal-tab {
+  padding: 0 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  color: var(--ms-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.ms-modal-tab:hover {
+  color: var(--ms-ink);
+}
+.ms-modal-tab.active {
+  color: var(--ms-accent);
+  border-bottom-color: var(--ms-accent);
+}
+
+.ms-epg-box {
+  padding: 8px 10px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+}
+.ms-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: var(--ms-radius-pill);
+  background: var(--ms-muted-bg);
+  overflow: hidden;
+}
+
+.ms-addon-row {
+  padding: 10px 12px;
+  border-radius: var(--ms-radius-md);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink);
+}
+
+.ms-cw-body {
+  padding: 10px 12px;
+  background: var(--ms-surface);
+  color: var(--ms-ink);
+}

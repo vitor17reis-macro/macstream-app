@@ -304,7 +304,7 @@
           }
 
           const card = document.createElement('div');
-          card.className = 'ms-cw-card group rounded-2xl overflow-hidden border border-white/10 hover:border-indigo-500/50 bg-[#0e1322] shadow-lg hover:shadow-2xl hover:scale-[1.02] mac-transition relative flex flex-col justify-between';
+          card.className = 'ms-cw-card group relative flex flex-col justify-between';
 
           card.innerHTML = `
             <div class="ms-cw-thumb relative overflow-hidden aspect-video bg-slate-900">
@@ -331,28 +331,28 @@
                 <div class="h-full bg-indigo-500 shadow-sm" style="width: ${prog.isNext ? 8 : pct}%"></div>
               </div>
             </div>
-            <div class="p-3 space-y-1.5">
+            <div class="ms-cw-body space-y-1.5">
               <div class="flex items-center justify-between gap-1.5">
-                <h4 class="text-xs font-bold text-white truncate drop-shadow-xs">${esc(prog.title)}</h4>
-                ${prog.type === 'series' ? `<button type="button" class="cw-ep-picker-btn px-2 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-600 text-indigo-200 hover:text-white border border-indigo-500/35 font-mono text-[10px] font-bold shrink-0 mac-transition" title="Escolher outro episódio ou temporada">${epCode} ▾</button>` : ''}
+                <h4 class="text-xs font-bold ms-text-ink truncate">${esc(prog.title)}</h4>
+                ${prog.type === 'series' ? `<button type="button" class="cw-ep-picker-btn ms-badge ms-badge-accent font-mono text-[10px] font-bold shrink-0 cursor-pointer" title="Escolher outro episódio ou temporada">${epCode} ▾</button>` : ''}
               </div>
-              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              <div class="flex items-center justify-between gap-2 text-[11px] ms-text-muted">
                 <span class="truncate text-[11px]">${esc(prog.episodeTitle || (prog.isNext ? 'Próximo episódio' : 'Retomar'))}</span>
-                <span class="font-mono text-[10px] text-slate-300 shrink-0 font-semibold">${prog.duration > 0 && !prog.isNext ? Math.max(1, Math.round((prog.duration - prog.currentTime) / 60)) + 'm rest.' : (prog.isNext ? 'Novo' : pct + '%')}</span>
+                <span class="font-mono text-[10px] ms-text-ink-2 shrink-0 font-semibold">${prog.duration > 0 && !prog.isNext ? Math.max(1, Math.round((prog.duration - prog.currentTime) / 60)) + 'm rest.' : (prog.isNext ? 'Novo' : pct + '%')}</span>
               </div>
             </div>
             <!-- S1: Mini-seletor de Episódio Inline -->
             <div class="ms-ep-quick-pop hidden">
-              <div class="flex items-center justify-between text-[11px] font-bold text-white">
+              <div class="flex items-center justify-between text-[11px] font-bold ms-text-ink">
                 <span class="truncate">Escolher episódio • ${esc(prog.title)}</span>
-                <button type="button" class="cw-pop-close text-slate-400 hover:text-white px-1">✕</button>
+                <button type="button" class="cw-pop-close ms-text-muted px-1">✕</button>
               </div>
               <div class="space-y-1.5 my-auto">
-                <select class="cw-pop-season w-full bg-[#131825] border mac-border rounded-lg px-2 py-1 text-[11px] text-white"></select>
-                <select class="cw-pop-ep w-full bg-[#131825] border mac-border rounded-lg px-2 py-1 text-[11px] text-white"></select>
+                <select class="cw-pop-season ms-select w-full px-2 py-1 text-[11px]"></select>
+                <select class="cw-pop-ep ms-select w-full px-2 py-1 text-[11px]"></select>
               </div>
               <div class="flex items-center gap-1.5">
-                <button type="button" class="cw-pop-play flex-1 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">▶ Reproduzir</button>
+                <button type="button" class="cw-pop-play flex-1 ms-btn ms-btn-primary text-[11px] py-1">▶ Reproduzir</button>
                 <button type="button" class="cw-pop-cache px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold" title="Guardar na Cache">⚡ Cache</button>
               </div>
             </div>
@@ -569,16 +569,16 @@
         const movies = all.filter(x => x.type !== 'series');
         const series = all.filter(x => x.type === 'series');
         const totalEps = series.reduce((n, s) => n + (s._profileWatchedEps || 0), 0);
-        const stat = (label, val, color) => `<div class="p-3 rounded-xl bg-[#131825] border mac-border"><p class="text-[10px] uppercase tracking-wider text-slate-400">${label}</p><p class="text-lg font-bold ${color}">${val}</p></div>`;
+        const stat = (label, val, color) => `<div class="ms-stat-card"><p class="text-[10px] uppercase tracking-wider ms-text-muted">${label}</p><p class="text-lg font-bold ${color}">${val}</p></div>`;
         document.getElementById('profileStats').innerHTML =
-          stat('Filmes vistos', movies.filter(x => x._profileStatus === 'watched').length, 'text-white') +
+          stat('Filmes vistos', movies.filter(x => x._profileStatus === 'watched').length, 'ms-text-ink') +
           stat('Séries terminadas', series.filter(x => x._profileStatus === 'watched').length, 'text-emerald-300') +
           stat('Em visualização', all.filter(x => x._profileStatus === 'watching').length, 'text-amber-300') +
           stat('Episódios vistos', totalEps, 'text-indigo-300');
         const tab = state.profileTab || 'all';
         document.querySelectorAll('.profile-tab-btn').forEach(b => {
           const on = b.getAttribute('data-profile-tab') === tab;
-          b.className = 'profile-tab-btn px-2.5 py-1 rounded-lg ' + (on ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#131825] text-slate-300 border mac-border');
+          b.className = 'profile-tab-btn' + (on ? ' active' : '');
         });
       }
 

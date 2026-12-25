@@ -1,3 +1,13 @@
+# HANDOFF — MacStream v4.3.1 Fecho da Refatoração Design System (2026-12-25)
+
+## Resumo Atual (v4.3.1 — Cascata Limpa + Migração Semântica Completa)
+- **Cascata CSS determinística sem `@layer`:** removidos `@layer ms-tokens` e `@layer ms-base` de `renderer/styles/tokens.css` e `renderer/styles/base.css` para que a ordem de carregamento (`tailwind.css` → `tokens.css` → `base.css` → `components.css` → `views.css`) prevaleça sempre sobre utilitários unlayered do `tailwind.css` sem `!important`.
+- **Remoção total de `:not(#playerModal)` e da ponte legada:** `renderer/styles/editorial-theme.css` reduzido a marcador limpo (7 linhas, zero regras de especificidade de ID e zero inversões legadas).
+- **Migração semântica completa (HTML + JS):** eliminadas as classes dark hardcoded fora das zonas cinematográficas (`#playerModal`, `.ms-iptv-video-stage`, `#trailerModal`) em `renderer/index.html` (`0` residuais além dos 3 semáforos macOS; 403/403 IDs preservados) e em `iptv-render.js`, `catalog.js`, `catalog-home.js`, `catalog-grid.js`, `catalog-detail.js`, `events-settings.js`, `events-player.js`, `events.js` e `core.js`, usando novos componentes `.ms-catalog-card`, `.ms-stat-card`, `.ms-season-tab`, `.ms-mood-chip`, `.ms-modal-tab`, `.ms-epg-box`, `.ms-addon-row` e `.ms-cw-body`.
+- **Validação reforçada (`tests/e2e/suites/settings-shortcuts.js`):** asserções reais via `getComputedStyle()` em Dark e Light Mode também para cartões do catálogo, gaveta de detalhes, lista IPTV, `<select>`, bordas visíveis e isolamento `#000000` do player (`71/71` base, `50/50` suite50, `58/58` extra + auditoria Chromium `0` erros: `body 15.56:1`, `select 18.07:1`, `iptv 18.07:1`, `detailTitle 18.07:1`).
+
+---
+
 # HANDOFF — MacStream v4.3 Design System & Light/Dark UI (2026-12-25)
 
 ## Resumo Atual (v4.3 — Revolução CSS/UI)

@@ -121,7 +121,7 @@
               </div>
             </div>
             <p class="mt-1.5 text-xs font-bold text-slate-100 truncate group-hover:text-indigo-300">${esc(item.title)}</p>
-            <p class="text-[10px] text-slate-400 truncate">${esc(item.year || '')}${item.genres && item.genres[0] ? ' • ' + esc(ptG(item.genres[0])) : ''}</p>
+            <p class="text-[10px] ms-text-muted truncate">${esc(item.year || '')}${item.genres && item.genres[0] ? ' • ' + esc(ptG(item.genres[0])) : ''}</p>
           </div>`;
         bindCardQuickActions(c, item, o.ep || null);
         return c;
@@ -228,7 +228,7 @@
         // 3) Galeria padrão
         sec.innerHTML = `
           <div class="flex items-end justify-between gap-3">
-            <div><h2 class="text-sm font-bold text-white tracking-tight">${esc(title)}</h2>${subtitle ? `<p class="text-[11px] text-slate-400">${esc(subtitle)}</p>` : ''}</div>
+            <div><h2 class="text-sm font-bold ms-text-ink tracking-tight">${esc(title)}</h2>${subtitle ? `<p class="text-[11px] ms-text-muted">${esc(subtitle)}</p>` : ''}</div>
             <div class="flex items-center gap-1.5">
               <div class="row-extra flex items-center gap-1"></div>
               <button type="button" class="row-scroll-btn row-prev-btn" title="Anterior">‹</button>
@@ -285,13 +285,13 @@
           // 0) Gostos (arranque a frio)
           if (prof.cold) {
             const box = document.createElement('section');
-            box.className = 'p-4 rounded-2xl border mac-border bg-[#131825]/80 space-y-2.5';
+            box.className = 'ms-card p-4 space-y-2.5';
             const picks = lsGet('ms_taste', []) || [];
-            box.innerHTML = `<h2 class="text-sm font-bold text-white">O que costumas gostar de ver?</h2><p class="text-[11px] text-slate-400">Escolhe alguns géneros e a app começa a sugerir já. Depois aprende sozinha com o que vês.</p><div class="flex flex-wrap gap-1.5 taste-chips"></div>`;
+            box.innerHTML = `<h2 class="text-sm font-bold ms-text-ink">O que costumas gostar de ver?</h2><p class="text-[11px] ms-text-muted">Escolhe alguns géneros e a app começa a sugerir já. Depois aprende sozinha com o que vês.</p><div class="flex flex-wrap gap-1.5 taste-chips"></div>`;
             TASTE_GENRES.forEach(g => {
               const b = document.createElement('button');
               b.type = 'button';
-              b.className = 'px-3 py-1.5 rounded-xl text-xs font-medium border mac-border ' + (picks.includes(g) ? 'bg-indigo-600 text-white' : 'bg-[#0b0f19] text-slate-300 hover:text-white');
+              b.className = 'ms-mood-chip' + (picks.includes(g) ? ' active' : '');
               b.textContent = ptG(g);
               b.addEventListener('click', () => {
                 const cur = lsGet('ms_taste', []) || [];
@@ -380,17 +380,14 @@
               const b = document.createElement('button');
               b.type = 'button';
               b.title = m.label;
-              b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium border mac-border cursor-pointer transition-colors ' + (m.id === activeMood.id ? 'bg-indigo-600 text-white' : 'bg-[#131825] hover:bg-slate-800');
+              b.className = 'ms-mood-chip' + (m.id === activeMood.id ? ' active' : '');
               b.textContent = `${m.emoji} ${m.label}`;
               b.addEventListener('click', async () => {
                 if (state.home.mood === m.id) return;
                 state.home.mood = m.id;
                 extra.querySelectorAll('button').forEach(btn => {
                   const isAct = btn === b;
-                  btn.classList.toggle('bg-indigo-600', isAct);
-                  btn.classList.toggle('text-white', isAct);
-                  btn.classList.toggle('bg-[#131825]', !isAct);
-                  btn.classList.toggle('hover:bg-slate-800', !isAct);
+                  btn.classList.toggle('active', isAct);
                 });
                 const pools = await Promise.all(m.genres.flatMap(g => [fetchPool('top', 'movie', 'genre=' + encodeURIComponent(g)), fetchPool('top', 'series', 'genre=' + encodeURIComponent(g))]));
                 if (token !== state.home.token || state.home.mood !== m.id) return;
@@ -446,8 +443,8 @@
         const time = mins >= 60 ? `${Math.floor(mins / 60)}h${pad2(mins % 60)}` : `${mins} min`;
         stats.innerHTML = `
           <div class="flex items-center justify-between gap-3 flex-wrap">
-            <div><p class="text-lg font-extrabold text-white">${greetingText()} 👋</p>
-              <p class="text-[11px] text-slate-400">${recs.length ? `Esta semana: ${eps} ${eps === 1 ? 'concluído' : 'concluídos'} • ${time} a ver${fav ? ' • género favorito: ' + esc(fav) : ''}` : 'Ainda não viste nada esta semana — que tal começar hoje?'}</p></div>
+            <div><p class="text-lg font-extrabold ms-text-ink">${greetingText()} 👋</p>
+              <p class="text-[11px] ms-text-muted">${recs.length ? `Esta semana: ${eps} ${eps === 1 ? 'concluído' : 'concluídos'} • ${time} a ver${fav ? ' • género favorito: ' + esc(fav) : ''}` : 'Ainda não viste nada esta semana — que tal começar hoje?'}</p></div>
             <button id="statsSurpriseBtn" type="button" class="px-3.5 py-2 text-xs font-mono uppercase tracking-wider font-semibold" style="background:var(--ms-accent);color:#FFFFFF">Surpreende-me</button>
           </div>`;
         const statsSurprise = stats.querySelector('#statsSurpriseBtn');

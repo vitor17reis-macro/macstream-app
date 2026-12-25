@@ -13,7 +13,7 @@
         document.querySelectorAll('.res-filter-btn').forEach(btn => {
           const isAll = btn.getAttribute('data-resfilter') === 'ALL';
           btn.className = 'res-filter-btn px-2.5 py-1 rounded-lg text-[11px] mac-transition ' +
-            (isAll ? 'font-semibold bg-indigo-600 text-white' : 'font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border');
+            (isAll ? 'active' : '');
         });
 
         el.detailBackdrop.src = item.backdrop || item.poster || '';
@@ -164,7 +164,7 @@
 
       async function loadSeriesEpisodesMetadata(item) {
         state.seriesEpisodesBySeason = {};
-        el.seasonTabsList.innerHTML = '<span class="text-xs text-slate-400">A carregar temporadas...</span>';
+        el.seasonTabsList.innerHTML = '<span class="text-xs ms-text-muted">A carregar temporadas...</span>';
         el.episodesListContainer.innerHTML = '';
         const map = await getSeriesEpisodesMap(item);
         if (state.selectedItem !== item) return;
@@ -227,7 +227,7 @@
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-bold text-white truncate">${ep.episode}. ${esc(ep.title)}</p>
+                <p class="text-xs font-bold ms-text-ink truncate">${ep.episode}. ${esc(ep.title)}</p>
                 <div class="flex items-center gap-1 shrink-0">
                   ${(() => {
                     const m = ssResolveEpisodeMapping(episodes, ep.season, ep.episode, ep.title, '');
@@ -239,7 +239,7 @@
                   ${isWatched ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">✓ Visto</span>` : (ep.released && (Date.now() - new Date(ep.released).getTime()) < 14 * 864e5 && new Date(ep.released).getTime() <= Date.now() ? `<span class="px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 text-[10px] font-bold shrink-0">🆕 Novo</span>` : '')}
                 </div>
               </div>
-              <p class="text-[11px] text-slate-400 line-clamp-1 mt-0.5">${esc(ep.overview)}</p>
+              <p class="text-[11px] ms-text-muted line-clamp-1 mt-0.5">${esc(ep.overview)}</p>
             </div>
           `;
 
@@ -514,7 +514,7 @@
         el.streamsListContainer.innerHTML = `
           <div class="p-8 text-center space-y-2">
             <div class="w-7 h-7 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin mx-auto"></div>
-            <p class="text-xs text-slate-300 font-medium">A consultar os teus add-ons Stremio e legendas PT...</p>
+            <p class="text-xs ms-text-ink-2 font-medium">A consultar os teus add-ons Stremio e legendas PT...</p>
           </div>
         `;
 
@@ -643,7 +643,7 @@
 
           const packBadge = st.isPack
             ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-semibold" title="Season Pack: descarrega apenas este episódio">📦 Pack (só 1 ep)</span>'
-            : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-white/10 text-[10px] font-semibold">🎬 Episódio único</span>' : '');
+            : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded ms-badge text-[10px] font-semibold">🎬 Episódio único</span>' : '');
 
           const card = document.createElement('div');
           card.className = `ms-stream-card space-y-2 group ${inCache ? 'border-emerald-500/45' : ''}`;
@@ -652,24 +652,24 @@
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${resColor}">${esc(st.resolution)}</span>
-                <span class="text-[11px] font-bold text-slate-200">${esc(st.addon)}</span>
+                <span class="text-[11px] font-bold ms-text-ink">${esc(st.addon)}</span>
                 ${inCache ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">⚡ Em Cache</span>' : ''}
                 ${st._tag ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 text-[10px] font-semibold">${esc(st._tag)}</span>` : ''}
                 ${packBadge}
                 ${st.hdr ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-semibold">${esc(st.hdr)}</span>` : ''}
-                ${st.codec ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">${esc(st.codec)}</span>` : ''}
+                ${st.codec ? `<span class="px-1.5 py-0.5 rounded ms-badge text-[10px] font-mono">${esc(st.codec)}</span>` : ''}
                 ${st.subPtLabel ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${st.subPtMatch === 'exact' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-blue-500/15 text-blue-300 border-blue-500/30'}">${esc(st.subPtLabel)}</span>` : ''}
                 ${/HEVC|x265/i.test(st.codec || '') || st.resolution === '4K' ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold" title="Ficheiro pesado de descodificar: o Mac pode aquecer">⚠ Aquece o Mac</span>' : ''}
               </div>
               <div class="flex items-center gap-2 font-mono text-[11px] shrink-0">
                 ${st.seeders != null ? `<span class="${st.seeders < 3 ? 'text-rose-400' : (st.seeders >= 50 ? 'text-emerald-300' : 'text-emerald-400')} font-semibold" title="Segundo o índice de fontes — o número real ligado costuma ser menor">${st.seeders >= 50 ? '🔥' : (st.seeders < 3 ? '💀' : '👤')} ${st.seeders}</span>` : ''}
-                <span class="text-slate-400">💾 ${esc(st.size)}</span>
+                <span class="ms-text-muted">💾 ${esc(st.size)}</span>
               </div>
             </div>
-            <p class="text-[11px] text-slate-300 line-clamp-2 leading-relaxed group-hover:text-white">${esc(st.title)}</p>
+            <p class="text-[11px] ms-text-ink-2 line-clamp-2 leading-relaxed">${esc(st.title)}</p>
             <div class="flex items-center justify-between pt-1 gap-2">
-              <span class="text-[10px] font-mono text-indigo-400">${esc(hint)}</span>
-              <span class="text-xs font-bold text-indigo-300 group-hover:translate-x-0.5 mac-transition">▶ Ver</span>
+              <span class="text-[10px] font-mono ms-text-muted">${esc(hint)}</span>
+              <span class="text-xs font-bold ms-text-accent group-hover:translate-x-0.5 mac-transition">▶ Ver</span>
             </div>
           `;
 

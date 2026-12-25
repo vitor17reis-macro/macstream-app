@@ -364,9 +364,9 @@ function bindCineAndPlayerEvents() {
         document.querySelectorAll('.res-filter-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             document.querySelectorAll('.res-filter-btn').forEach(b => {
-              b.className = 'res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition';
+              b.className = 'res-filter-btn';
             });
-            btn.className = 'res-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white mac-transition';
+            btn.className = 'res-filter-btn active';
             state.activeResFilter = btn.getAttribute('data-resfilter');
             renderScrapedStreamsList();
           });
@@ -375,8 +375,8 @@ function bindCineAndPlayerEvents() {
           el.streamsPtSubFilterBtn.addEventListener('click', () => {
             state.streamsPtOnly = !state.streamsPtOnly;
             el.streamsPtSubFilterBtn.className = state.streamsPtOnly
-              ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600/90 text-white border border-emerald-400/50 mac-transition'
-              : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border mac-transition';
+              ? 'ms-btn ms-btn-ok text-[11px] px-2.5 py-1'
+              : 'res-filter-btn';
             el.streamsPtSubFilterBtn.setAttribute('aria-pressed', state.streamsPtOnly ? 'true' : 'false');
             renderScrapedStreamsList();
           });

@@ -97,8 +97,7 @@
           document.querySelectorAll('[data-cine-pill]').forEach(p => {
             const isAct = p.getAttribute('data-cine-pill') === activeNav;
             p.classList.toggle('active', isAct);
-            p.classList.toggle('text-white', isAct);
-            p.classList.toggle('text-slate-200', !isAct);
+            p.classList.toggle('active', isAct);
           });
         };
         document.querySelectorAll('[data-cine-pill]').forEach(pill => {
@@ -714,15 +713,15 @@
         el.tabXtreamLoginBtn.addEventListener('click', () => {
           el.xtreamForm.classList.remove('hidden');
           el.m3uImportPanel.classList.add('hidden');
-          el.tabXtreamLoginBtn.className = 'pb-2.5 px-2 text-xs font-semibold border-b-2 border-indigo-500 text-indigo-400';
-          el.tabM3uImportBtn.className = 'pb-2.5 px-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+          el.tabXtreamLoginBtn.className = 'ms-modal-tab active';
+          el.tabM3uImportBtn.className = 'ms-modal-tab';
         });
 
         el.tabM3uImportBtn.addEventListener('click', () => {
           el.xtreamForm.classList.add('hidden');
           el.m3uImportPanel.classList.remove('hidden');
-          el.tabM3uImportBtn.className = 'pb-2.5 px-2 text-xs font-semibold border-b-2 border-indigo-500 text-indigo-400';
-          el.tabXtreamLoginBtn.className = 'pb-2.5 px-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+          el.tabM3uImportBtn.className = 'ms-modal-tab active';
+          el.tabXtreamLoginBtn.className = 'ms-modal-tab';
         });
 
         el.xtreamForm.addEventListener('submit', syncXtreamServer);

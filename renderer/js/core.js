@@ -643,7 +643,7 @@
         if (el.toastBanner) {
           el.toastBanner.classList.remove(
             'hidden',
-            'border-indigo-500/40', 'bg-slate-900/95',
+            'border-indigo-500/40',
             'border-emerald-500/50', 'bg-emerald-950/90',
             'border-amber-500/50', 'bg-amber-950/90',
             'border-rose-500/50', 'bg-rose-950/90'
@@ -655,7 +655,7 @@
           } else if (type === 'error') {
             el.toastBanner.classList.add('border-rose-500/50', 'bg-rose-950/90');
           } else {
-            el.toastBanner.classList.add('border-indigo-500/40', 'bg-slate-900/95');
+            el.toastBanner.classList.add('border-indigo-500/40');
           }
         }
         clearTimeout(showToast._timer);
@@ -880,8 +880,8 @@
           el.iptvWorkspaceView.classList.remove('hidden');
           el.toggleIptvSidebarBtn.classList.remove('hidden');
 
-          el.switchModeIptvBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-sm mac-transition flex items-center gap-1.5';
-          el.switchModeCineBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white mac-transition flex items-center gap-1.5';
+          el.switchModeIptvBtn.className = 'ms-nav-tab active flex items-center gap-1.5';
+          el.switchModeCineBtn.className = 'ms-nav-tab flex items-center gap-1.5';
           clearInterval(state.home.heroTimer);
 
           const initIptvUi = () => {
@@ -961,8 +961,8 @@
           el.cineWorkspaceView.classList.remove('hidden');
           el.toggleIptvSidebarBtn.classList.add('hidden');
 
-          el.switchModeCineBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm mac-transition flex items-center gap-1.5';
-          el.switchModeIptvBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white mac-transition flex items-center gap-1.5';
+          el.switchModeCineBtn.className = 'ms-nav-tab active flex items-center gap-1.5';
+          el.switchModeIptvBtn.className = 'ms-nav-tab flex items-center gap-1.5';
           renderAllSections();
           restartHeroTimer();
           if (document.pictureInPictureElement !== el.iptvPrimaryVideo && typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();

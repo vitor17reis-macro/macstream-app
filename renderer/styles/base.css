@@ -3,82 +3,80 @@
    Reset, Typography, Scrollbars, Video Subtitles & Intel UHD 617 Performance
    ========================================================================== */
 
-@layer ms-base {
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
 
-  html,
-  body {
-    margin: 0;
-    padding: 0;
-    background-color: var(--ms-bg);
-    color: var(--ms-ink);
-    font-family: var(--ms-font-sans);
-    overflow: hidden;
-    user-select: none;
-    transition: background-color 160ms ease, color 160ms ease;
-  }
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--ms-bg);
+  color: var(--ms-ink);
+  font-family: var(--ms-font-sans);
+  overflow: hidden;
+  user-select: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
 
-  /* Signature 2px Vermilion editorial top hairline */
-  body::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--ms-accent);
-    z-index: 9999;
-    pointer-events: none;
-  }
+/* Signature 2px Vermilion editorial top hairline */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ms-accent);
+  z-index: 9999;
+  pointer-events: none;
+}
 
-  /* Crisp macOS tactile button feedback */
-  button {
-    font-family: inherit;
-  }
-  button:active:not(:disabled) {
-    transform: scale(0.98);
-  }
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible,
-  summary:focus-visible {
-    outline: 2px solid var(--ms-focus-ring);
-    outline-offset: 2px;
-  }
+/* Crisp macOS tactile button feedback */
+button {
+  font-family: inherit;
+}
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ms-focus-ring);
+  outline-offset: 2px;
+}
 
-  /* Native form controls inherit active theme cleanly */
-  select,
-  select option {
-    background-color: var(--ms-surface-2);
-    color: var(--ms-ink);
-  }
+/* Native form controls inherit active theme cleanly */
+select,
+select option {
+  background-color: var(--ms-surface-2);
+  color: var(--ms-ink);
+}
 
-  input[type="range"] {
-    accent-color: var(--ms-accent);
-  }
+input[type="range"] {
+  accent-color: var(--ms-accent);
+}
 
-  /* Ultra-thin macOS Scrollbars */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--ms-scroll-thumb);
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--ms-scroll-thumb-hover);
-  }
+/* Ultra-thin macOS Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ms-scroll-thumb);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ms-scroll-thumb-hover);
 }
 
 /* Keyframes */
