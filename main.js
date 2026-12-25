@@ -30,16 +30,46 @@ function boundsVisible(b) {
   return screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y < a.y + a.height - 80 && b.y + b.height > a.y + 40; });
 }
 
+const TRUSTED_APP_PATH = (() => {
+  const p = path.join(__dirname, 'renderer', 'index.html');
+  try { return fs.realpathSync(p); } catch (e) { return p; }
+})();
+const TRUSTED_APP_URL = pathToFileURL(TRUSTED_APP_PATH).href;
+function isTrustedAppUrl(rawUrl) {
+  try {
+    const raw = typeof rawUrl === 'string' ? rawUrl : '';
+    if (!raw) return false;
+    const clean = raw.split('#')[0].split('?')[0];
+    if (clean === TRUSTED_APP_URL) return true;
+    if (!clean.startsWith('file://')) return false;
+    const senderPath = decodeURIComponent(new URL(clean).pathname);
+    return senderPath.normalize('NFC').toLowerCase() === TRUSTED_APP_PATH.normalize('NFC').toLowerCase();
+  } catch (e) {
+    return false;
+  }
+}
+function isTrustedIpcSender(event) {
+  try {
+    if (!event || !event.senderFrame || !event.sender) return false;
+    if (event.senderFrame !== event.sender.mainFrame) return false;
+    return isTrustedAppUrl(event.senderFrame.url);
+  } catch (e) {
+    return false;
+  }
+}
+
 let awakeId = null;
-ipcMain.on('keep-awake', (_e, on) => {
+ipcMain.on('keep-awake', (e, on) => {
+  if (!isTrustedIpcSender(e)) return;
   if (on && awakeId === null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
   else if (!on && awakeId !== null) { try { powerSaveBlocker.stop(awakeId); } catch (x) {} awakeId = null; }
 });
-ipcMain.handle('cache-size', () => session.defaultSession.getCacheSize().catch(() => 0));
-ipcMain.handle('cache-clear', () => session.defaultSession.clearCache().then(() => true).catch(() => false));
+ipcMain.handle('cache-size', (e) => isTrustedIpcSender(e) ? session.defaultSession.getCacheSize().catch(() => 0) : 0);
+ipcMain.handle('cache-clear', (e) => isTrustedIpcSender(e) ? session.defaultSession.clearCache().then(() => true).catch(() => false) : false);
 
 const SECRET_PREFIX = 'enc:v1:';
 ipcMain.on('secret-encrypt', (e, plain) => {
+  if (!isTrustedIpcSender(e)) { e.returnValue = ''; return; }
   try {
     const str = typeof plain === 'string' ? plain : '';
     if (!str || str.startsWith(SECRET_PREFIX)) { e.returnValue = str; return; }
@@ -51,6 +81,7 @@ ipcMain.on('secret-encrypt', (e, plain) => {
   e.returnValue = typeof plain === 'string' ? plain : '';
 });
 ipcMain.on('secret-decrypt', (e, payload) => {
+  if (!isTrustedIpcSender(e)) { e.returnValue = ''; return; }
   try {
     const str = typeof payload === 'string' ? payload : '';
     if (!str) { e.returnValue = ''; return; }
@@ -218,6 +249,26 @@ function createWindow() {
 
 app.whenReady().then(() => {
   try {
+    const isTrustedPermissionOrigin = (wc, reqUrl) => {
+      const candidate = reqUrl || (wc && wc.mainFrame ? wc.mainFrame.url : '');
+      return candidate === 'file://' || isTrustedAppUrl(candidate);
+    };
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+      if (permission === 'fullscreen') return callback(true);
+      if (permission === 'clipboard-sanitized-write') {
+        return callback(isTrustedPermissionOrigin(wc, details && details.requestingUrl));
+      }
+      callback(false);
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+      if (permission === 'fullscreen') return true;
+      if (permission === 'clipboard-sanitized-write') {
+        return isTrustedPermissionOrigin(wc, requestingOrigin);
+      }
+      return false;
+    });
+  } catch (e) {}
+  try {
     app.configureHostResolver({
       enableBuiltInResolver: true,
       secureDnsMode: 'automatic',
@@ -229,10 +280,11 @@ app.whenReady().then(() => {
   const backupsDir = path.join(app.getPath('userData'), 'backups');
   try { fs.mkdirSync(episodeCacheDir, { recursive: true }); } catch (e) {}
 
-  ipcMain.on('engine-url', (e) => { e.returnValue = `http://127.0.0.1:11471/${engineToken}`; });
-  ipcMain.on('app-version', (e) => { e.returnValue = app.getVersion(); });
-  ipcMain.on('cache-dir', (e) => { e.returnValue = episodeCacheDir; });
+  ipcMain.on('engine-url', (e) => { e.returnValue = isTrustedIpcSender(e) ? `http://127.0.0.1:11471/${engineToken}` : ''; });
+  ipcMain.on('app-version', (e) => { e.returnValue = isTrustedIpcSender(e) ? app.getVersion() : ''; });
+  ipcMain.on('cache-dir', (e) => { e.returnValue = isTrustedIpcSender(e) ? episodeCacheDir : ''; });
   ipcMain.on('save-user-state-sync', (e, payloadStr) => {
+  if (!isTrustedIpcSender(e)) { e.returnValue = false; return; }
     try {
       if (typeof payloadStr === 'string' && payloadStr.length < 10000000) {
         const userStatePath = path.join(episodeCacheDir, 'user-state.json');
@@ -245,7 +297,8 @@ app.whenReady().then(() => {
     } catch (err) {}
     e.returnValue = false;
   });
-  ipcMain.handle('open-backups-folder', async () => {
+  ipcMain.handle('open-backups-folder', async (e) => {
+    if (!isTrustedIpcSender(e)) return false;
     try {
       fs.mkdirSync(backupsDir, { recursive: true });
       await shell.openPath(backupsDir);
@@ -289,7 +342,8 @@ app.whenReady().then(() => {
     }
     return null;
   }
-  ipcMain.handle('icloud-backup-info', () => {
+  ipcMain.handle('icloud-backup-info', (e) => {
+    if (!isTrustedIpcSender(e)) return { available: false };
     try {
       const info = resolveCloudBackupDir();
       const latest = info.dir ? findLatestCloudBackupFile(info.dir) : null;
@@ -302,7 +356,8 @@ app.whenReady().then(() => {
       };
     } catch (e) { return { available: false, isICloud: false, dir: '', latestFile: null, latestMtime: 0 }; }
   });
-  ipcMain.handle('icloud-choose-folder', async () => {
+  ipcMain.handle('icloud-choose-folder', async (e) => {
+    if (!isTrustedIpcSender(e)) return { ok: false, error: 'forbidden' };
     try {
       const info = resolveCloudBackupDir();
       const defaultPath = info.dir && fs.existsSync(info.dir) ? info.dir : app.getPath('home');
@@ -317,7 +372,8 @@ app.whenReady().then(() => {
       return { ok: true, dir };
     } catch (e) { return { ok: false, error: e && e.message ? e.message : 'Erro ao escolher pasta.' }; }
   });
-  ipcMain.handle('icloud-export-backup', (_ev, payload) => {
+  ipcMain.handle('icloud-export-backup', (ev, payload) => {
+    if (!isTrustedIpcSender(ev)) return { ok: false, error: 'forbidden' };
     try {
       const info = resolveCloudBackupDir();
       if (!info.available || !info.dir) {
@@ -349,7 +405,8 @@ app.whenReady().then(() => {
       return { ok: false, error: e && e.message ? e.message : 'Falha ao guardar no iCloud.' };
     }
   });
-  ipcMain.handle('icloud-restore-backup', () => {
+  ipcMain.handle('icloud-restore-backup', (e) => {
+    if (!isTrustedIpcSender(e)) return { ok: false, error: 'forbidden' };
     try {
       const info = resolveCloudBackupDir();
       if (!info.dir) return { ok: false, error: 'Nenhuma pasta iCloud/Cloud configurada.' };
@@ -394,6 +451,10 @@ app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const h = details.requestHeaders || {};
     const u = details.url || '';
+    if (u.startsWith('https://www.youtube-nocookie.com/') || u.startsWith('https://www.youtube.com/') || u.includes('googlevideo.com/')) {
+      if (u.includes('/embed/')) h['Referer'] = 'https://macstream.app/';
+      return callback({ requestHeaders: h });
+    }
     if (u.startsWith('http://127.0.0.1:11471/')) {
       if (!h.Origin && !h.origin) h.Origin = 'null';
       h['X-MacStream'] = '1';

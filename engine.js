@@ -1,5 +1,12 @@
 'use strict';
-// Motor de streaming P2P MacStream v3.0 (TCP + uTP + DHT + Cache Persistente Isolada + Fast Seek Direto em Disco + Auto-Remux MP4 + Calibração de Áudio)
+const { createMediaProbeHelpers } = require("./engine/media-probe");
+const { createTorrentLifecycle } = require("./engine/torrent-lifecycle");
+const { createHttpRouter } = require("./engine/http-router");
+const { createAudioProbeHelpers } = require("./engine/audio-probe");
+const { createVadProbeHelpers } = require("./engine/vad-probe");
+const { createWhisperAnchorHelpers } = require("./engine/whisper-anchor");
+const { createDiskServeHelpers } = require('./engine/disk-serve');
+// Motor de streaming P2P MacStream v4.0 (TCP + uTP + DHT + Cache Persistente Isolada + Fast Seek Direto em Disco + Auto-Remux MP4 + Calibração de Áudio)
 const http = require('http');
 const https = require('https');
 const dns = require('dns');
@@ -9,7 +16,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const WebTorrent = require('webtorrent');
+let WebTorrent = null;
 
 const VIDEO_RE = /\.(mp4|m4v|webm|mov|mkv|avi|ogv|ts|m2ts)$/i;
 const SUB_FILE_RE = /\.(srt|vtt|ass|ssa)$/i;
@@ -141,6 +148,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   const CACHE_STATE_PATH = path.join(DL_DIR, 'cache-state.json');
   const {
     USER_STATE_PATH,
+    BACKUP_NAME_RE,
     listAutoBackups,
     hasMeaningfulUserState,
     sanitizeUserStateObject,
@@ -150,9 +158,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     sanitizeStateMap,
     saveUserStateToDisk
   } = createUserStateStore({ dlDir: DL_DIR, backupDir: BACKUP_DIR, maxAutoBackups: MAX_AUTO_BACKUPS });
-  const MAX_CACHED_EPISODES = 5;
+  const MAX_CACHED_EPISODES = 6;
   const MAX_VIDEO_FILE_BYTES = 35 * 1024 * 1024 * 1024;
-  const MAX_TOTAL_CACHE_BYTES = 12 * 1024 * 1024 * 1024;
+  const MAX_TOTAL_CACHE_BYTES = 16 * 1024 * 1024 * 1024;
   const MIN_FREE_DISK_BYTES = 10 * 1024 * 1024 * 1024;
   const LOW_DISK_CACHE_LIMIT_BYTES = 4 * 1024 * 1024 * 1024;
   const cacheManifest = { items: {}, primaryHash: null, preloadHash: null };
@@ -189,7 +197,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     try {
       const activeHashes = new Set(Object.values(cacheManifest.items).map(x => String(x.infoHash || '').toLowerCase()).filter(Boolean));
       for (const ent of fs.readdirSync(DL_DIR)) {
-        if (ent === 'cache-state.json' || ent === 'user-state.json' || ent === '_backups' || ent.endsWith('.tmp')) continue;
+        if (ent === 'cache-state.json' || ent === 'user-state.json' || ent === '_backups' || ent === '_models' || ent.endsWith('.tmp')) continue;
         const hashMatch = ent.match(/^([a-f0-9]{40})/i);
         if (hashMatch && activeHashes.has(hashMatch[1].toLowerCase())) continue;
         try { fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true }); } catch (e) {}
@@ -197,7 +205,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       invalidateDirSizeCache();
     } catch (e) {}
   }
-  pruneOrphanCacheFiles();
+  setTimeout(() => { try { pruneOrphanCacheFiles(); } catch (e) {} }, 3500).unref();
 
   let startupRemuxTimer = null;
   if (!isAnyTestDir && ffmpegPath) {
@@ -303,8 +311,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         }
       } catch (e) {}
     }
-    // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora
-    if (cacheManifest.primaryHash && h !== cacheManifest.primaryHash) return;
+    // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora (nem noutro ep do mesmo Season Pack)
+    if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey) return;
+    if (!cacheManifest.primaryKey && cacheManifest.primaryHash && h !== cacheManifest.primaryHash) return;
     if (remuxProcs.has(key)) return;
     const cachedTracks = tracksCache[key];
     const nameHasIncompatAudio = /\b(eac3|ddp|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(fileName || localPath || '');
@@ -333,7 +342,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-threads', '2',
+      '-threads', '1',
       '-fflags', '+genpts+discardcorrupt',
       '-i', localPath,
       '-map', '0:v:0', '-map', '0:a:0?',
@@ -343,6 +352,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     args.push('-avoid_negative_ts', 'make_zero', '-max_muxing_queue_size', '1024', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', tmpPath);
 
     const p = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    try { if (p && p.pid && typeof os.setPriority === 'function') os.setPriority(p.pid, 10); } catch (e) {}
     remuxProcs.set(key, p);
     let remuxErrTail = '';
     if (p.stderr) {
@@ -378,18 +388,28 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   let client = null;
-  pruneOrphanPackFiles();
+  setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500).unref();
   let batteryMode = false;
   function getClient() {
+    if (!WebTorrent) WebTorrent = require('webtorrent');
     if (!client) {
-      client = new WebTorrent({ maxConns: 100 });
+      client = new WebTorrent({ maxConns: 200 });
       client.on('error', (e) => console.error('[engine] erro WebTorrent:', e && e.message));
     }
     return client;
   }
 
-  function evictCacheEntry(hashOrKey, specificFileIdx) {
+  function evictCacheEntry(hashOrKey, specificFileIdx, opts = {}) {
     if (!hashOrKey) return;
+    const asyncDisk = Boolean(opts && opts.asyncDisk);
+    const removePath = (p, recursive = false) => {
+      if (!p) return;
+      if (asyncDisk && fs.promises && typeof fs.promises.rm === 'function') {
+        fs.promises.rm(p, { recursive, force: true }).catch(() => {});
+      } else {
+        try { fs.rmSync(p, { recursive, force: true }); } catch (e) {}
+      }
+    };
     const raw = String(hashOrKey).toLowerCase();
     const h = raw.includes(':') ? raw.split(':')[0] : raw;
     const targetIdx = specificFileIdx !== undefined ? specificFileIdx : (raw.includes(':') ? parseInt(raw.split(':')[1], 10) : undefined);
@@ -415,14 +435,15 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           }
         }
         if (entry.remuxMp4Path && entry.remuxMp4Path !== entry.localPath) {
-          try { fs.rmSync(entry.remuxMp4Path, { force: true }); } catch (e) {}
+          removePath(entry.remuxMp4Path, false);
         }
         const localToRemove = entry.localPath;
         delete cacheManifest.items[k];
+        if (cacheManifest.primaryKey === k) cacheManifest.primaryKey = null;
         if (localToRemove) {
           const sharedElsewhere = Object.values(cacheManifest.items).some(other => other && other.localPath === localToRemove);
           if (!sharedElsewhere) {
-            try { fs.rmSync(localToRemove, { force: true }); } catch (e) {}
+            removePath(localToRemove, false);
           }
         }
       }
@@ -444,16 +465,19 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
       try {
         const tDir = path.join(DL_DIR, h);
-        if (fs.existsSync(tDir)) fs.rmSync(tDir, { recursive: true, force: true });
+        if (fs.existsSync(tDir)) removePath(tDir, true);
       } catch (e) {}
       try {
         for (const f of fs.readdirSync(DL_DIR)) {
           if (f.toLowerCase().startsWith(h + '_')) {
-            fs.rmSync(path.join(DL_DIR, f), { force: true });
+            removePath(path.join(DL_DIR, f), false);
           }
         }
       } catch (e) {}
-      if (cacheManifest.primaryHash === h) cacheManifest.primaryHash = null;
+      if (cacheManifest.primaryHash === h) {
+        cacheManifest.primaryHash = null;
+        cacheManifest.primaryKey = null;
+      }
       if (cacheManifest.preloadHash === h) cacheManifest.preloadHash = null;
     }
     invalidateDirSizeCache();
@@ -475,7 +499,22 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   function pruneOrphanPackFiles() {
     let removed = 0;
     try {
-      if (!fs.existsSync(DL_DIR)) return 0;
+      // Remove entradas do manifesto presas a 0% há mais de 2 horas
+      const staleCutoff = Date.now() - 2 * 60 * 60 * 1000;
+      let manifestChanged = false;
+      for (const [k, it] of Object.entries(cacheManifest.items)) {
+        if (!it || it.completed || k === cacheManifest.primaryKey) continue;
+        const pct = typeof it.progress === 'number' ? it.progress : 0;
+        const updated = it.updatedAt || 0;
+        if (pct <= 0.005 && updated > 0 && updated < staleCutoff) {
+          delete cacheManifest.items[k];
+          manifestChanged = true;
+          removed++;
+        }
+      }
+      if (manifestChanged) saveCacheManifest();
+
+      if (!fs.existsSync(DL_DIR)) return removed;
       const keepPathsByHash = new Map();
       for (const it of Object.values(cacheManifest.items)) {
         if (!it || !it.infoHash) continue;
@@ -518,9 +557,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     } catch (e) {}
     return removed;
   }
+  try { pruneOrphanPackFiles(); } catch (e) {}
 
   // Mantém até MAX_CACHED_EPISODES episódios na cache (ou reduz se o SSD tiver < 10 GB livres)
-  function enforceCachePolicy(activeHash, keepPreloadHash = null) {
+  function enforceCachePolicy(activeHash, keepPreloadHash = null, opts = {}) {
     const freeBytes = getDiskFreeBytes(DL_DIR);
     const lowDisk = typeof freeBytes === 'number' && freeBytes < MIN_FREE_DISK_BYTES;
     const effectiveMaxEpisodes = lowDisk ? 2 : MAX_CACHED_EPISODES;
@@ -535,9 +575,20 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const allKeys = Object.keys(cacheManifest.items);
     const keepKeys = new Set();
 
+    // Protege sempre o episódio ativo atual; o preload só é protegido se não for uma troca para outra série
+    const activeEntry = act ? getCacheEntry(act) : null;
+    const preloadEntry = pre ? getCacheEntry(pre) : null;
+    const preloadMatchesActiveSeries = Boolean(
+      activeEntry && preloadEntry &&
+      activeEntry.imdbId && preloadEntry.imdbId &&
+      activeEntry.imdbId === preloadEntry.imdbId
+    );
     allKeys.forEach(k => {
       const it = cacheManifest.items[k];
-      if (it && (it.infoHash === act || it.infoHash === pre)) keepKeys.add(k);
+      if (!it) return;
+      if (it.infoHash === act || (it.infoHash === pre && (!act || preloadMatchesActiveSeries))) {
+        keepKeys.add(k);
+      }
     });
 
     let totalKeepBytes = 0;
@@ -545,7 +596,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
     if (keepKeys.size < effectiveMaxEpisodes) {
       const remaining = allKeys
-        .filter(k => !keepKeys.has(k))
+        .filter(k => {
+          if (keepKeys.has(k)) return false;
+          const it = cacheManifest.items[k];
+          if (!it) return false;
+          const hasDisk = Boolean(it.localPath && fs.existsSync(it.localPath));
+          if (!it.completed && !(Number(it.progress) > 0.005) && !hasDisk) return false;
+          return true;
+        })
         .sort((a, b) => {
           const ia = cacheManifest.items[a] || {};
           const ib = cacheManifest.items[b] || {};
@@ -565,7 +623,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
     for (const k of allKeys) {
       if (!keepKeys.has(k)) {
-        evictCacheEntry(k);
+        evictCacheEntry(k, undefined, opts);
       }
     }
 
@@ -591,7 +649,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     }
     if (act) cacheManifest.primaryHash = act;
-    pruneOrphanPackFiles();
+    setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500).unref();
     saveCacheManifest();
   }
 
@@ -652,27 +710,60 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     return candidates.map(({ fileIdx, name, length }) => ({ fileIdx, name, length }));
   }
 
-  function prioritizeFilePieces(torrent, file, byteOffset = 0, windowBytes = 2048 * 1024) {
+  function clearTorrentSelections(torrent) {
+    if (!torrent) return;
+    if (Array.isArray(torrent._selections)) torrent._selections.length = 0;
+    if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
+    try { torrent.deselect(0, torrent.pieces.length - 1, false); } catch (e) {}
+  }
+
+  function prioritizeFilePieces(torrent, file, byteOffset = 0, windowBytes = 16 * 1024 * 1024) {
     if (!torrent || !file || !torrent.pieces) return;
     try {
       const per = torrent.pieceLength || 262144;
       const fStart = Number.isInteger(file._startPiece) ? file._startPiece : Math.floor((file.offset || 0) / per);
       const fEnd = Number.isInteger(file._endPiece) ? file._endPiece : Math.floor(((file.offset || 0) + file.length - 1) / per);
+      const pCur = Math.max(fStart, Math.min(fEnd, Math.floor(((file.offset || 0) + Math.max(0, byteOffset)) / per)));
+      torrent._activeReadOffset = Math.max(0, byteOffset);
 
-      if (byteOffset === 0) {
-        const headCount = Math.max(2, Math.min(8, Math.ceil((2048 * 1024) / per)));
-        try { torrent.critical(fStart, Math.min(fEnd, fStart + headCount)); } catch (e) {}
+      let firstMissing = pCur;
+      while (firstMissing <= fEnd && torrent.bitfield && torrent.bitfield.get(firstMissing)) {
+        firstMissing++;
+      }
+      if (firstMissing > fEnd) return;
+
+      // Regra única: o episódio inteiro fica selecionado (todos os peers trabalham em paralelo)
+      // e as peças junto ao cursor de leitura são marcadas como críticas (pedidas primeiro).
+      const isPrimary = !cacheManifest.primaryHash || (torrent.infoHash && torrent.infoHash.toLowerCase() === cacheManifest.primaryHash);
+      const rangeKey = `${fStart}:${fEnd}`;
+      if (torrent._fullFileSelectedKey !== rangeKey) {
+        torrent._fullFileSelectedKey = rangeKey;
+        try { torrent.select(fStart, fEnd, isPrimary ? 1 : 0, false); } catch (e) {}
+      }
+
+      const critCount = Math.max(2, Math.min(24, Math.ceil(Math.max(16 * 1024 * 1024, windowBytes) / per)));
+      try { torrent.critical(firstMissing, Math.min(fEnd, firstMissing + critCount - 1)); } catch (e) {}
+      if (byteOffset === 0 && /\.(mp4|m4v|mov)$/i.test(file.name || '')) {
         try { torrent.critical(Math.max(fStart, fEnd - 1), fEnd); } catch (e) {}
-      } else if (byteOffset > 0 && byteOffset < file.length) {
-        const p0 = Math.max(fStart, Math.floor(((file.offset || 0) + byteOffset) / per));
-        const p1 = Math.min(fEnd, p0 + Math.max(2, Math.min(8, Math.ceil(windowBytes / per))));
-        try { torrent.critical(p0, p1); } catch (e) {}
+      }
+
+      // Avança automaticamente a cabeça prioritária (sem desselecionar o resto do episódio!)
+      if (isPrimary && !torrent._msSlidingHooked) {
+        torrent._msSlidingHooked = true;
+        let lastSlideAt = 0;
+        torrent.on('download', () => {
+          const now = Date.now();
+          if (now - lastSlideAt < 400) return;
+          lastSlideAt = now;
+          const activeFile = torrent.files && torrent.files[torrent._selectedFileIdx || 0];
+          if (activeFile) prioritizeFilePieces(torrent, activeFile, torrent._activeReadOffset || 0, 16 * 1024 * 1024);
+        });
       }
     } catch (e) {}
   }
 
   const activePumps = new Map();
-  function startReadAheadPump(infoHash, file, startByte = 0, spanBytes = 2 * 1024 * 1024) {
+  function startReadAheadPump(infoHash, file, startByte = 0, spanBytes = 16 * 1024 * 1024) {
     if (!file) return;
     const pumpKey = `${infoHash}:${startByte > 0 ? 'seek' : 'head'}`;
     if (activePumps.has(pumpKey)) {
@@ -692,7 +783,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       sHead.on('data', () => {});
       sHead.on('end', clean);
       sHead.on('error', clean);
-      setTimeout(clean, 15000);
+      setTimeout(clean, 30000);
     } catch (e) {}
   }
 
@@ -748,7 +839,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         const cur = findExistingTorrent(c, hash);
         if (cur && !cur.ready) {
           try { cur.destroy({ destroyStore: false }); } catch (e) {}
-          const nt = c.add(buf, { path: tPath, announce: savedAnnounce });
+          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true });
           savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) {} });
           nt.once('ready', () => kickTorrentWires(nt));
         }
@@ -769,6 +860,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     }
     t.on('wire', (wire) => {
       try {
+        if (typeof wire.setTimeout === 'function') wire.setTimeout(10000);
         if (t.ready) {
           wire.interested();
           if (typeof t._updateWire === 'function') t._updateWire(wire);
@@ -876,397 +968,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
   const activeAltMap = new Map();
 
-  async function startTorrent(magnet, fileIdx, altMagnets = [], season, episode, meta = {}) {
-    const c = getClient();
-    const reqHash = extractInfoHash(magnet);
-
-    // 1. CURTO-CIRCUITO DE CACHE EM DISCO: Se o episódio pedido já está 100% descarregado em disco,
-    // serve-o IMEDIATAMENTE do disco sem esperar por peers e SEM NUNCA lançar altMagnets que o possam substituir!
-    if (reqHash) {
-      const cachedEntry = getCacheEntry(reqHash, fileIdx, season, episode, meta.imdbId);
-      if (cachedEntry && cachedEntry.completed && cachedEntry.localPath && fs.existsSync(cachedEntry.localPath)) {
-        const sameImdb = !cachedEntry.imdbId || !meta.imdbId || cachedEntry.imdbId === meta.imdbId;
-        const noEpConflict = !(Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(cachedEntry.name || cachedEntry.localPath, season, episode));
-        const sizeOk = isDiskFileTrulyComplete(cachedEntry.localPath, cachedEntry.length, null, cachedEntry.completed);
-        if (!sizeOk && cachedEntry.completed) {
-          cachedEntry.completed = false;
-          cachedEntry.progress = 0;
-          saveCacheManifest();
-        }
-
-        if (sameImdb && noEpConflict && sizeOk) {
-          // Pausa outros torrents no enxame sem apagar nada do disco (destroyStore: false)
-          for (const t of [...c.torrents]) {
-            const th = t.infoHash ? t.infoHash.toLowerCase() : '';
-            if (th !== reqHash && th !== cacheManifest.preloadHash) {
-              try {
-                if (hasAnyCacheForHash(th)) t.destroy({ destroyStore: false });
-                else t.destroy({ destroyStore: true });
-              } catch (e) {}
-            }
-          }
-          cachedEntry.updatedAt = Date.now();
-          cachedEntry.progress = 1;
-          enforceCachePolicy(reqHash, cacheManifest.preloadHash);
-          releaseDownloadThrottle(findExistingTorrent(c, reqHash));
-          triggerAutoRemuxIfNeeded(reqHash, cachedEntry.fileIdx || 0, cachedEntry.localPath, cachedEntry.name);
-          const remuxReady = Boolean(cachedEntry.remuxReady && cachedEntry.remuxMp4Path && fs.existsSync(cachedEntry.remuxMp4Path));
-          return {
-            ok: true,
-            infoHash: reqHash,
-            fileIdx: cachedEntry.fileIdx || 0,
-            name: cachedEntry.name || path.basename(cachedEntry.localPath),
-            length: cachedEntry.length || fs.statSync(cachedEntry.localPath).size,
-            progress: 1,
-            diskComplete: true,
-            remuxReady,
-            videoHash: cachedEntry.videoHash || computeOsdbHashFromDiskFile(cachedEntry.localPath) || null,
-            externalSubs: Array.isArray(cachedEntry.externalSubs) ? cachedEntry.externalSubs : [],
-            ffmpeg: !!ffmpegPath
-          };
-        }
-      }
-    }
-
-    let torrent = findExistingTorrent(c, magnet);
-
-    // Pausa ou liberta outros torrents ativos sem NUNCA destruir os ficheiros em disco dos episódios em cache!
-    for (const t of [...c.torrents]) {
-      const th = t.infoHash ? t.infoHash.toLowerCase() : '';
-      if (t !== torrent && th !== cacheManifest.preloadHash) {
-        try {
-          if (hasAnyCacheForHash(th)) t.destroy({ destroyStore: false });
-          else t.destroy({ destroyStore: true });
-        } catch (e) {}
-      }
-    }
-
-    const { target, announce } = buildCleanInput(magnet);
-    const hash = extractInfoHash(magnet);
-    const torrentStorageDir = getTorrentDir(hash);
-
-    if (!torrent) {
-      let fastBuf = hash ? torrentBufCache.get(hash) : null;
-      if (!fastBuf && hash) {
-        const cacheProm = fetchCachedTorrentBuffer(hash, 5000, onRequestTorrentBuf);
-        fastBuf = await Promise.race([
-          cacheProm,
-          new Promise(r => setTimeout(() => r(null), 1100))
-        ]);
-      }
-      torrent = c.add(fastBuf || target, { path: torrentStorageDir, announce });
-    } else if (torrent.paused && typeof torrent.resume === 'function') {
-      try { torrent.resume(); } catch (e) {}
-    }
-
-    attachWireMetadataHelper(torrent, c, hash);
-
-    if (!torrent.ready) {
-      const startedAt = Date.now();
-      let altsLaunched = false;
-      const altHashes = [];
-
-      await new Promise((resolve, reject) => {
-        const cleanupLosers = (winner) => {
-          if (hash) activeAltMap.delete(hash);
-          for (const t of [...c.torrents]) {
-            const th = t.infoHash ? t.infoHash.toLowerCase() : '';
-            if (t !== winner && th !== cacheManifest.preloadHash) {
-              try {
-                if (hasAnyCacheForHash(th)) t.destroy({ destroyStore: false });
-                else t.destroy({ destroyStore: true });
-              } catch (e) {}
-            }
-          }
-        };
-        const check = setInterval(() => {
-          const curPrimary = hash ? findExistingTorrent(c, hash) : torrent;
-          const cachedOk = hash && getCacheEntry(hash, fileIdx, season, episode, meta.imdbId)?.completed;
-          if (curPrimary && curPrimary.ready && (curPrimary.numPeers > 0 || cachedOk || !altsLaunched)) {
-            torrent = curPrimary;
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            return resolve();
-          }
-          if (!altsLaunched && Date.now() - startedAt >= 3500 && (!curPrimary || (!curPrimary.ready && curPrimary.numPeers === 0))) {
-            altsLaunched = true;
-            (altMagnets || []).slice(0, 2).forEach(altMag => {
-              const ah = extractInfoHash(altMag);
-              if (!ah || ah === hash || findExistingTorrent(c, ah)) return;
-              // NUNCA lança como alt um torrent que pertença a outra série guardada na cache!
-              const existingAltEntry = getCacheEntry(ah);
-              if (existingAltEntry && existingAltEntry.imdbId && meta.imdbId && existingAltEntry.imdbId !== meta.imdbId) {
-                return;
-              }
-              altHashes.push(ah);
-              if (hash) activeAltMap.set(hash, altHashes);
-              const { target: aTarget, announce: aAnn } = buildCleanInput(altMag);
-              const cachedAlt = torrentBufCache.get(ah);
-              const at = c.add(cachedAlt || aTarget, { path: getTorrentDir(ah), announce: aAnn });
-              attachWireMetadataHelper(at, c, ah);
-            });
-          }
-          for (const ah of altHashes) {
-            const at = findExistingTorrent(c, ah);
-            if (at && at.ready && at.numPeers > 0) {
-              const candFile = pickFile(at, undefined, season, episode);
-              if (!candFile) continue;
-              if (Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(candFile.path || candFile.name, season, episode)) {
-                continue;
-              }
-              torrent = at;
-              fileIdx = undefined;
-              clearInterval(check);
-              clearTimeout(to);
-              cleanupLosers(torrent);
-              return resolve();
-            }
-          }
-          if (curPrimary && curPrimary.ready) {
-            torrent = curPrimary;
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            return resolve();
-          }
-        }, 120);
-        const to = setTimeout(() => {
-          if (hash) activeAltMap.delete(hash);
-          clearInterval(check);
-          reject(new Error('Esta fonte não enviou metadados a tempo — a tentar outra fonte.'));
-        }, 20000);
-        torrent.once('ready', () => {
-          if (!altsLaunched || torrent.numPeers > 0) {
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            resolve();
-          }
-        });
-        torrent.once('error', (e) => {
-          if (hash) activeAltMap.delete(hash);
-          clearInterval(check);
-          clearTimeout(to);
-          reject(e);
-        });
-      });
-    }
-
-    const file = pickFile(torrent, fileIdx, season, episode);
-    if (!file) throw new Error('O torrent não tem ficheiros de vídeo.');
-    if (file.length > MAX_VIDEO_FILE_BYTES) throw new Error('Ficheiro excede o limite de segurança de 35 GB.');
-    const idx = torrent.files.indexOf(file);
-    const externalSubs = collectMatchingExternalSubs(torrent, file, season, episode);
-    const allowedSubIdxs = new Set(externalSubs.map(s => s.fileIdx));
-
-    if (torrent._selectedFileIdx !== idx) {
-      torrent._selectedFileIdx = idx;
-      if (torrent.files.length > 1) {
-        try { torrent.deselect(0, torrent.pieces.length - 1, false); } catch (e) {}
-        torrent.files.forEach((f, i) => {
-          if (allowedSubIdxs.has(i)) {
-            try { f.select(); } catch (e) {}
-          }
-        });
-        file.select();
-      } else {
-        file.select();
-      }
-    }
-
-    const winHash = torrent.infoHash.toLowerCase();
-    enforceCachePolicy(winHash, cacheManifest.preloadHash === winHash ? null : cacheManifest.preloadHash);
-    releaseDownloadThrottle(torrent);
-    registerCacheWatchers(torrent, file, idx, { ...meta, season, episode, magnet: typeof magnet === 'string' ? magnet : '' });
-
-    prioritizeFilePieces(torrent, file, 0, 2048 * 1024);
-    startReadAheadPump(torrent.infoHash, file, 0, 2 * 1024 * 1024);
-    kickTorrentWires(torrent);
-
-    const entry = getCacheEntry(winHash, idx, season, episode, meta.imdbId) || {};
-    computeFileVideoHash(winHash, idx, 6000).catch(() => {});
-    return {
-      ok: true,
-      infoHash: torrent.infoHash,
-      fileIdx: idx,
-      name: file.name,
-      length: file.length,
-      progress: +(file.progress || entry.progress || 0).toFixed(4),
-      remuxReady: Boolean(entry.remuxReady && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path)),
-      videoHash: videoHashCache[makeCacheKey(winHash, idx)] || entry.videoHash || null,
-      externalSubs,
-      ffmpeg: !!ffmpegPath
-    };
-  }
-
-  function releaseDownloadThrottle(t) {
-    try { if (t && typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) {}
-  }
-
-  async function preloadTorrent(magnet, fileIdx, season, episode, meta = {}) {
-    const c = getClient();
-    const hash = extractInfoHash(magnet);
-    if (!hash) return { ok: false };
-    cacheManifest.preloadHash = hash.toLowerCase();
-    saveCacheManifest();
-
-    // Se o episódio já estiver 100% em cache no disco, não precisa de reiniciar o download
-    const existingCache = getCacheEntry(hash, fileIdx, season, episode, meta.imdbId);
-    if (existingCache && existingCache.completed && isDiskFileTrulyComplete(existingCache.localPath, existingCache.length, null, existingCache.completed)) {
-      if (meta.fullPreload) existingCache.explicitCache = true;
-      existingCache.updatedAt = Date.now();
-      saveCacheManifest();
-      return {
-        ok: true,
-        infoHash: hash,
-        fileIdx: existingCache.fileIdx || 0,
-        name: existingCache.name,
-        length: existingCache.length,
-        cached: true
-      };
-    }
-
-    let torrent = findExistingTorrent(c, magnet);
-    const alreadyActive = Boolean(torrent);
-    if (!torrent) {
-      if (c.torrents.length >= MAX_CACHED_EPISODES) {
-        for (const t of [...c.torrents]) {
-          const th = t.infoHash ? t.infoHash.toLowerCase() : '';
-          if (th !== cacheManifest.primaryHash && th !== hash.toLowerCase()) {
-            try {
-              if (hasAnyCacheForHash(th)) t.destroy({ destroyStore: false });
-              else t.destroy({ destroyStore: true });
-            } catch (e) {}
-          }
-        }
-      }
-      const { target, announce } = buildCleanInput(magnet);
-      let fastBuf = torrentBufCache.get(hash);
-      if (!fastBuf) {
-        fastBuf = await Promise.race([
-          fetchCachedTorrentBuffer(hash, 4000, onRequestTorrentBuf),
-          new Promise(r => setTimeout(() => r(null), 900))
-        ]);
-      }
-      torrent = c.add(fastBuf || target, { path: getTorrentDir(hash), announce });
-    }
-    attachWireMetadataHelper(torrent, c, hash);
-    if (!torrent.ready) {
-      await new Promise((resolve, reject) => {
-        const check = setInterval(() => {
-          const cur = findExistingTorrent(c, hash) || torrent;
-          if (cur && cur.ready) { torrent = cur; clearInterval(check); clearTimeout(to); resolve(); }
-        }, 150);
-        const to = setTimeout(() => { clearInterval(check); reject(new Error('timeout')); }, 15000);
-        torrent.once('ready', () => { clearInterval(check); clearTimeout(to); resolve(); });
-        torrent.once('error', (e) => { clearInterval(check); clearTimeout(to); reject(e); });
-      });
-    }
-    const file = pickFile(torrent, fileIdx, season, episode);
-    if (!file || file.length > MAX_VIDEO_FILE_BYTES) return { ok: false };
-    const idx = torrent.files.indexOf(file);
-    try {
-      if (!alreadyActive && torrent.files.length > 1) {
-        torrent.deselect(0, torrent.pieces.length - 1, false);
-        if (meta.fullPreload) {
-          file.select();
-        } else {
-          const per = torrent.pieceLength || 262144;
-          const s0 = file._startPiece;
-          const e0 = Math.min(file._endPiece, s0 + Math.ceil((12 * 1024 * 1024) / per));
-          torrent.select(s0, e0, 0, false);
-        }
-      } else if (meta.fullPreload) {
-        file.select();
-      }
-      registerCacheWatchers(torrent, file, idx, { ...meta, explicitCache: Boolean(meta.fullPreload), season, episode, magnet });
-      enforceCachePolicy(cacheManifest.primaryHash || hash, hash);
-      // Equilibra o débito do pré-carregamento (5 MB/s) para não saturar o event-loop/SSD do stream atual
-      const isSamePrimary = cacheManifest.primaryHash && cacheManifest.primaryHash === hash.toLowerCase();
-      if (typeof torrent.throttleDownload === 'function') {
-        torrent.throttleDownload(cacheManifest.primaryHash ? 5000 * 1024 : -1);
-      }
-      if (!alreadyActive || !isSamePrimary) {
-        prioritizeFilePieces(torrent, file, 0, 2048 * 1024);
-        if (!cacheManifest.primaryHash) {
-          startReadAheadPump(torrent.infoHash, file, 0, 2 * 1024 * 1024);
-        }
-      }
-      kickTorrentWires(torrent);
-    } catch (e) {
-      console.warn('[preload] erro:', e && e.message ? e.message : e);
-    }
-    return { ok: true, infoHash: torrent.infoHash, fileIdx: idx, name: file.name, length: file.length };
-  }
-
-  const tracksCache = {};
-  const tracksInFlight = {};
-  function probeTracks(hash, idx) {
-    const key = makeCacheKey(hash, idx);
-    if (tracksCache[key]) return Promise.resolve(tracksCache[key]);
-    if (tracksInFlight[key]) return tracksInFlight[key];
-    const prom = new Promise((resolve) => {
-      if (!ffmpegPath) return resolve({ ok: false, error: 'ffmpeg não disponível.' });
-      const found = findFile(hash, idx);
-      const localPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, 0, 2 * 1024 * 1024);
-      const inputTarget = localPath || `${SELF}/stream/${hash}/${idx}`;
-      let err = '';
-      const ffArgs = ['-hide_banner'];
-      if (!localPath) ffArgs.push('-seekable', '0');
-      ffArgs.push('-probesize', '1M', '-analyzeduration', '1000000', '-i', inputTarget);
-      const ff = runFF(ffArgs, { stdio: ['ignore', 'ignore', 'pipe'] }, probeProcs);
-      const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 10000);
-      ff.stderr.on('data', d => { err += d; if (err.length > 80000) { try { ff.kill('SIGKILL'); } catch (e) {} } });
-      ff.on('error', () => { clearTimeout(to); resolve({ ok: false }); });
-      ff.on('close', () => {
-        clearTimeout(to);
-        const out = parseTracksFromStderr(err);
-        if (out.ok) tracksCache[key] = out;
-        resolve(out);
-      });
-    }).finally(() => { delete tracksInFlight[key]; });
-    tracksInFlight[key] = prom;
-    return prom;
-  }
-
-  const extractedSubCache = {};
-  function serveEmbeddedSub(req, res, hash, idx, subIdx) {
-    const key = `${hash.toLowerCase()}:${idx}:s:${subIdx}`;
-    if (extractedSubCache[key]) {
-      cors(res);
-      res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8' });
-      return res.end(extractedSubCache[key]);
-    }
-    if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
-    const found = findFile(hash, idx);
-    const localPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, 0, 4 * 1024 * 1024);
-    const ff = runFF([
-      '-hide_banner', '-loglevel', 'error', '-probesize', '2M', '-analyzeduration', '2000000',
-      '-i', localPath || `${SELF}/stream/${hash}/${idx}`,
-      '-map', `0:s:${subIdx}`, '-f', 'webvtt', 'pipe:1'
-    ], { stdio: ['ignore', 'pipe', 'pipe'] }, probeProcs);
-    const chunks = [];
-    const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
-    ff.stdout.on('data', d => chunks.push(d));
-    ff.on('error', () => { clearTimeout(to); if (!res.headersSent) json(res, 502, { ok: false }); });
-    ff.on('close', () => {
-      clearTimeout(to);
-      const vtt = Buffer.concat(chunks).toString('utf8');
-      if (vtt && vtt.includes('-->')) {
-        extractedSubCache[key] = vtt;
-        if (!res.headersSent) {
-          cors(res);
-          res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8' });
-          res.end(vtt);
-        }
-      } else if (!res.headersSent) {
-        json(res, 404, { ok: false, error: 'Legenda embutida vazia ou baseada em imagem.' });
-      }
-    });
-    res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
-  }
-
+  const videoHashCache = {};
+  const { startTorrent, releaseDownloadThrottle, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded });
   function findFile(hash, idx) {
     const h = String(hash || '').toLowerCase();
     if (client) {
@@ -1297,7 +1000,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     let total = 0;
     try {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (e.name === 'cache-state.json' || e.name === 'user-state.json') continue;
+        if (e.name === 'cache-state.json' || e.name === 'user-state.json' || e.name === '_models') continue;
         const p = path.join(dir, e.name);
         if (e.isDirectory()) total += dirSize(p, false);
         else try { const st = fs.statSync(p); total += st.blocks ? Math.min(st.size, st.blocks * 512) : st.size; } catch (x) {}
@@ -1310,188 +1013,15 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     return total;
   }
 
-  function serveDiskFileRange(req, res, diskPath, mimeType) {
-    let stat;
-    try { stat = fs.statSync(diskPath); } catch (e) { return json(res, 404, { ok: false }); }
-    const total = stat.size;
-    const range = req.headers.range;
-    let start = 0, end = total - 1, partial = false;
-    if (range) {
-      const m = /bytes=(\d*)-(\d*)/.exec(range);
-      if (m) {
-        partial = true;
-        if (m[1] === '' && m[2] !== '') {
-          start = Math.max(0, total - parseInt(m[2], 10));
-        } else {
-          start = m[1] ? parseInt(m[1], 10) : 0;
-          end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
-        }
-      }
-      if (start > end || start >= total) {
-        cors(res);
-        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
-        return res.end();
-      }
-    }
-    cors(res);
-    const headers = {
-      'Content-Type': mimeType || 'video/mp4',
-      'Accept-Ranges': 'bytes',
-      'Content-Length': end - start + 1,
-      'Cache-Control': 'no-store',
-      'X-MacStream-Source': 'disk-cache'
-    };
-    if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
-    res.writeHead(partial ? 206 : 200, headers);
-    if (req.method === 'HEAD') return res.end();
-    const stream = fs.createReadStream(diskPath, { start, end });
-    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
-    stream.pipe(res);
-    res.on('close', () => { try { stream.destroy(); } catch (e) {} });
-  }
-
-  function serveFile(req, res, file, torrent, hash, idx) {
-    const total = file.length;
-    const range = req.headers.range;
-    let start = 0, end = total - 1, partial = false;
-    if (range) {
-      const m = /bytes=(\d*)-(\d*)/.exec(range);
-      if (m) {
-        partial = true;
-        if (m[1] === '' && m[2] !== '') {
-          start = Math.max(0, total - parseInt(m[2], 10));
-        } else {
-          start = m[1] ? parseInt(m[1], 10) : 0;
-          end = m[2] ? Math.min(total - 1, parseInt(m[2], 10)) : total - 1;
-        }
-      }
-      if (start > end || start >= total) {
-        cors(res);
-        res.writeHead(416, { 'Content-Range': `bytes */${total}` });
-        return res.end();
-      }
-    }
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    // Se o ficheiro já estiver 100% em disco na pasta de cache, serve diretamente do sistema de ficheiros APFS (seek em 0ms!)
-    const h = String(hash || (torrent && torrent.infoHash) || '').toLowerCase();
-    const entry = getCacheEntry(h, idx);
-    if (entry && entry.completed && isDiskFileTrulyComplete(entry.localPath, total, file, entry.completed)) {
-      return serveDiskFileRange(req, res, entry.localPath, MIME[ext] || 'application/octet-stream');
-    }
-
-    const isBgRead = Boolean(req.url && req.url.includes('bg=1'));
-    if (torrent && req.method !== 'HEAD' && !isBgRead) {
-      const isTailProbe = start > total - 2 * 1024 * 1024;
-      prioritizeFilePieces(torrent, file, start, isTailProbe ? 512 * 1024 : 2048 * 1024);
-      kickTorrentWires(torrent);
-    }
-    cors(res);
-    const headers = {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Accept-Ranges': 'bytes',
-      'Content-Length': end - start + 1,
-      'Cache-Control': 'no-store'
-    };
-    if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
-    res.writeHead(partial ? 206 : 200, headers);
-    if (req.method === 'HEAD') return res.end();
-    const stream = file.createReadStream({ start, end });
-    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
-    stream.pipe(res);
-    res.on('close', () => { try { stream.destroy(); } catch (e) {} });
-  }
+  const { serveDiskFileRange, serveFile } = createDiskServeHelpers({ fs, cors, json, MIME, getCacheEntry, isDiskFileTrulyComplete, prioritizeFilePieces, kickTorrentWires });
 
   const keyframeCache = {};
   const keyframeInFlight = {};
   const activeMuxStart = {};
-  const videoHashCache = {};
-  const videoHashInFlight = {};
 
-  function computeFileVideoHash(hash, idx, timeoutMs = 3000) {
-    const h = String(hash || '').toLowerCase();
-    const ck = makeCacheKey(h, idx);
-    if (videoHashCache[ck]) return Promise.resolve(videoHashCache[ck]);
-    if (videoHashInFlight[ck]) return videoHashInFlight[ck];
-
-    const prom = new Promise((resolve) => {
-      const CHUNK = 65536;
-      const found = findFile(h, idx);
-      if (!found || !found.file || !(found.file.length >= CHUNK * 2)) return resolve(null);
-      const total = found.file.length;
-
-      // 1. Se o episódio já está 100% consolidado em disco (não sparse), calcula em < 1ms!
-      const entDisk = getCacheEntry(h, idx);
-      const fullDiskPath = resolveLocalFilePath(found.torrent, found.file, h, idx);
-      if (fullDiskPath && isDiskFileTrulyComplete(fullDiskPath, total, found.file, Boolean(entDisk && entDisk.completed))) {
-        const vh = computeOsdbHashFromDiskFile(fullDiskPath);
-        if (vh) {
-          videoHashCache[ck] = vh;
-          if (entDisk) entDisk.videoHash = vh;
-          return resolve(vh);
-        }
-      }
-
-      if (!found.torrent || timeoutMs <= 0) return resolve(null);
-
-      // 2. Prioriza a primeira e a última peça do ficheiro no enxame P2P e lê os dois blocos de 64 KB
-      try {
-        const per = found.torrent.pieceLength || 262144;
-        const fStart = Number.isInteger(found.file._startPiece) ? found.file._startPiece : Math.floor((found.file.offset || 0) / per);
-        const fEnd = Number.isInteger(found.file._endPiece) ? found.file._endPiece : Math.floor(((found.file.offset || 0) + total - 1) / per);
-        found.torrent.critical(fStart, Math.min(fEnd, fStart + 1));
-        found.torrent.critical(Math.max(fStart, fEnd - 1), fEnd);
-      } catch (e) {}
-
-      const readSlice = (startByte, endByte) => new Promise((resSlice) => {
-        let s = null;
-        const chunks = [];
-        let len = 0, done = false;
-        const finish = (buf) => {
-          if (done) return;
-          done = true;
-          try { if (s) s.destroy(); } catch (e) {}
-          resSlice(buf);
-        };
-        const to = setTimeout(() => finish(null), timeoutMs);
-        try {
-          s = found.file.createReadStream({ start: startByte, end: endByte });
-          s.on('data', d => {
-            chunks.push(d);
-            len += d.length;
-            if (len >= CHUNK) {
-              clearTimeout(to);
-              finish(Buffer.concat(chunks, len).subarray(0, CHUNK));
-            }
-          });
-          s.on('end', () => {
-            clearTimeout(to);
-            finish(len >= CHUNK ? Buffer.concat(chunks, len).subarray(0, CHUNK) : null);
-          });
-          s.on('error', () => { clearTimeout(to); finish(null); });
-        } catch (e) {
-          clearTimeout(to);
-          finish(null);
-        }
-      });
-
-      Promise.all([
-        readSlice(0, CHUNK - 1),
-        readSlice(total - CHUNK, total - 1)
-      ]).then(([headBuf, tailBuf]) => {
-        const vh = computeOsdbHashFromBuffers(total, headBuf, tailBuf);
-        if (vh) {
-          videoHashCache[ck] = vh;
-          const ent = getCacheEntry(h, idx);
-          if (ent) ent.videoHash = vh;
-        }
-        resolve(vh || null);
-      }).catch(() => resolve(null));
-    }).finally(() => { delete videoHashInFlight[ck]; });
-
-    videoHashInFlight[ck] = prom;
-    return prom;
-  }
-
+  const tracksCache = {};
+  const tracksInFlight = {};
+  const { probeTracks, serveEmbeddedSub, computeFileVideoHash } = createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, probeProcs, runFF, findFile, resolveLocalFilePath, isFileRangeOnDisk, tracksCache, tracksInFlight, makeCacheKey, parseTracksFromStderr, cors, json, getCacheEntry, isDiskFileTrulyComplete, computeOsdbHashFromDiskFile, computeOsdbHashFromBuffers, prioritizeFilePieces, kickTorrentWires });
   const { probeKeyframe } = createKeyframeProber({
     ffmpegPath,
     SELF,
@@ -1503,203 +1033,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     probeProcs
   });
 
-  function hasAudioSignal(buf) {
-    if (!buf || buf.length < 16000 * 15) return false;
-    const samples = new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
-    let active = 0;
-    const step = Math.max(1, Math.floor(samples.length / 4000));
-    for (let i = 0; i < samples.length; i += step) {
-      if (Math.abs(samples[i]) > 24) {
-        active++;
-        if (active > 40) return true;
-      }
-    }
-    return false;
-  }
-
-  const envelopeCache = {};
-  function serveEnvelope(req, res, hash, idx, startSec, durSec, audioN = 0) {
-    if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
-    const dur = Math.min(360, Math.max(30, durSec || 180));
-    const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
-    const envKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
-    if (envelopeCache[envKey]) {
-      return json(res, 200, { ok: true, rate: 100, start: startSec, env: envelopeCache[envKey], cached: true });
-    }
-    killGroup(envelopeProcs);
-    const found = findFile(hash, idx);
-    const cacheKey = makeCacheKey(hash, idx);
-
-    (async () => {
-      let cached = tracksCache[cacheKey];
-      if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
-      }
-      let approxByte = 0;
-      if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
-        approxByte = Math.floor(Math.min(0.99, startSec / cached.duration) * found.file.length);
-      }
-      const directDiskPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 3 * 1024 * 1024);
-
-      const run = (af) => new Promise((resolve) => {
-        const args = ['-hide_banner', '-loglevel', 'error', '-probesize', directDiskPath ? '1M' : '2M', '-analyzeduration', directDiskPath ? '1000000' : '1500000'];
-        if (startSec > 0) args.push('-ss', String(startSec), '-accurate_seek');
-        else if (!directDiskPath) args.push('-seekable', '0');
-        args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', af, '-ac', '1', '-ar', '8000', '-f', 's16le', 'pipe:1');
-        const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, envelopeProcs);
-        const chunks = []; let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 35000);
-        ff.stdout.on('data', d => chunks.push(d));
-        ff.stderr.on('data', d => { err += String(d); });
-        ff.on('error', () => { clearTimeout(to); resolve({ buf: Buffer.alloc(0), err: 'spawn' }); });
-        ff.on('close', () => { clearTimeout(to); resolve({ buf: Buffer.concat(chunks), err }); });
-        res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
-      });
-
-      const band = 'highpass=f=250,lowpass=f=3400';
-      const audioTrack = (cached && cached.audio && (cached.audio[aIdx] || cached.audio[0])) || null;
-      const chInfo = audioTrack ? (audioTrack.ch || '') : '';
-      const isSurround = /5\.1|7\.1|6\.1|quad|5\.0|side/i.test(chInfo);
-      let r = null;
-      if (isSurround) {
-        r = await run('pan=mono|c0=FC,' + band);
-      }
-      if (!r || !hasAudioSignal(r.buf)) {
-        r = await run(band);
-      }
-      if (!hasAudioSignal(r.buf)) return json(res, 502, { ok: false, error: 'Sem áudio suficiente para analisar.' });
-      const x = new Int16Array(r.buf.buffer, r.buf.byteOffset, Math.floor(r.buf.length / 2));
-      const fr = 80, n = Math.floor(x.length / fr), out = Buffer.alloc(n);
-      for (let k = 0; k < n; k++) {
-        let sum = 0;
-        for (let i = 0; i < fr; i++) { const v = x[k * fr + i] / 32768; sum += v * v; }
-        const lg = Math.log(Math.sqrt(sum / fr) + 1e-4);
-        out[k] = Math.max(0, Math.min(255, Math.round((lg + 9.21) / 9.21 * 255)));
-      }
-      const b64 = out.toString('base64');
-      envelopeCache[envKey] = b64;
-      json(res, 200, { ok: true, rate: 100, start: startSec, env: b64 });
-    })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
-  }
-
-  const silenceCache = {};
-  function serveSilencedetect(req, res, hash, idx, startSec, durSec, audioN = 0) {
-    if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
-    const dur = Math.min(240, Math.max(30, durSec || 90));
-    const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
-    const sKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
-    if (silenceCache[sKey]) {
-      return json(res, 200, { ok: true, start: startSec, dur, intervals: silenceCache[sKey], cached: true });
-    }
-    killGroup(envelopeProcs);
-    const found = findFile(hash, idx);
-    const cacheKey = makeCacheKey(hash, idx);
-
-    (async () => {
-      let cached = tracksCache[cacheKey];
-      if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
-      }
-      let approxByte = 0;
-      if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
-        approxByte = Math.floor(Math.min(0.99, startSec / cached.duration) * found.file.length);
-      }
-      const directDiskPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 3 * 1024 * 1024);
-      const audioTrack = (cached && cached.audio && (cached.audio[aIdx] || cached.audio[0])) || null;
-      const isSurround = /5\.1|7\.1|6\.1|quad|5\.0|side/i.test(audioTrack ? (audioTrack.ch || '') : '');
-      const afChain = (isSurround ? 'pan=mono|c0=FC,' : '') + 'highpass=f=200,lowpass=f=3400,silencedetect=n=-30dB:d=0.30';
-
-      const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-probesize', directDiskPath ? '1M' : '2M', '-analyzeduration', directDiskPath ? '1000000' : '1500000'];
-      if (startSec > 0) args.push('-ss', String(startSec), '-accurate_seek');
-      else if (!directDiskPath) args.push('-seekable', '0');
-      args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', afChain, '-f', 'null', '-');
-
-      const stderrLog = await new Promise((resolve) => {
-        const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, envelopeProcs);
-        let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
-        ff.stderr.on('data', d => { err += String(d); });
-        ff.on('error', () => { clearTimeout(to); resolve(''); });
-        ff.on('close', () => { clearTimeout(to); resolve(err); });
-        res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
-      });
-
-      const intervals = parseSilencedetectToSpeech(stderrLog, startSec, dur);
-      if (intervals.length >= 3) {
-        silenceCache[sKey] = intervals;
-      }
-      json(res, 200, { ok: intervals.length >= 2, start: startSec, dur, intervals });
-    })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
-  }
-
-  function serveTranscode(req, res, hash, idx, startSec, audioN, found) {
-    if (!ffmpegPath) { return json(res, 501, { ok: false, error: 'ffmpeg não disponível nesta instalação.' }); }
-    killGroup(transcodeProcs);
-
-    const cacheKey = makeCacheKey(hash, idx);
-    const cached = tracksCache[cacheKey];
-    let approxByte = 0;
-    if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
-      approxByte = Math.floor(Math.min(0.995, startSec / cached.duration) * found.file.length);
-      if (found.torrent) {
-        prioritizeFilePieces(found.torrent, found.file, approxByte, 3 * 1024 * 1024);
-        startReadAheadPump(found.torrent.infoHash, found.file, approxByte, 3 * 1024 * 1024);
-        kickTorrentWires(found.torrent);
-      }
-    }
-
-    const directDiskPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 2560 * 1024);
-    activeMuxStart[cacheKey] = { requested: startSec, actual: startSec, resolved: !(startSec > 0) };
-    if (startSec > 0) {
-      probeKeyframe(hash, idx, startSec).then((k) => {
-        const cur = activeMuxStart[cacheKey];
-        if (cur && Math.abs(cur.requested - startSec) < 0.05) {
-          cur.actual = k;
-          cur.resolved = true;
-        }
-      }).catch(() => {});
-    }
-
-    cors(res);
-    res.setHeader('X-MacStream-Source', directDiskPath ? 'disk-cache-direct' : 'p2p-stream');
-    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
-    if (req.method === 'HEAD') return res.end();
-
-    const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-fflags', '+genpts+discardcorrupt', '-probesize', directDiskPath ? '512K' : '1M', '-analyzeduration', directDiskPath ? '500000' : '1000000'];
-    if (startSec > 0) {
-      args.push('-ss', String(startSec), '-noaccurate_seek');
-    } else if (!directDiskPath) {
-      args.push('-seekable', '0');
-    }
-    args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}`,
-      '-map', '0:v:0', '-map', `0:a:${audioN || 0}?`, '-c:v', 'copy');
-    const isHevc = (cached && /hevc|h265/i.test(cached.video || '')) || (found && found.file && /x265|hevc|h\.?265/i.test(found.file.name || ''));
-    if (isHevc) {
-      args.push('-tag:v', 'hvc1');
-    }
-    args.push('-avoid_negative_ts', 'make_zero', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
-    const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, transcodeProcs);
-    let hdrStderr = '';
-    let hdrParsed = Boolean(tracksCache[cacheKey]);
-    ff.stderr.on('data', d => {
-      const s = String(d);
-      if (!hdrParsed && hdrStderr.length < 65536) {
-        hdrStderr += s;
-        if (hdrStderr.includes('Output #0') || hdrStderr.includes('Press [q]')) {
-          hdrParsed = true;
-          const parsed = parseTracksFromStderr(hdrStderr);
-          if (parsed.ok) tracksCache[cacheKey] = parsed;
-        }
-      }
-      if (/error|invalid|failed/i.test(s) && !/decode_slice_header|non-existing PPS|Last message repeated/i.test(s)) {
-        console.error('[ffmpeg]', s.trim().slice(0, 220));
-      }
-    });
-    ff.on('error', (e) => { console.error('[ffmpeg] falhou:', e.message); try { res.destroy(); } catch (x) {} });
-    ff.stdout.pipe(res);
-    res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
-  }
+  const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode } = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token });
+  const { serveVad } = createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
+  const { serveWhisperAnchor } = createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
 
   const isTestEnv = path.basename(DL_DIR).startsWith('ms-');
   const {
@@ -1753,621 +1089,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     });
   }
 
-  const server = http.createServer(async (req, res) => {
-    const remote = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : '';
-    if (remote && remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
-      return json(res, 403, { ok: false, error: 'forbidden' });
-    }
-    const referer = req.headers.referer;
-    if (referer && !/^file:/i.test(referer) && !/^http:\/\/127\.0\.0\.1:/i.test(referer)) {
-      return json(res, 403, { ok: false, error: 'forbidden' });
-    }
-    let u;
-    try { u = new URL(req.url, 'http://127.0.0.1'); } catch (e) { return json(res, 400, { ok: false }); }
-    const origin = req.headers.origin;
-    if (origin && origin !== 'null' && !/^file:/i.test(origin)) { return json(res, 403, { ok: false, error: 'forbidden' }); }
-    let parts = u.pathname.split('/').filter(Boolean);
-    if (token) {
-      const candidate = String(parts[0] || '');
-      const a = Buffer.from(candidate);
-      const b = Buffer.from(String(token));
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return json(res, 403, { ok: false, error: 'forbidden' });
-      }
-      parts = parts.slice(1);
-    }
-
-    const sfs = req.headers['sec-fetch-site'];
-    const sfm = req.headers['sec-fetch-mode'];
-    const sfd = req.headers['sec-fetch-dest'];
-    const isMedia = parts[0] === 'stream' || parts[0] === 'stream-mp4' || parts[0] === 'transcode' || parts[0] === 'iptv-proxy' || parts[0] === 'iptv-remux' || parts[0] === 'sub' || parts[0] === 'extsub' || sfd === 'video' || sfd === 'track';
-    const isAppOrigin = origin === 'null' || /^file:/i.test(origin || '') || req.headers['x-macstream'] === '1' || sfm === 'cors';
-    const HASH_RE = /^[a-f0-9]{40}$/i;
-    const validRef = (h, i) => HASH_RE.test(h || '') && Number.isInteger(i) && i >= 0 && i < 500;
-    if (sfs && sfs !== 'none' && sfs !== 'same-origin' && sfs !== 'same-site' && !isMedia && !isAppOrigin) {
-      return json(res, 403, { ok: false, error: 'forbidden' });
-    }
-    if (['have', 'envelope', 'silencedetect', 'detect-intro', 'keyframe', 'videohash', 'tracks', 'stream', 'stream-mp4', 'transcode', 'sub', 'extsub', 'focus'].includes(parts[0]) && !validRef(parts[1], /^\d+$/.test(parts[2] || '') ? parseInt(parts[2], 10) : -1)) {
-      return json(res, 400, { ok: false, error: 'Referência inválida.' });
-    }
-
-    if (parts[0] === 'report') {
-      const ts = client ? client.torrents.map(t => ({ name: t.name, peers: t.numPeers, down: Math.round(t.downloadSpeed), up: Math.round(t.uploadSpeed), progress: +t.progress.toFixed(3), ready: t.ready })) : [];
-      return json(res, 200, { ok: true, node: process.version, platform: process.platform + ' ' + process.arch, ffmpeg: !!ffmpegPath, utp: !!(client && client.utp), battery: batteryMode, cacheDir: DL_DIR, cachedItems: Object.keys(cacheManifest.items).length, torrents: ts, log: LOG.slice(-80) });
-    }
-
-    if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
-
-    if (parts[0] === 'inject' && req.method === 'POST') {
-      let parsedBody = '';
-      try {
-        const rb = await readBodyWithLimit(req, 8e6);
-        if (rb.tooBig) return json(res, 413, { ok: false });
-        parsedBody = rb.body;
-      } catch (e) { return json(res, 413, { ok: false }); }
-      try {
-        const j = JSON.parse(parsedBody || '{}');
-        const hash = String(j.infoHash || '').toLowerCase();
-        const buf = Buffer.from(String(j.torrentB64 || ''), 'base64');
-        if (!HASH_RE.test(hash) || !isValidTorrentBuffer(buf)) return json(res, 400, { ok: false });
-        const ok = injectMetadataIntoTorrent(getClient(), hash, buf);
-        return json(res, 200, { ok });
-      } catch (e) { return json(res, 400, { ok: false }); }
-    }
-
-    if (parts[0] === 'have' && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const found = findFile(h, idx);
-      if (!found) return json(res, 404, { ok: false });
-      const f = found.file, t = found.torrent;
-      const entry = getCacheEntry(h, idx);
-      if (!t || (entry && entry.completed)) {
-        return json(res, 200, { ok: true, have: 1, diskComplete: true, remuxReady: Boolean(entry && entry.remuxReady) });
-      }
-      const f0 = Math.max(0, Math.min(1, parseFloat(u.searchParams.get('from') || '0') || 0)), f1 = Math.max(f0, Math.min(1, parseFloat(u.searchParams.get('to') || 1) || 1));
-      const a = Math.floor(f.length * f0), b = Math.max(a + 1, Math.ceil(f.length * f1));
-      const pl = t.pieceLength, p0 = Math.floor((f.offset + a) / pl), p1 = Math.floor((f.offset + b - 1) / pl);
-      let n = 0, tot = 0;
-      for (let i = p0; i <= p1; i++) { tot++; try { if (t.bitfield.get(i)) n++; } catch (e) {} }
-      return json(res, 200, { ok: true, have: tot ? n / tot : 0, remuxReady: Boolean(entry && entry.remuxReady) });
-    }
-
-    if (parts[0] === 'focus' && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const found = findFile(h, idx);
-      if (!found) return json(res, 404, { ok: false });
-      const frac = Math.max(0, Math.min(0.995, parseFloat(u.searchParams.get('frac') || '0') || 0));
-      const bytePos = Math.floor(frac * found.file.length);
-      if (found.torrent) {
-        releaseDownloadThrottle(found.torrent);
-        prioritizeFilePieces(found.torrent, found.file, bytePos, 2560 * 1024);
-        startReadAheadPump(found.torrent.infoHash, found.file, bytePos, 2560 * 1024);
-        kickTorrentWires(found.torrent);
-      }
-      const onDisk = Boolean(isFileRangeOnDisk(found.torrent, found.file, h, idx, bytePos, 2048 * 1024));
-      return json(res, 200, { ok: true, onDisk });
-    }
-
-    if (parts[0] === 'envelope' && parts.length >= 3) {
-      const found = findFile(parts[1], parseInt(parts[2], 10));
-      if (!found) return json(res, 404, { ok: false });
-      return serveEnvelope(req, res, parts[1], parseInt(parts[2], 10), parseFloat(u.searchParams.get('start') || '0') || 0, parseFloat(u.searchParams.get('dur') || '180') || 180, parseInt(u.searchParams.get('audio') || '0', 10) || 0);
-    }
-
-    if (parts[0] === 'user-state') {
-      if (req.method === 'POST') {
-        let parsedBody = '';
-        try {
-          const rb = await readBodyWithLimit(req, 5e6);
-          if (rb.tooBig) return json(res, 413, { ok: false });
-          parsedBody = rb.body;
-        } catch (e) { return json(res, 413, { ok: false }); }
-        try {
-          const patch = JSON.parse(parsedBody || '{}');
-          const saved = saveUserStateToDisk(patch);
-          return json(res, 200, { ok: true, state: saved });
-        } catch (e) {
-          return json(res, 400, { ok: false, error: 'JSON inválido.' });
-        }
-      }
-      return json(res, 200, { ok: true, state: loadUserStateFromDisk() });
-    }
-
-    if (parts[0] === 'backups') {
-      if (parts[1] === 'restore' && req.method === 'POST') {
-        let parsedBody = '';
-        try {
-          const rb = await readBodyWithLimit(req, 64e3);
-          if (rb.tooBig) return json(res, 413, { ok: false });
-          parsedBody = rb.body;
-        } catch (e) { return json(res, 413, { ok: false }); }
-        try {
-          const j = JSON.parse(parsedBody || '{}');
-          const name = String(j.name || '');
-          if (!BACKUP_NAME_RE.test(name)) {
-            return json(res, 400, { ok: false, error: 'Nome de backup inválido.' });
-          }
-          const fp = path.join(BACKUP_DIR, name);
-          if (!fs.existsSync(fp)) {
-            return json(res, 404, { ok: false, error: 'Backup não encontrado.' });
-          }
-          const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
-          const restored = sanitizeUserStateObject(raw);
-          restored.updatedAt = Date.now();
-          writeUserStateAtomically(restored);
-          return json(res, 200, { ok: true, state: restored });
-        } catch (e) {
-          return json(res, 400, { ok: false, error: 'Falha ao restaurar backup.' });
-        }
-      }
-      return json(res, 200, { ok: true, dir: BACKUP_DIR, files: listAutoBackups() });
-    }
-
-    if (parts[0] === 'detect-intro' && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const found = findFile(h, idx);
-      if (!found) return json(res, 404, { ok: false });
-      const tr = await probeTracks(h, idx).catch(() => null);
-      if (tr && tr.intro && tr.intro.ok) {
-        return json(res, 200, tr.intro);
-      }
-      if (!ffmpegPath) return json(res, 200, { ok: false });
-      const directDiskPath = isFileRangeOnDisk(found.torrent, found.file, h, idx, 0, 3 * 1024 * 1024);
-      const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-probesize', directDiskPath ? '1M' : '2M', '-analyzeduration', '1000000'];
-      if (!directDiskPath) args.push('-seekable', '0');
-      args.push('-i', directDiskPath || `${SELF}/stream/${h}/${idx}?bg=1`, '-t', '195', '-vn', '-map', '0:a:0?', '-af', 'silencedetect=n=-30dB:d=0.35', '-f', 'null', '-');
-      killGroup(introProcs);
-      const stderrLog = await new Promise((resolve) => {
-        const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, introProcs);
-        let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 18000);
-        ff.stderr.on('data', d => { err += String(d); });
-        ff.on('error', () => { clearTimeout(to); resolve(''); });
-        ff.on('close', () => { clearTimeout(to); resolve(err); });
-        res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
-      });
-      const det = detectIntroFromSilenceLog(stderrLog, 0, 195);
-      if (det && det.ok && tr) tr.intro = det;
-      return json(res, 200, det);
-    }
-
-    if (parts[0] === 'silencedetect' && parts.length >= 3) {
-      const found = findFile(parts[1], parseInt(parts[2], 10));
-      if (!found) return json(res, 404, { ok: false });
-      return serveSilencedetect(req, res, parts[1], parseInt(parts[2], 10), parseFloat(u.searchParams.get('start') || '0') || 0, parseFloat(u.searchParams.get('dur') || '90') || 90, parseInt(u.searchParams.get('audio') || '0', 10) || 0);
-    }
-
-    if (parts[0] === 'opensubs') {
-      const imdbDigits = String(u.searchParams.get('imdbId') || '').replace(/^tt/i, '').replace(/\D/g, '');
-      const imdbRaw = imdbDigits ? imdbDigits.padStart(7, '0') : '';
-      const season = parseInt(u.searchParams.get('season') || '0', 10);
-      const episode = parseInt(u.searchParams.get('episode') || '0', 10);
-      const altEpsRaw = String(u.searchParams.get('altEpisodes') || '')
-        .split(',')
-        .map(x => parseInt(x.trim(), 10))
-        .filter(n => Number.isInteger(n) && n > 0);
-      const allowedEpSet = new Set([episode, ...altEpsRaw].filter(n => n > 0));
-      const vHash = String(u.searchParams.get('videoHash') || '').toLowerCase().trim();
-      const vSize = parseInt(u.searchParams.get('videoSize') || '0', 10);
-      const langs = ['por', 'pob', 'eng'];
-      const queries = [];
-      if (/^[a-f0-9]{16}$/.test(vHash) && vSize > 0) {
-        queries.push(`https://rest.opensubtitles.org/search/moviebytesize-${vSize}/moviehash-${vHash}/sublanguageid-${langs.join(',')}`);
-      }
-      if (imdbRaw) {
-        if (season > 0 && episode > 0) {
-          queries.push(`https://rest.opensubtitles.org/search/episode-${episode}/imdbid-${imdbRaw}/season-${season}/sublanguageid-${langs.join(',')}`);
-        } else {
-          queries.push(`https://rest.opensubtitles.org/search/imdbid-${imdbRaw}/sublanguageid-${langs.join(',')}`);
-        }
-      }
-      const results = await Promise.all(queries.map(q => httpsJsonGet(q, {}, 4000)));
-      const merged = [];
-      const seen = new Set();
-      for (const arr of results) {
-        if (!Array.isArray(arr)) continue;
-        for (const item of arr) {
-          if (!item || !item.IDSubtitleFile) continue;
-          const fmt = String(item.SubFormat || '').toLowerCase();
-          if (fmt && fmt !== 'srt' && fmt !== 'vtt') continue;
-          const isHashItem = String(item.MatchedBy || '').toLowerCase() === 'moviehash' || (vHash && String(item.MovieHash || '').toLowerCase() === vHash);
-          if (!isHashItem && season > 0 && episode > 0) {
-            const iSeason = parseInt(item.SeriesSeason || '0', 10);
-            const iEpisode = parseInt(item.SeriesEpisode || '0', 10);
-            if (iSeason > 0 && iSeason !== season) continue;
-            if (iEpisode > 0 && !allowedEpSet.has(iEpisode)) continue;
-            const metaNames = `${item.SubFileName || ''} ${item.MovieReleaseName || ''}`;
-            const matchesAnyAllowed = Array.from(allowedEpSet).some(ep => !fileHasConflictingEpisode(metaNames, season, ep));
-            if (!matchesAnyAllowed) continue;
-          }
-          if (seen.has(item.IDSubtitleFile)) continue;
-          seen.add(item.IDSubtitleFile);
-          const gzUrl = item.SubDownloadLink || '';
-          if (!gzUrl) continue;
-          merged.push({
-            id: String(item.IDSubtitleFile),
-            lang: String(item.ISO639 === 'pb' || item.SubLanguageID === 'pob' ? 'pob' : (item.SubLanguageID || 'por')).toLowerCase(),
-            SubFileName: item.SubFileName || '',
-            MovieReleaseName: item.MovieReleaseName || '',
-            MatchedBy: String(item.MatchedBy || '').toLowerCase(),
-            MovieHash: String(item.MovieHash || '').toLowerCase(),
-            SubHearingImpaired: item.SubHearingImpaired === '1',
-            SubDownloadsCnt: parseInt(item.SubDownloadsCnt || '0', 10) || 0,
-            url: `${SELF}/opensubs-dl?url=${encodeURIComponent(gzUrl)}`
-          });
-        }
-      }
-      return json(res, 200, { ok: true, subtitles: merged });
-    }
-
-    if (parts[0] === 'opensubs-dl') {
-      const targetUrl = String(u.searchParams.get('url') || '');
-      let parsedSubUrl = null;
-      try { parsedSubUrl = new URL(targetUrl); } catch (e) {}
-      const subHost = parsedSubUrl ? parsedSubUrl.hostname.toLowerCase() : '';
-      if (!parsedSubUrl || parsedSubUrl.protocol !== 'https:' || parsedSubUrl.username || parsedSubUrl.password || (subHost !== 'opensubtitles.org' && !subHost.endsWith('.opensubtitles.org'))) {
-        return json(res, 400, { ok: false, error: 'URL inválido.' });
-      }
-      try {
-        const buf = await new Promise((resolve) => {
-          let done = false;
-          const fin = (b) => { if (!done) { done = true; resolve(b); } };
-          const to = setTimeout(() => fin(null), 6000);
-          https.get(targetUrl, { headers: { 'User-Agent': 'TemporaryUserAgent' }, timeout: 6000 }, (r) => {
-            if (r.statusCode !== 200) { r.resume(); clearTimeout(to); return fin(null); }
-            const ch = [];
-            let len = 0;
-            r.on('data', d => {
-              len += d.length;
-              if (len > 2 * 1024 * 1024) { r.destroy(); clearTimeout(to); return fin(null); }
-              ch.push(d);
-            });
-            r.on('end', () => { clearTimeout(to); fin(Buffer.concat(ch)); });
-          }).on('error', () => { clearTimeout(to); fin(null); });
-        });
-        if (!buf || !buf.length) return json(res, 502, { ok: false });
-        const outBuf = (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) ? zlib.gunzipSync(buf, { maxOutputLength: 5 * 1024 * 1024 }) : buf;
-        cors(res);
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'max-age=3600' });
-        return res.end(outBuf);
-      } catch (e) {
-        return json(res, 502, { ok: false });
-      }
-    }
-
-    if (parts[0] === 'iptv-close') return iptvHandler.handleIptvClose(u, res);
-    if (parts[0] === 'iptv-proxy') { iptvHandler.handleIptvProxy(req, res, u); return; }
-    if (parts[0] === 'iptv-remux') { iptvHandler.handleIptvRemux(req, res, u); return; }
-
-    if (parts[0] === 'keyframe' && parts.length >= 3) {
-      const found = findFile(parts[1], parseInt(parts[2], 10));
-      if (!found) return json(res, 404, { ok: false });
-      const S = parseFloat(u.searchParams.get('t') || '0') || 0;
-      const k = await probeKeyframe(parts[1], parseInt(parts[2], 10), S);
-      return json(res, 200, { ok: true, t: k, start: k });
-    }
-
-    if (parts[0] === 'videohash' && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const found = findFile(h, idx);
-      if (!found || !found.file) return json(res, 404, { ok: false });
-      const toMs = Math.max(0, Math.min(8000, parseInt(u.searchParams.get('timeout') || '2500', 10) || 2500));
-      const vh = await computeFileVideoHash(h, idx, toMs);
-      return json(res, 200, { ok: Boolean(vh), videoHash: vh || null, videoSize: found.file.length });
-    }
-
-    if (parts[0] === 'sub' && parts.length >= 4) {
-      const found = findFile(parts[1], parseInt(parts[2], 10));
-      if (!found) return json(res, 404, { ok: false });
-      const subN = Math.max(0, parseInt(parts[3], 10) || 0);
-      return serveEmbeddedSub(req, res, parts[1], parseInt(parts[2], 10), subN);
-    }
-
-    if (parts[0] === 'extsub' && parts.length >= 3) {
-      const found = findFile(parts[1], parseInt(parts[2], 10));
-      if (!found) return json(res, 404, { ok: false });
-      cors(res);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
-      const s = found.file.createReadStream();
-      s.on('error', () => { try { res.destroy(); } catch (e) {} });
-      s.pipe(res);
-      res.on('close', () => { try { s.destroy(); } catch (e) {} });
-      return;
-    }
-
-    if (parts[0] === 'status') {
-      const hash = (u.searchParams.get('hash') || '').toLowerCase();
-      const fi = parseInt(u.searchParams.get('fileIdx') || '-1', 10);
-      let t = null;
-      if (client && client.torrents.length) {
-        if (hash) {
-          t = client.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === hash) || null;
-          // Se estiver em curso uma corrida legítima de altMagnets para este hash, pode mostrar o progresso desse alt
-          if ((!t || t.numPeers === 0) && activeAltMap.has(hash)) {
-            const alts = activeAltMap.get(hash) || [];
-            const altT = client.torrents.find(x => x.infoHash && alts.includes(x.infoHash.toLowerCase()) && x.numPeers > 0);
-            if (altT) t = altT;
-          }
-        } else {
-          const sorted = [...client.torrents].sort((a, b) => ((b.downloadSpeed || 0) - (a.downloadSpeed || 0)) || ((b.numPeers || 0) - (a.numPeers || 0)));
-          t = sorted[0] || null;
-        }
-      }
-      const ff = t && t.files && (fi >= 0 ? t.files[fi] : t.files[t._selectedFileIdx || 0]) ? (fi >= 0 ? t.files[fi] : t.files[t._selectedFileIdx || 0]) : null;
-      // NUNCA mistura o hash pedido com outro episódio diferente que esteja em primaryHash!
-      const activeHash = hash || (t && t.infoHash ? t.infoHash.toLowerCase() : '') || cacheManifest.primaryHash || '';
-      const entry = getCacheEntry(activeHash, fi >= 0 ? fi : undefined);
-      const prog = (entry && entry.completed) ? 1 : (ff ? ff.progress : (t ? t.progress : (entry ? entry.progress : 0)));
-      const remuxReady = Boolean(entry && entry.remuxReady && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path));
-      const pieceMap = (entry && entry.completed) ? new Array(64).fill(1) : (ff && t ? computePieceMap(t, ff, 64) : []);
-
-      return json(res, 200, {
-        ok: true,
-        active: Boolean(t || entry),
-        ready: Boolean((t && t.ready) || (entry && entry.completed)),
-        paused: Boolean(t && t.paused),
-        infoHash: t ? t.infoHash : (entry ? entry.infoHash : (hash || null)),
-        fileIdx: ff && t ? t.files.indexOf(ff) : (entry ? entry.fileIdx : (fi >= 0 ? fi : 0)),
-        downloadSpeed: t ? t.downloadSpeed : 0,
-        uploadSpeed: t ? t.uploadSpeed : 0,
-        numPeers: t ? t.numPeers : 0,
-        progress: prog,
-        torrentProgress: t ? t.progress : (entry ? entry.progress : 0),
-        downloaded: t ? t.downloaded : (entry && entry.length ? Math.round(entry.length * (entry.progress || 0)) : 0),
-        remuxReady,
-        remuxing: Boolean(entry && entry.remuxing),
-        mp4Url: remuxReady && entry ? `${SELF}/stream-mp4/${entry.infoHash}/${entry.fileIdx || 0}` : null,
-        muxStartSec: (activeMuxStart[makeCacheKey(activeHash, ff && t ? t.files.indexOf(ff) : (entry ? entry.fileIdx : (fi >= 0 ? fi : 0)))] || {}).actual ?? null,
-        muxStartResolved: Boolean((activeMuxStart[makeCacheKey(activeHash, ff && t ? t.files.indexOf(ff) : (entry ? entry.fileIdx : (fi >= 0 ? fi : 0)))] || {}).resolved),
-        pieceMap,
-        ffmpeg: !!ffmpegPath,
-        utp: !!(client && client.utp)
-      });
-    }
-
-    if (parts[0] === 'cache-info') {
-      const items = Object.values(cacheManifest.items).map(entry => {
-        const t = client ? client.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === entry.infoHash) : null;
-        const ff = t && t.files && t.files[entry.fileIdx || 0] ? t.files[entry.fileIdx || 0] : null;
-        const exists = Boolean(entry.localPath && fs.existsSync(entry.localPath));
-        const diskFull = isDiskFileTrulyComplete(entry.localPath, entry.length, ff, entry.completed);
-        const completed = Boolean(diskFull || (ff && ff.progress >= 0.999));
-        const prog = completed ? 1 : (ff ? ff.progress : (t ? t.progress : (entry.progress || 0)));
-        const remuxReady = Boolean(entry.remuxReady && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path));
-        return {
-          ...entry,
-          progress: +prog.toFixed(4),
-          completed,
-          downloadSpeed: t ? t.downloadSpeed : 0,
-          numPeers: t ? t.numPeers : 0,
-          paused: Boolean(t && t.paused),
-          activeInSwarm: Boolean(t),
-          existsOnDisk: exists,
-          remuxReady,
-          remuxing: Boolean(entry.remuxing),
-          isPrimary: cacheManifest.primaryHash === entry.infoHash,
-          isPreload: cacheManifest.preloadHash === entry.infoHash,
-          pieceMap: completed ? new Array(48).fill(1) : (ff && t ? computePieceMap(t, ff, 48) : [])
-        };
-      }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-      const diskFreeBytes = getDiskFreeBytes(DL_DIR);
-      return json(res, 200, {
-        ok: true,
-        cacheDir: DL_DIR,
-        bytes: dirSize(DL_DIR),
-        diskFreeBytes,
-        lowDiskSpace: Boolean(typeof diskFreeBytes === 'number' && diskFreeBytes < MIN_FREE_DISK_BYTES),
-        primaryHash: cacheManifest.primaryHash,
-        preloadHash: cacheManifest.preloadHash,
-        items
-      });
-    }
-
-    if (parts[0] === 'pause' || (parts[0] === 'stop' && u.searchParams.get('destroy') !== '1')) {
-      killPlaybackProcs();
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
-      activePumps.clear();
-      const pauseSwarm = u.searchParams.get('pauseSwarm') !== '0';
-      if (client && pauseSwarm) {
-        for (const t of client.torrents) {
-          try { if (typeof t.pause === 'function') t.pause(); } catch (e) {}
-        }
-      }
-      saveCacheManifest();
-      return json(res, 200, { ok: true, cached: true, items: Object.keys(cacheManifest.items).length });
-    }
-
-    if (parts[0] === 'resume-download') {
-      const hash = (u.searchParams.get('hash') || cacheManifest.primaryHash || '').toLowerCase();
-      const fi = u.searchParams.get('fileIdx');
-      const idx = fi !== null && fi !== '' ? parseInt(fi, 10) : undefined;
-      if (client) {
-        const t = client.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === hash);
-        if (t) {
-          kickTorrentWires(t);
-          return json(res, 200, { ok: true, active: true });
-        }
-      }
-      const entry = getCacheEntry(hash, idx);
-      if (entry && entry.magnet) {
-        preloadTorrent(entry.magnet, entry.fileIdx, entry.season, entry.episode, { ...entry, fullPreload: true }).catch(() => {});
-        return json(res, 200, { ok: true, restarted: true });
-      }
-      return json(res, 404, { ok: false });
-    }
-
-    if (parts[0] === 'evict') {
-      const hash = (u.searchParams.get('hash') || '').toLowerCase();
-      const fi = u.searchParams.get('fileIdx');
-      if (!HASH_RE.test(hash)) return json(res, 400, { ok: false });
-      evictCacheEntry(hash, fi !== null && fi !== '' ? parseInt(fi, 10) : undefined);
-      return json(res, 200, { ok: true, bytes: dirSize(DL_DIR) });
-    }
-
-    if (parts[0] === 'stop') {
-      killAllProcs();
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
-      activePumps.clear();
-      if (client) for (const t of [...client.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
-      return json(res, 200, { ok: true });
-    }
-
-    if (parts[0] === 'preload') {
-      const magnet = u.searchParams.get('magnet');
-      if (!magnet || !/^magnet:\?/i.test(magnet)) return json(res, 400, { ok: false });
-      const fi = u.searchParams.get('fileIdx');
-      const sNum = u.searchParams.get('season');
-      const eNum = u.searchParams.get('episode');
-      const fullPreload = u.searchParams.get('full') === '1';
-      const meta = {
-        title: u.searchParams.get('title') || '',
-        imdbId: u.searchParams.get('imdbId') || '',
-        poster: u.searchParams.get('poster') || '',
-        backdrop: u.searchParams.get('backdrop') || '',
-        fullPreload
-      };
-      preloadTorrent(
-        magnet,
-        fi === null || fi === '' ? undefined : parseInt(fi, 10),
-        sNum ? parseInt(sNum, 10) : undefined,
-        eNum ? parseInt(eNum, 10) : undefined,
-        meta
-      ).catch(() => {});
-      return json(res, 200, { ok: true, preloadHash: extractInfoHash(magnet) });
-    }
-
-    if (parts[0] === 'tracks' && parts.length >= 3) {
-      const r = await probeTracks(parts[1], parseInt(parts[2], 10));
-      return json(res, 200, r);
-    }
-
-    if (parts[0] === 'cache-remove-series' && req.method === 'POST') {
-      let parsedBody = '';
-      try {
-        const rb = await readBodyWithLimit(req, 16e3);
-        if (rb.tooBig) return json(res, 413, { ok: false });
-        parsedBody = rb.body;
-      } catch (e) { return json(res, 413, { ok: false }); }
-      try {
-        const j = JSON.parse(parsedBody || '{}');
-        const out = evictCacheBySeries(j.imdbId);
-        if (!out.ok) return json(res, 400, out);
-        return json(res, 200, out);
-      } catch (e) {
-        return json(res, 400, { ok: false, error: 'JSON inválido.' });
-      }
-    }
-
-    if (parts[0] === 'cache-remove' && parts.length >= 2) {
-      const h = (parts[1] || '').toLowerCase();
-      const idx = parts[2] !== undefined ? parseInt(parts[2], 10) : 0;
-      if (!/^[a-f0-9]{40}$/.test(h) || !Number.isInteger(idx) || idx < 0) {
-        return json(res, 400, { ok: false, error: 'Parâmetros inválidos.' });
-      }
-      const key = makeCacheKey(h, idx);
-      evictCacheEntry(h, idx);
-      return json(res, 200, { ok: true, removed: key });
-    }
-
-    if (parts[0] === 'cache') {
-      const diskFreeBytes = getDiskFreeBytes(DL_DIR);
-      return json(res, 200, {
-        ok: true,
-        bytes: dirSize(DL_DIR),
-        diskFreeBytes,
-        lowDiskSpace: Boolean(typeof diskFreeBytes === 'number' && diskFreeBytes < MIN_FREE_DISK_BYTES),
-        items: Object.keys(cacheManifest.items).length
-      });
-    }
-
-    if (parts[0] === 'clear') {
-      killAllProcs();
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
-      activePumps.clear();
-      if (client) for (const t of [...client.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
-      cacheManifest.items = {};
-      cacheManifest.primaryHash = null;
-      cacheManifest.preloadHash = null;
-      invalidateDirSizeCache();
-      try {
-        for (const ent of fs.readdirSync(DL_DIR)) {
-          if (ent === 'user-state.json' || ent === '_backups') continue;
-          fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true });
-        }
-      } catch (e) {}
-      return json(res, 200, { ok: true });
-    }
-
-    if (parts[0] === 'start' && req.method === 'POST') {
-      let body = '';
-      try { for await (const ch of req) { body += ch; if (body.length > 8e6) throw new Error('grande'); } } catch (e) { return json(res, 413, { ok: false }); }
-      try {
-        const j = JSON.parse(body || '{}');
-        const buf = Buffer.from(String(j.torrentB64 || ''), 'base64');
-        if (buf.length < 20 || buf[0] !== 0x64) return json(res, 400, { ok: false, error: '.torrent inválido.' });
-        const fi = Number.isInteger(j.fileIdx) ? j.fileIdx : undefined;
-        return json(res, 200, await startTorrent(buf, fi, [], undefined, undefined, { title: j.title || '' }));
-      } catch (e) { return json(res, 504, { ok: false, error: e && e.message ? e.message : String(e) }); }
-    }
-
-    if (parts[0] === 'start') {
-      const magnet = u.searchParams.get('magnet');
-      if (!magnet || !/^magnet:\?/i.test(magnet)) return json(res, 400, { ok: false, error: 'Magnet inválido.' });
-      const fi = u.searchParams.get('fileIdx');
-      const alt = u.searchParams.getAll('alt').filter(m => /^magnet:\?/i.test(m));
-      const sNum = u.searchParams.get('season');
-      const eNum = u.searchParams.get('episode');
-      const meta = {
-        title: u.searchParams.get('title') || '',
-        imdbId: u.searchParams.get('imdbId') || '',
-        poster: u.searchParams.get('poster') || '',
-        backdrop: u.searchParams.get('backdrop') || ''
-      };
-      try {
-        const info = await startTorrent(
-          magnet,
-          fi === null || fi === '' ? undefined : parseInt(fi, 10),
-          alt,
-          sNum ? parseInt(sNum, 10) : undefined,
-          eNum ? parseInt(eNum, 10) : undefined,
-          meta
-        );
-        return json(res, 200, info);
-      } catch (e) {
-        return json(res, 504, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-    }
-
-    if (parts[0] === 'stream-mp4' && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const entry = getCacheEntry(h, idx);
-      const mp4Path = (entry && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path)) ? entry.remuxMp4Path : getRemuxMp4Path(h, idx);
-      if (fs.existsSync(mp4Path)) {
-        return serveDiskFileRange(req, res, mp4Path, 'video/mp4');
-      }
-      const found = findFile(h, idx);
-      if (found) return serveFile(req, res, found.file, found.torrent, h, idx);
-      return json(res, 404, { ok: false, error: 'MP4 em cache ainda não disponível.' });
-    }
-
-    if ((parts[0] === 'stream' || parts[0] === 'transcode') && parts.length >= 3) {
-      const h = parts[1].toLowerCase();
-      const idx = parseInt(parts[2], 10);
-      const found = findFile(h, idx);
-      if (!found) return json(res, 404, { ok: false, error: 'Torrent não está ativo.' });
-      releaseDownloadThrottle(found.torrent);
-      if (parts[0] === 'stream') return serveFile(req, res, found.file, found.torrent, h, idx);
-      return serveTranscode(req, res, h, idx, parseFloat(u.searchParams.get('start') || '0') || 0, parseInt(u.searchParams.get('audio') || '0', 10) || 0, found);
-    }
-
-    json(res, 200, { ok: true, engine: 'MacStream interno v3.0' });
-  });
+  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, keyframeCache, keyframeInFlight, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
 
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');

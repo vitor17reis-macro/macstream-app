@@ -6,16 +6,18 @@ const path = require('path');
 const http = require('http');
 
 const root = path.join(__dirname, '..');
+const readDirJs = (dir, prefix) => fs.readdirSync(dir).filter(f => f.endsWith('.js') && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const rJsDir = path.join(root, 'renderer', 'js');
 const mainJs = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
-const coreJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'core.js'), 'utf8');
-const iptvJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv.js'), 'utf8');
-const catalogJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog.js'), 'utf8');
-const playerJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
-const subtitlesJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
-const eventsJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'events.js'), 'utf8');
+const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + readDirJs(path.join(root, 'engine'));
+const coreJs = fs.readFileSync(path.join(rJsDir, 'core-storage.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core-backup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core.js'), 'utf8');
+const iptvJs = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-search.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-render.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv.js'), 'utf8');
+const catalogJs = readDirJs(rJsDir, 'catalog');
+const subtitlesJs = fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles.js'), 'utf8');
+const playerJs = readDirJs(rJsDir, 'player') + '\n' + subtitlesJs;
+const eventsJs = readDirJs(rJsDir, 'events');
 const indexHtml = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8');
+const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8') + '\n' + fs.readdirSync(path.join(root, 'renderer', 'styles')).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(root, 'renderer', 'styles', f), 'utf8')).join('\n');
 
 let startEngine, parseTracksFromStderr;
 try {

@@ -1,0 +1,939 @@
+      // =======================================================================
+      // 11. LEGENDAS REAIS (OpenSubtitles via Stremio) + .SRT/.VTT LOCAL
+      // 12. PROGRESSO (INDEXEDDB), AUTO-"VISTO" AOS -2 MIN E PRÓXIMO EPISÓDIO
+      // =======================================================================
+      function startProgressAndAutomationLoop() {
+        clearInterval(state.progressSaveTimer);
+        state.progressSaveTimer = setInterval(() => {
+          saveCurrentPlaybackProgress();
+        }, 10000);
+      }
+
+      async function saveCurrentPlaybackProgress() {
+        const video = el.cineVideoPlayer;
+        const ctx = state.playingContext;
+        if (!ctx || !ctx.item || !video) return;
+
+        if (!video.currentSrc || video.readyState < 1) return; // a recarregar (seek/reinício): não guardar posição provisória
+        const cur = pbCur();
+        const rawDur = pbDur();
+        if (cur < 1) return;
+        // Proteção contra sobrepor progresso real (ex: 9:30) com 0:02 durante arranque/seek inicial
+        if (ctx._targetResume > 10 && !ctx._resumeApplied) {
+          if (Math.abs(cur - ctx._targetResume) <= 15) {
+            ctx._resumeApplied = true;
+          } else {
+            return;
+          }
+        }
+        const dur = (isFinite(rawDur) && rawDur > 0) ? rawDur : ((state.compat && state.compat.duration > 0) ? state.compat.duration : Math.max(cur, 1));
+
+        const { item, season, episode, episodeTitle, stream } = ctx;
+        if (item.type === 'series' && cur >= 10 && !ctx._prevCacheCleaned) {
+          ctx._prevCacheCleaned = true;
+          const app = window.macstreamApp;
+          if (app && app.engineUrl) {
+            const curHash = stream && stream.infoHash ? String(stream.infoHash).toLowerCase() : '';
+            const curIdx = stream && Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0;
+            Object.values(state.watchProgressMap || {}).forEach((r) => {
+              if (!r || r.imdbId !== item.imdbId || !r.completed) return;
+              if (r.season === season && r.episode === episode) return;
+              const rh = r.infoHash ? String(r.infoHash).toLowerCase() : '';
+              const rIdx = Number.isInteger(r.fileIdx) && r.fileIdx >= 0 ? r.fileIdx : 0;
+              if (/^[a-f0-9]{40}$/.test(rh) && (rh !== curHash || rIdx !== curIdx)) {
+                fetch(`${app.engineUrl}/cache-remove/${encodeURIComponent(rh)}/${rIdx}`, { method: 'POST' })
+                  .then(() => { if (typeof refreshEpisodeCacheList === 'function') refreshEpisodeCacheList(); })
+                  .catch(() => {});
+              }
+            });
+          }
+        }
+        const key = getProgressKey(item.imdbId, item.type, season, episode);
+        const remaining = dur - cur;
+
+        // Quando faltam <= 2 minutos (ou >= 90% em vídeos curtos) marca como "Visto"
+        const isNearEnd = (dur > 180 && remaining <= 120) || (dur <= 180 && (cur / dur) >= 0.90);
+
+        const prevRecord = state.watchProgressMap[key];
+        const newlyCompleted = isNearEnd && !(prevRecord && prevRecord.completed);
+
+        const record = {
+          key,
+          imdbId: item.imdbId,
+          title: item.title,
+          type: item.type,
+          poster: item.poster,
+          backdrop: item.backdrop,
+          season: season || 1,
+          episode: episode || 1,
+          episodeTitle: episodeTitle || '',
+          currentTime: cur,
+          duration: dur,
+          completed: Boolean(isNearEnd || (prevRecord && prevRecord.completed)),
+          updatedAt: Date.now(),
+          streamTitle: stream ? stream.title : '',
+          streamResolution: stream ? stream.resolution : '',
+          streamDirect: Boolean(stream && stream.directUrl),
+          magnetUri: stream && typeof stream.magnetUri === 'string' ? stream.magnetUri : '',
+          infoHash: stream ? (stream.infoHash || '') : '',
+          fileIdx: stream ? stream.fileIdx : undefined
+        };
+
+        state.watchProgressMap[key] = record;
+        await CineDB.put('watch_progress', record);
+        syncUserStateToDisk();
+        if (item.type === 'series' && record.completed) {
+          const epMapCur = state.episodesCache[item.imdbId];
+          const sList = epMapCur && epMapCur[season || 1];
+          if (Array.isArray(sList) && sList.length) {
+            const mInfo = ssResolveEpisodeMapping(sList, season || 1, episode || 1, episodeTitle || '', (stream && (stream.filename || stream.title)) || '');
+            if (mInfo && mInfo.isMergedPair) {
+              for (const pEp of mInfo.pairEps) {
+                if (pEp !== (episode || 1)) {
+                  const pk2 = getProgressKey(item.imdbId, item.type, season || 1, pEp);
+                  const rec2 = { ...record, key: pk2, episode: pEp, completed: true };
+                  state.watchProgressMap[pk2] = rec2;
+                  CineDB.put('watch_progress', rec2).catch(() => {});
+                }
+              }
+            }
+          }
+        }
+        if (item.type === 'series' && cur > 60) markEarlierEpisodesWatched(record);
+
+        if (record.completed) el.playerWatchedPill.classList.remove('hidden');
+
+        if (newlyCompleted) {
+          showToast(`✓ "${item.title}" marcado automaticamente como Visto (faltam ≤ 2 min)!`);
+          renderContinueWatchingRow();
+          renderCatalogGrid();
+          updateDetailButtonsState();
+        }
+      }
+
+      function computeAdjacentEpisode(ctx, delta, mapArg) {
+        const map = mapArg || state.episodesCache[ctx.item.imdbId];
+        if (!map) return null;
+        const seasons = Object.keys(map).map(Number).sort((a, b) => a - b);
+        const sCur = Number(ctx.season) || 1;
+        const eCur = Number(ctx.episode) || 1;
+        const eps = map[sCur] || [];
+        const idx = eps.findIndex(e => Number(e.episode) === eCur);
+        if (idx >= 0) {
+          // Se o episódio atual faz parte de um episódio duplo fundido de 40m (ex: S04E01 "Fun Run (1)" + S04E02 "Fun Run (2)"),
+          // o botão "Próx. Ep" avança diretamente para o S04E03 sem repetir o mesmo ficheiro de 40m!
+          const curMap = ssResolveEpisodeMapping(eps, sCur, eCur, (eps[idx] && eps[idx].title) || ctx.episodeTitle || '', (ctx.stream && (ctx.stream.filename || ctx.stream.title)) || '');
+          let targetIdx = idx + delta;
+          if (delta > 0 && curMap && curMap.isMergedPair && eps[targetIdx] && curMap.pairEps.includes(Number(eps[targetIdx].episode))) {
+            targetIdx++;
+          } else if (delta < 0 && eps[targetIdx]) {
+            const prevMap = ssResolveEpisodeMapping(eps, sCur, Number(eps[targetIdx].episode), eps[targetIdx].title || '', '');
+            if (prevMap && prevMap.isMergedPair && prevMap.isSecondHalf && targetIdx - 1 >= 0) {
+              targetIdx--;
+            }
+          }
+          if (eps[targetIdx]) return eps[targetIdx];
+        }
+        const si = seasons.indexOf(ctx.season || 1);
+        if (delta > 0 && si >= 0 && si < seasons.length - 1) {
+          const next = map[seasons[si + 1]];
+          if (next && next.length) return next[0];
+        }
+        if (delta < 0 && si > 0) {
+          const prev = map[seasons[si - 1]];
+          if (prev && prev.length) return prev[prev.length - 1];
+        }
+        return null;
+      }
+
+      function triggerUpNextEpisodePrompt() {
+        const ctx = state.playingContext;
+        if (!ctx || ctx.item.type !== 'series') return;
+        const next = computeAdjacentEpisode(ctx, 1);
+        if (!next) return; // último episódio conhecido
+
+        const hasPre = Boolean(ctx.nextPick && ctx.nextPick.target && ctx.nextPick.target.episode === next.episode);
+        el.upNextEpisodeTitle.textContent = `S${pad2(next.season)}E${pad2(next.episode)} — ${next.title}${hasPre ? ' ⚡ [Pronto em Cache]' : ''}`;
+        el.upNextEpisodeCard.classList.remove('hidden');
+
+        state.upNextCountdown = 10;
+        el.upNextCountdownBadge.textContent = `Auto em ${state.upNextCountdown}s`;
+
+        clearInterval(state.upNextTimer);
+        state.upNextTimer = setInterval(() => {
+          state.upNextCountdown--;
+          if (state.upNextCountdown <= 0) {
+            clearInterval(state.upNextTimer);
+            jumpToEpisode(1);
+          } else {
+            el.upNextCountdownBadge.textContent = `Auto em ${state.upNextCountdown}s`;
+          }
+        }, 1000);
+      }
+
+      async function jumpToEpisode(delta) {
+        clearInterval(state.upNextTimer);
+        el.upNextEpisodeCard.classList.add('hidden');
+        const ctx = state.playingContext;
+        if (!ctx || ctx.item.type !== 'series') return;
+
+        // Feedback visual imediato ao clicar (antes de qualquer pedido de rede)
+        el.playerLoadingOverlay.classList.remove('hidden');
+        el.playerLoadingText.textContent = delta > 0 ? 'A preparar próximo episódio...' : 'A preparar episódio anterior...';
+        el.playerLoadingSub.textContent = 'A consultar a lista de episódios';
+
+        const map = await getSeriesEpisodesMap(ctx.item);
+        const target = computeAdjacentEpisode(ctx, delta, map);
+        if (!target) {
+          el.playerLoadingOverlay.classList.add('hidden');
+          showToast(delta > 0 ? 'Chegaste ao último episódio disponível 🎉' : 'Este é o primeiro episódio');
+          return;
+        }
+
+        // Ao avançar para o próximo episódio, apaga automaticamente o anterior da cache
+        if (delta > 0 && state.engineInfo && state.engineInfo.infoHash && Number.isInteger(state.engineInfo.fileIdx)) {
+          const E = window.macstreamApp && window.macstreamApp.engineUrl;
+          const prevHash = state.engineInfo.infoHash;
+          const prevIdx = state.engineInfo.fileIdx;
+          if (E) {
+            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
+          }
+        }
+
+        return playEpisodeTarget(ctx, target);
+      }
+
+      async function playEpisodeTarget(ctx, target) {
+        clearInterval(state.upNextTimer);
+        el.upNextEpisodeCard.classList.add('hidden');
+        const epPanel = document.getElementById('playerEpisodesPanel');
+        if (epPanel) epPanel.classList.add('hidden');
+        saveCurrentPlaybackProgress();
+        const label = `S${pad2(target.season)}E${pad2(target.episode)}`;
+        showToast(`A procurar fonte para ${label}...`);
+        el.playerLoadingOverlay.classList.remove('hidden');
+        el.playerLoadingText.textContent = `A procurar fonte para ${label}...`;
+        el.playerLoadingSub.textContent = 'A consultar os add-ons com a mesma qualidade do episódio anterior';
+
+        let pick;
+        if (ctx.nextPick && ctx.nextPick.target.season === target.season && ctx.nextPick.target.episode === target.episode) pick = ctx.nextPick.stream;
+        else {
+          const streams = await fetchStreamsFor(ctx.item, target.season, target.episode);
+          const sMap = await getSeriesEpisodesMap(ctx.item);
+          const otherTitles = ((sMap && sMap[target.season]) || []).filter(e => e.episode !== target.episode).map(e => e.title);
+          pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl), target.title, otherTitles);
+        }
+        if (!pick) {
+          el.playerLoadingOverlay.classList.add('hidden');
+          showToast(`Nenhuma fonte encontrada para ${label}.`);
+          return;
+        }
+
+        if (state.selectedItem && state.selectedItem.imdbId === ctx.item.imdbId) {
+          state.selectedSeason = target.season;
+          state.selectedEpisode = target.episode;
+        }
+        const saved = state.watchProgressMap[getProgressKey(ctx.item.imdbId, 'series', target.season, target.episode)];
+        launchVideoPlayer({
+          item: ctx.item,
+          season: target.season,
+          episode: target.episode,
+          episodeTitle: target.title,
+          stream: pick,
+          resumeSeconds: saved && !saved.completed ? saved.currentTime : 0
+        });
+      }
+
+      function jumpToNextEpisodeNow() { return jumpToEpisode(1); }
+
+      // ----- Vistos por episódio: tudo o que vem antes do ponto mais avançado conta como visto -----
+      function epCmp(s1, e1, s2, e2) { return s1 !== s2 ? s1 - s2 : e1 - e2; }
+      function furthestWatched(imdbId) {
+        let best = null;
+        Object.values(state.watchProgressMap).forEach(r => {
+          if (r.imdbId !== imdbId || r.type !== 'series') return;
+          if (!(r.completed || r.currentTime > 60)) return;
+          if (!best || epCmp(r.season || 1, r.episode || 1, best.season || 1, best.episode || 1) > 0) best = r;
+        });
+        return best;
+      }
+      function setEpisodeWatched(item, ep, val, quiet) {
+        const key = getProgressKey(item.imdbId, 'series', ep.season, ep.episode);
+        const old = state.watchProgressMap[key] || {};
+        const rec = {
+          key, imdbId: item.imdbId, type: 'series', title: item.title, poster: item.poster, backdrop: item.backdrop,
+          season: ep.season, episode: ep.episode, episodeTitle: ep.title || '',
+          currentTime: val ? (old.currentTime || 0) : 0, duration: old.duration || 0,
+          completed: val, manual: val ? 'watched' : 'unwatched',
+          updatedAt: val ? Date.now() : 0
+        };
+        state.watchProgressMap[key] = rec;
+        CineDB.put('watch_progress', rec);
+        if (!quiet) { renderSeasonTabsAndEpisodes(); renderContinueWatchingRow(); renderHomeRows(); showToast(val ? `S${pad2(ep.season)}E${pad2(ep.episode)} marcado como visto ✓` : `S${pad2(ep.season)}E${pad2(ep.episode)} marcado como por ver`); }
+      }
+      function isEpisodeWatched(imdbId, s, e) {
+        const r = state.watchProgressMap[getProgressKey(imdbId, 'series', s, e)];
+        if (r && r.manual === 'unwatched') return false;
+        if (r && (r.completed || r.manual === 'watched')) return true;
+        const f = furthestWatched(imdbId);
+        return !!f && epCmp(s, e, f.season || 1, f.episode || 1) < 0;
+      }
+      function isSeriesFullyWatched(imdbId, mapArg) {
+        const map = mapArg || state.episodesCache[imdbId] || (state.cwMaps && state.cwMaps[imdbId]);
+        if (!map) return false;
+        const seasons = Object.keys(map).map(Number).filter(s => s > 0);
+        if (!seasons.length) return false;
+        return seasons.every(s => {
+          const eps = map[s] || [];
+          return eps.length > 0 && eps.every(e => isEpisodeWatched(imdbId, e.season || s, e.episode));
+        });
+      }
+      function markEarlierEpisodesWatched(rec) {
+        Object.values(state.watchProgressMap).forEach(r => {
+          if (r.imdbId !== rec.imdbId || r.type !== 'series' || r.completed || r.manual === 'unwatched') return;
+          if (epCmp(r.season || 1, r.episode || 1, rec.season || 1, rec.episode || 1) < 0) {
+            r.completed = true;
+            CineDB.put('watch_progress', r);
+          }
+        });
+      }
+
+      // ----- Painel de episódios dentro do player -----
+      function renderPlayerCacheMapBar(pieceMap) {
+        const host = document.getElementById('playerCacheMapBar');
+        if (!host) return;
+        if (!Array.isArray(pieceMap) || !pieceMap.length) { host.innerHTML = ''; return; }
+        host.innerHTML = pieceMap.map(v => `<span style="flex:1;height:100%;background:${v >= 0.85 ? '#10b981' : (v > 0.08 ? '#f59e0b' : 'transparent')}"></span>`).join('');
+      }
+
+      async function renderPlayerEpisodes(season) {
+        const ctx = state.playingContext;
+        if (!ctx || !ctx.item) return;
+        const map = await getSeriesEpisodesMap(ctx.item);
+        const sel = document.getElementById('playerEpSeasonSelect');
+        const list = document.getElementById('playerEpList');
+        const seasons = Object.keys(map).map(Number).sort((a, b) => a - b);
+        const targetSeason = seasons.includes(Number(season)) ? Number(season) : (seasons[0] || 1);
+        sel.innerHTML = seasons.map(n => `<option value="${n}" ${n === targetSeason ? 'selected' : ''}>Temporada ${n} (${(map[n] || []).length} ep)</option>`).join('');
+        sel.value = String(targetSeason);
+        list.innerHTML = '';
+        season = targetSeason;
+        (map[season] || []).forEach(ep => {
+          const isCur = ep.season === ctx.season && ep.episode === ctx.episode;
+          const rec = state.watchProgressMap[getProgressKey(ctx.item.imdbId, 'series', ep.season, ep.episode)];
+          const pct = rec && rec.duration > 0 && !rec.completed ? Math.min(100, Math.round(rec.currentTime / rec.duration * 100)) : 0;
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'w-full text-left p-2.5 rounded-xl border flex items-center gap-2 ' + (isCur ? 'bg-indigo-600/25 border-indigo-500/60' : 'bg-white/5 hover:bg-white/10 border-white/10');
+          row.innerHTML = `
+            <span class="font-mono text-[11px] text-slate-400 w-7 shrink-0">E${pad2(ep.episode)}</span>
+            <span class="flex-1 min-w-0">
+              <span class="block text-xs font-semibold text-white truncate">${esc(ep.title)}</span>
+              ${pct ? `<span class="block h-1 mt-1 bg-slate-800 rounded"><span class="block h-full bg-amber-400 rounded" style="width:${pct}%"></span></span>` : ''}
+            </span>
+            ${isCur ? '<span class="text-[10px] text-indigo-300 font-bold">▶ A ver</span>' : (isEpisodeWatched(ctx.item.imdbId, ep.season, ep.episode) ? '<span class="text-[10px] text-emerald-300 font-bold">✓</span>' : '')}`;
+          row.addEventListener('click', () => { if (!isCur) playEpisodeTarget(ctx, ep); });
+          list.appendChild(row);
+        });
+      }
+      function togglePlayerEpisodesPanel() {
+        const ctx = state.playingContext;
+        const panel = document.getElementById('playerEpisodesPanel');
+        if (!ctx || ctx.item.type !== 'series') return;
+        if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); return; }
+        panel.classList.remove('hidden');
+        renderPlayerEpisodes(ctx.season || 1);
+      }
+
+      function initSearchSuggest() {
+        const input = el.globalSearchInput, box = document.getElementById('searchSuggest');
+        const render = () => {
+          const q = input.value.trim().toLowerCase();
+          const recent = lsGet('ms_recent', []) || [];
+          if (!q) {
+            if (!recent.length) { box.classList.add('hidden'); return; }
+            box.innerHTML = recent.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 text-slate-200">🕘 ${esc(r)}</button>`).join('');
+            box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              input.value = recent[parseInt(b.getAttribute('data-i'), 10)];
+              input.dispatchEvent(new Event('input'));
+              box.classList.add('hidden');
+            }));
+            box.classList.remove('hidden');
+            return;
+          }
+          const cineMatches = state.catalog.filter(c => String(c.title).toLowerCase().includes(q) || String(c.cast || '').toLowerCase().includes(q)).slice(0, 5);
+          const iptvMatches = (typeof searchIptvIndex === 'function' ? searchIptvIndex(q) : []).slice(0, 5);
+          const cachedMatches = (state.episodeCacheItems || []).filter(ci =>
+            String(ci.title || '').toLowerCase().includes(q) ||
+            String(ci.name || '').toLowerCase().includes(q)
+          ).slice(0, 3);
+          const quickCmds = [
+            { id: 'cmd-ws', label: 'Abrir Vista Workspace IPTV (Portais + Grelha)', keywords: 'workspace iptv portais grelha zeus', run: () => { setAppMode('iptv'); setIptvViewMode('workspace'); } },
+            { id: 'cmd-cards', label: 'Abrir Vista Cartões IPTV (EPG Visual)', keywords: 'cartoes cards iptv epg', run: () => { setAppMode('iptv'); setIptvViewMode('cards'); } },
+            { id: 'cmd-multi', label: 'Ativar/Desativar Duplo Ecrã Multiview', keywords: 'duplo ecra multiview pip desporto', run: () => { el.headerMultiViewBtn.click(); } },
+            { id: 'cmd-addons', label: 'Abrir Loja Curada de Add-ons & Configurador Debrid', keywords: 'addons loja torrentio debrid stremio configuracoes', run: () => { el.openSettingsModalBtn.click(); } }
+          ].filter(cmd => cmd.keywords.includes(q.replace(/^>\s*/, '')) || cmd.label.toLowerCase().includes(q.replace(/^>\s*/, ''))).slice(0, 3);
+
+          if (!cineMatches.length && !iptvMatches.length && !cachedMatches.length && !quickCmds.length) { box.classList.add('hidden'); return; }
+          let out = '';
+          if (quickCmds.length) {
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-emerald-300">Comandos Rápidos (Command-K)</div>`;
+            quickCmds.forEach((cmd, idx) => {
+              out += `<div data-qcmd="${idx}" class="px-3 py-2 hover:bg-emerald-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-medium">${esc(cmd.label)}</span><span class="text-[10px] text-emerald-300 font-mono">⏎ Executar</span></div>`;
+            });
+          }
+          if (cachedMatches.length) {
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-amber-300">Episódios em Cache no Disco (0ms)</div>`;
+            cachedMatches.forEach((ci, idx) => {
+              const epTag = (ci.season && ci.episode) ? ` S${pad2(ci.season)}E${pad2(ci.episode)}` : '';
+              out += `<div data-cacheidx="${idx}" class="px-3 py-2 hover:bg-amber-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] text-amber-300 font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
+            });
+          }
+          if (cineMatches.length) {
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-indigo-300">Filmes e Séries</div>`;
+            cineMatches.forEach((c, idx) => {
+              out += `<div data-cidx="${idx}" class="px-3 py-2 hover:bg-indigo-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="text-slate-400 font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">▶ Ver</button></div>`;
+            });
+          }
+          if (iptvMatches.length) {
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-blue-300">Canais IPTV &amp; EPG em Direto</div>`;
+            iptvMatches.forEach((ch, idx) => {
+              const epgSub = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name) ? ` • <span class="text-emerald-300">${esc(ch.epgNow.title)}</span>` : '';
+              out += `<div data-iidx="${idx}" class="px-3 py-2 hover:bg-blue-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100">${esc(ch.name)}${epgSub}</span><span class="text-[10px] text-blue-300 font-bold">▶ Direto</span></div>`;
+            });
+          }
+          box.innerHTML = out;
+          box.querySelectorAll('[data-qcmd]').forEach(row => {
+            const cmd = quickCmds[parseInt(row.getAttribute('data-qcmd'), 10)];
+            row.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              box.classList.add('hidden');
+              if (cmd && cmd.run) cmd.run();
+            });
+          });
+          box.querySelectorAll('[data-cacheidx]').forEach(row => {
+            const ci = cachedMatches[parseInt(row.getAttribute('data-cacheidx'), 10)];
+            row.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              box.classList.add('hidden');
+              if (ci) quickPlayItemDirect({ imdbId: ci.imdbId, title: ci.title || ci.name, type: ci.season ? "series" : "movie" }, ci.season || 1, ci.episode || 1, 0, ci.name);
+            });
+          });
+          box.querySelectorAll('[data-cidx]').forEach(row => {
+            const it = cineMatches[parseInt(row.getAttribute('data-cidx'), 10)];
+            row.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              box.classList.add('hidden');
+              if (state.appMode !== 'cine') setAppMode('cine');
+              if (ev.target.closest('[data-splay]')) quickPlayItemDirect(it);
+              else openDetailDrawer(it);
+            });
+          });
+          box.querySelectorAll('[data-iidx]').forEach(row => {
+            const ch = iptvMatches[parseInt(row.getAttribute('data-iidx'), 10)];
+            row.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              box.classList.add('hidden');
+              if (state.appMode !== 'iptv') setAppMode('iptv');
+              playIptvChannelById(ch.id);
+            });
+          });
+          box.classList.remove('hidden');
+          return;
+        };
+        const _unused_old = () => {
+          const q = input.value.trim().toLowerCase();
+          const recent = lsGet('ms_recent', []) || [];
+          const rows = [];
+          if (!q) recent.forEach(r => rows.push({ t: r, label: '🕘 ' + r }));
+          else {
+            recent.filter(r => r.toLowerCase().includes(q) && r.toLowerCase() !== q).slice(0, 2).forEach(r => rows.push({ t: r, label: '🕘 ' + r }));
+            state.catalog.filter(c => String(c.title).toLowerCase().includes(q)).slice(0, 6).forEach(c => rows.push({ t: c.title, label: `${c.type === 'series' ? '📺' : '🎬'} ${esc(c.title)} <span class="text-slate-500">${esc(c.year || '')}</span>`, raw: true }));
+          }
+          if (!rows.length) { box.classList.add('hidden'); return; }
+          box.innerHTML = rows.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 text-slate-200">${r.raw ? r.label : esc(r.label)}</button>`).join('');
+          box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
+            ev.preventDefault();
+            input.value = rows[parseInt(b.getAttribute('data-i'), 10)].t;
+            input.dispatchEvent(new Event('input'));
+            box.classList.add('hidden');
+          }));
+          box.classList.remove('hidden');
+        };
+        let _suggestTimer = null;
+        const renderDebounced = () => {
+          clearTimeout(_suggestTimer);
+          _suggestTimer = setTimeout(render, 110);
+        };
+        input.addEventListener('focus', render);
+        input.addEventListener('input', renderDebounced);
+        input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 120));
+        input.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') box.classList.add('hidden');
+          if (ev.key === 'Enter' && input.value.trim().length >= 2 && !input.value.startsWith('magnet:')) {
+            if (!state.privateMode) {
+              const list = [input.value.trim(), ...(lsGet('ms_recent', []) || []).filter(x => x.toLowerCase() !== input.value.trim().toLowerCase())].slice(0, 6);
+              lsSet('ms_recent', list);
+            }
+            box.classList.add('hidden');
+          }
+        });
+      }
+
+      async function copyDiagnosticReport() {
+        const app = window.macstreamApp;
+        const L = [];
+        L.push(`MacStream ${(app && app.version) || '(browser)'} — ${new Date().toISOString()}`);
+        L.push(navigator.userAgent);
+        if (app && app.engineUrl) {
+          try { L.push('--- motor', JSON.stringify(await fetch(`${app.engineUrl}/report`).then(r => r.json()), null, 1)); }
+          catch (e) { L.push('--- motor: sem resposta (' + (e && e.message) + ')'); }
+        }
+        try {
+          const ctx = state.playingContext;
+          if (ctx && ctx.item) {
+            const v = el.cineVideoPlayer;
+            L.push('--- reprodução', JSON.stringify({
+              titulo: ctx.item.title, temporada: ctx.season, episodio: ctx.episode,
+              fonte: ctx.stream && ctx.stream.title, modoCompat: !!state.compat,
+              compat: state.compat ? { offset: state.compat.offset, audio: state.compat.audio } : null,
+              tempo: Math.round(pbCur()), duracao: Math.round(pbDur()),
+              video: v ? { w: v.videoWidth, h: v.videoHeight, readyState: v.readyState, erro: v.error && v.error.code } : null,
+              legendas: (state.subtitleTracks || []).map(t => ({ cod: t.code, off: t.offset, esc: t.scale }))
+            }));
+          }
+        } catch (e) {}
+        L.push('--- consola', (window.__msLog || []).slice(-150).join('\n'));
+        let text = L.join('\n');
+        try { const tk = String((app && app.engineUrl) || '').split('/').filter(Boolean).pop(); if (tk && tk.length >= 16) text = text.split(tk).join('<TOKEN>'); } catch (e) {}
+        try {
+          const secrets = [
+            state.xtreamConfig && state.xtreamConfig.password,
+            state.xtreamConfig && state.xtreamConfig.password ? encodeURIComponent(state.xtreamConfig.password) : '',
+            state.debridApiKey,
+            state.debridApiKey ? encodeURIComponent(state.debridApiKey) : '',
+            state.tmdbApiKey,
+            state.tmdbApiKey ? encodeURIComponent(state.tmdbApiKey) : ''
+          ];
+          for (const sec of secrets) {
+            if (sec && String(sec).length >= 3) text = text.split(String(sec)).join('<REDACTED>');
+          }
+          text = text.replace(/([?&](?:password|api_key|token)=)[^&\s"'`]+/gi, '$1<REDACTED>');
+          text = text.replace(/(\/(?:live|movie|series)\/[^/\s]+\/)([^/\s]+)(\/)/gi, '$1<REDACTED>$3');
+          text = text.replace(/(\|(?:realdebrid|alldebrid|premiumize|debridlink|torbox)=)[^|\s/"'`]+/gi, '$1<REDACTED>');
+        } catch (e) {}
+        try { await navigator.clipboard.writeText(text); showToast('📋 Relatório copiado — cola-o na conversa.'); }
+        catch (e) { showToast('Não consegui copiar o relatório.'); }
+      }
+
+      async function refreshCacheLabel() {
+        const btn = document.getElementById('clearCacheBtn');
+        const app = window.macstreamApp;
+        if (!btn || !app || !app.cacheSize) return;
+        btn.classList.remove('hidden');
+        try {
+          const r = await fetch(`${app.engineUrl}/cache`).then(x => x.json()).catch(() => ({ bytes: 0 }));
+          const chromium = await app.cacheSize();
+          const total = (r.bytes || 0) + (chromium || 0);
+          btn.textContent = `🧹 Libertar espaço (${total > 1073741824 ? (total / 1073741824).toFixed(1) + ' GB' : Math.round(total / 1048576) + ' MB'})`;
+        } catch (e) {}
+      }
+      async function clearAppCache() {
+        const app = window.macstreamApp;
+        if (!app) return;
+        try { await fetch(`${app.engineUrl}/clear`).catch(() => {}); await app.clearCache(); showToast('Espaço libertado.'); } catch (e) {}
+        refreshCacheLabel();
+      }
+
+      function onPlayerTimeUpdate() {
+        const v = el.cineVideoPlayer;
+        const rawCur = (state.compat ? state.compat.offset : 0) + (v.currentTime || 0);
+        if (state.seekLockUntil && state.seekTarget != null) {
+          if (Math.abs(rawCur - state.seekTarget) < 2.2 || Date.now() >= state.seekLockUntil) {
+            state.seekLockUntil = 0;
+          }
+        }
+        const cur = pbCur(), dur = pbDur();
+        el.playerCurrentTime.textContent = formatTime(cur);
+        if (state.showFinishTime && dur > 0) {
+          const rate = (el.cineVideoPlayer && el.cineVideoPlayer.playbackRate) || 1;
+          const remMs = Math.max(0, ((dur - cur) * 1000) / rate);
+          const endDt = new Date(Date.now() + remMs);
+          el.playerDurationTime.textContent = `Termina ${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
+        } else {
+          el.playerDurationTime.textContent = formatTime(dur);
+        }
+        if (dur > 0) {
+          const frac = Math.max(0, Math.min(1, cur / dur));
+          if (!state.seeking) el.playerSeekInput.value = String(Math.round(frac * 1000));
+          document.getElementById('playerPlayedBar').style.width = (frac * 100) + '%';
+        }
+        updateBufferBar();
+        const now = Date.now();
+        if (now - (state.lastTick || 0) < 3000) return;
+        state.lastTick = now;
+        const ctx = state.playingContext;
+        if (!ctx || !ctx.item) return;
+        // ponto guardado de forma síncrona (sobrevive a fechar a app de repente)
+        try { localStorage.setItem('ms_lastpos', JSON.stringify({ key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode), currentTime: cur, duration: dur, updatedAt: now })); } catch (e) {}
+        // Saltar Intro Inteligente (usa deteção acústica/capítulos de /detect-intro ou preferência guardada por série)
+        const btn = document.getElementById('skipIntroBtn');
+        if (ctx.item.type === 'series') {
+          const det = ctx.detectedIntro;
+          const pref = lsGet('ms_intro_' + ctx.item.imdbId, null);
+          let vis = false;
+          if (det && det.ok && det.endSec > det.startSec) {
+            vis = (cur >= Math.max(0, det.startSec - 2) && cur <= det.endSec - 2);
+            if (vis) btn.textContent = `⏭ Saltar Intro (${formatTime(det.endSec)})`;
+          } else if (pref) {
+            vis = (cur >= pref.at - 12 && cur <= pref.at + 35);
+            if (vis) btn.textContent = `⏭ Saltar Intro (+${pref.len || 32}s)`;
+          } else {
+            vis = (cur >= 3 && cur <= 210);
+            if (vis) btn.textContent = '⏭ Saltar Intro';
+          }
+          btn.classList.toggle('hidden', !vis);
+        } else btn.classList.add('hidden');
+        // Cartão "A seguir": nos últimos 25 s
+        if (ctx.item.type === 'series' && dur > 600 && dur - cur <= 25 && !ctx.upNextShown) { ctx.upNextShown = true; triggerUpNextEpisodePrompt(); }
+        // Preload do próximo episódio: regra única e simples.
+        // Arranca (episódio completo, sem limites) quando o atual está 100% em disco OU faltam <= 30 min.
+        if (ctx.item.type === 'series' && dur > 0 && cur >= 10) {
+          const tel = state.lastTel || {};
+          const primaryDiskComplete = Boolean(
+            (state.engineInfo && state.engineInfo.diskComplete) ||
+            tel.remuxReady ||
+            (typeof tel.progress === 'number' && tel.progress >= 0.99)
+          );
+          if (!ctx.preloadStarted && (!ctx.preloadRetryAfter || Date.now() >= ctx.preloadRetryAfter) && (primaryDiskComplete || (dur - cur) <= 1800)) {
+            ctx.preloadStarted = true;
+            ctx.preloadFull = true;
+            preloadNextEpisode(ctx, { full: true });
+          }
+        }
+      }
+
+      function updateBufferBar() {
+        const v = el.cineVideoPlayer;
+        const dur = pbDur();
+        const bar = document.getElementById('playerBufferBar');
+        if (!bar || !(dur > 0)) return;
+        const off = state.compat ? state.compat.offset : 0;
+        let end = 0;
+        for (let i = 0; i < v.buffered.length; i++) { if (v.buffered.start(i) <= v.currentTime + 0.5 && v.buffered.end(i) >= v.currentTime) end = v.buffered.end(i); }
+        bar.style.width = Math.min(100, ((off + end) / dur) * 100) + '%';
+      }
+
+      function skipIntro() {
+        const ctx = state.playingContext;
+        if (!ctx || !ctx.item) return;
+        const pos = pbCur();
+        const det = ctx.detectedIntro;
+        if (det && det.ok && det.endSec > pos + 2) {
+          pbSeek(det.endSec);
+          lsSet('ms_intro_' + ctx.item.imdbId, { at: det.startSec, len: Math.round(det.endSec - det.startSec) });
+          syncUserStateToDisk();
+          showPlayerOsd(`⏭ Intro saltada para ${formatTime(det.endSec)}`);
+          document.getElementById('skipIntroBtn').classList.add('hidden');
+          return;
+        }
+        const pref = lsGet('ms_intro_' + ctx.item.imdbId, null);
+        const isSitcom = /office|bear|parks|friends|seinfeld|brooklyn|lasso/i.test(ctx.item.title || '');
+        const len = pref ? pref.len : (isSitcom ? 32 : 75);
+        pbSeek(pos + len);
+        lsSet('ms_intro_' + ctx.item.imdbId, { at: pos, len });
+        syncUserStateToDisk();
+        showPlayerOsd(`⏭ Intro saltada (+${len}s)`);
+        document.getElementById('skipIntroBtn').classList.add('hidden');
+      }
+
+      // Tamanho da imagem: 0 Ajustar (barras pretas), 1 Ampliar (cresce p/ cima e baixo, corta pouco), 2 Preencher (sem barras)
+      const FIT_NAMES = ['Ajustar', 'Ampliar', 'Preencher'];
+      function getFitMode() { const n = parseInt(lsGet('ms_fit', 1), 10); return n >= 0 && n <= 2 ? n : 1; }
+      function applyVideoFit() {
+        // Recorta os lados (object-view-box) para a imagem crescer para cima e para baixo; as legendas ficam fixas no fundo
+        const v = el.cineVideoPlayer, mode = getFitMode();
+        const W = v.clientWidth, H = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+        let inset = 0;
+        if (W && H && vw && vh && mode > 0 && W / vw <= H / vh) {
+          const c = W / vw;
+          const Hd = mode === 1 ? Math.min(H, vh * c * 1.15) : H;
+          const wCrop = vh * (W / Hd); // largura de origem visível
+          inset = Math.max(0, (1 - wCrop / vw) / 2 * 100);
+        }
+        v.style.objectViewBox = inset > 0.2 ? `inset(0 ${inset.toFixed(2)}% 0 ${inset.toFixed(2)}%)` : '';
+        const b = document.getElementById('playerFitBtn');
+        if (b) b.textContent = '⤢ ' + FIT_NAMES[mode];
+      }
+      function cycleVideoFit() {
+        const m = (getFitMode() + 1) % 3;
+        lsSet('ms_fit', m);
+        applyVideoFit();
+        showPlayerOsd('⤢ Imagem: ' + FIT_NAMES[m]);
+      }
+
+      function initPlayerExtras() {
+        document.body.classList.toggle('is-app', Boolean(window.macstreamApp));
+        el.cineVideoPlayer.addEventListener('loadedmetadata', applyVideoFit);
+        el.cineVideoPlayer.addEventListener('play', () => {
+          document.querySelectorAll('.ms-player-popover[open]').forEach(d => d.removeAttribute('open'));
+        });
+        el.cineVideoPlayer.addEventListener('seeked', () => {
+          try {
+            const list = el.cineVideoPlayer.textTracks;
+            for (let i = 0; i < list.length; i++) list[i].mode = 'disabled';
+            requestAnimationFrame(() => { if (typeof enforceSubtitleSelection === 'function') enforceSubtitleSelection(); });
+          } catch (e) {}
+        });
+        el.cineVideoPlayer.addEventListener('resize', applyVideoFit);
+        window.addEventListener('resize', applyVideoFit);
+        if (el.playerDurationTime) {
+          el.playerDurationTime.style.cursor = 'pointer';
+          el.playerDurationTime.title = 'Clica para alternar Duração / Hora de fim';
+          el.playerDurationTime.addEventListener('click', () => {
+            state.showFinishTime = !state.showFinishTime;
+            updateProgressUI();
+          });
+        }
+        if (typeof applySubtitleScale === 'function' && typeof getSubtitleScale === 'function') {
+          applySubtitleScale(getSubtitleScale());
+        }
+        const subSzMinus = document.getElementById('subSizeMinusBtn');
+        const subSzPlus = document.getElementById('subSizePlusBtn');
+        if (subSzMinus) subSzMinus.addEventListener('click', () => { if (typeof adjustSubtitleScale === 'function') adjustSubtitleScale(-0.1); });
+        if (subSzPlus) subSzPlus.addEventListener('click', () => { if (typeof adjustSubtitleScale === 'function') adjustSubtitleScale(0.1); });
+        document.addEventListener('fullscreenchange', () => setTimeout(applyVideoFit, 100));
+        document.getElementById('playerFitBtn').addEventListener('click', cycleVideoFit);
+        applyVideoFit();
+        // --- Áudio ---
+        document.getElementById('playerAudioSelect').addEventListener('change', (ev) => {
+          state.pendingAudio = parseInt(ev.target.value, 10) || 0;
+          try { const tr = state.tracks && state.engineInfo && state.tracks[state.engineInfo.infoHash + ':' + state.engineInfo.fileIdx]; const a = tr && tr.audio && tr.audio[state.pendingAudio]; if (a && a.lang) saveSubPref({ audioLang: a.lang }); } catch (e) {}
+          showToast('A mudar a faixa de áudio…');
+          switchPlayerEngineMode('compat', pbCur());
+        });
+        el.cineVideoPlayer.addEventListener('playing', () => {
+          const v = el.cineVideoPlayer, ctx = state.playingContext;
+          if (!ctx || ctx.autoCompat || state.compat || state.activePlayMode !== 'engine') return;
+          setTimeout(() => {
+            if (ctx !== state.playingContext || ctx.autoCompat || state.compat || v.paused) return;
+            if (!v.muted && v.volume > 0 && typeof v.webkitAudioDecodedByteCount === 'number' && v.webkitAudioDecodedByteCount === 0 && v.currentTime > 2) {
+              ctx.autoCompat = true;
+              state.pendingAudio = 0;
+              showToast('O áudio deste ficheiro não é suportado — a converter…');
+              const resumePos = pbCur();
+              switchPlayerEngineMode('compat', resumePos < 4.5 ? 0 : resumePos);
+            }
+          }, 2000);
+        });
+        // --- Saltar intro / velocidade / dica da barra ---
+        document.getElementById('skipIntroBtn').addEventListener('click', skipIntro);
+        const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+        window.addEventListener('keydown', (ev) => {
+          if (el.playerModal.classList.contains('hidden')) return;
+          const tag = (ev.target && ev.target.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          const v = el.cineVideoPlayer;
+          if (ev.key === ']' || ev.key === '[' || ev.key === '\\') {
+            let i = RATES.indexOf(v.playbackRate); if (i < 0) i = 2;
+            i = ev.key === ']' ? Math.min(RATES.length - 1, i + 1) : (ev.key === '[' ? Math.max(0, i - 1) : 2);
+            v.playbackRate = v.defaultPlaybackRate = RATES[i];
+            try { localStorage.setItem('macstream_rate', String(RATES[i])); } catch (e) {}
+            showPlayerOsd(`⏱ Velocidade ${RATES[i]}x`);
+          } else if (ev.key.toLowerCase() === 'i' && !ev.metaKey && !ev.ctrlKey) {
+            if (!document.getElementById('skipIntroBtn').classList.contains('hidden')) skipIntro();
+          }
+        });
+        const wrap = document.getElementById('playerSeekWrap'), tip = document.getElementById('playerSeekTip');
+        let seekTipRaf = 0;
+        wrap.addEventListener('mousemove', (ev) => {
+          if (seekTipRaf) return;
+          const clientX = ev.clientX;
+          seekTipRaf = requestAnimationFrame(() => {
+            seekTipRaf = 0;
+            const r = wrap.getBoundingClientRect(), d = pbDur();
+            if (!(d > 0)) return;
+            const x = Math.max(0, Math.min(r.width, clientX - r.left));
+            const tipX = Math.max(95, Math.min(r.width - 95, x));
+            const hoverSec = (x / r.width) * d;
+            const cState = getCachePieceStateAt(hoverSec);
+            const cTag = cState === 'disk' ? ' • 🟢 Em Cache no Disco' : (cState === 'part' ? ' • 🟠 A transferir' : ' • ⚪ Na rede');
+            tip.textContent = `${formatTime(hoverSec)}${cTag}`;
+            tip.style.left = tipX + 'px';
+            tip.classList.remove('hidden');
+          });
+        });
+        wrap.addEventListener('mouseleave', () => tip.classList.add('hidden'));
+        // --- A carregar devagar? Diz porquê ---
+        const v0 = el.cineVideoPlayer, box = document.getElementById('playerStallBox');
+        let stallT = null, stallHard = null;
+        const clearStall = () => { clearTimeout(stallT); clearTimeout(stallHard); box.classList.add('hidden'); };
+        v0.addEventListener('waiting', () => {
+          if (!v0.currentTime) return;
+          if (state.lastTel && (state.lastTel.progress >= 0.995 || state.lastTel.completed)) return;
+          clearTimeout(stallT); clearTimeout(stallHard);
+          stallT = setTimeout(() => {
+            if (v0.readyState >= 3) return;
+            const t = state.lastTel || {};
+            document.getElementById('playerStallText').textContent = t.peers === 0 ? 'Ninguém está a partilhar esta fonte agora.' : `A carregar… ${t.mbps != null ? t.mbps + ' MB/s' : ''}${t.peers != null ? ' • ' + t.peers + ' fontes' : ''}. Pode ser uma fonte lenta.`;
+            box.classList.remove('hidden');
+          }, 2500);
+          stallHard = setTimeout(() => { if (v0.readyState < 3 && !v0.paused && (!state.lastTel || state.lastTel.mbps < 0.15)) tryNextSource('travou'); }, 45000);
+        });
+        ['playing', 'canplay', 'seeked', 'pause'].forEach(e => v0.addEventListener(e, clearStall));
+        ['seeked', 'loadedmetadata'].forEach(e => v0.addEventListener(e, () => { try { if (state.activeSubCode) enforceSubtitleSelection(state.activeSubCode); } catch (x) {} }));
+        document.getElementById('playerStallNextBtn').addEventListener('click', () => { clearStall(); tryNextSource('manual', true).then(ok => { if (!ok) showToast('Não há outra fonte disponível.'); }); });
+        document.getElementById('helpRetryBtn').addEventListener('click', () => { state.pendingAudio = 0; switchPlayerEngineMode(state.activePlayMode === 'compat' ? 'compat' : 'auto', pbCur()); });
+        document.getElementById('helpNextSourceBtn').addEventListener('click', () => { tryNextSource('manual', true).then(ok => { if (!ok) showToast('Não há outra fonte disponível.'); }); });
+        const lns = document.getElementById('loadingNextSourceBtn');
+        if (lns) lns.addEventListener('click', () => { tryNextSource('manual', true).then(ok => { if (!ok) showToast('Não há outra fonte disponível.'); }); });
+        // --- Teclas de media do Mac / Centro de Controlo ---
+        try {
+          if ('mediaSession' in navigator) {
+            const ms = navigator.mediaSession;
+            ms.setActionHandler('play', () => v0.play());
+            ms.setActionHandler('pause', () => v0.pause());
+            ms.setActionHandler('seekbackward', () => seekRelative(-10));
+            ms.setActionHandler('seekforward', () => seekRelative(10));
+            ms.setActionHandler('previoustrack', () => jumpToEpisode(-1));
+            ms.setActionHandler('nexttrack', () => jumpToEpisode(1));
+          }
+        } catch (e) {}
+        // --- Não deixar o Mac adormecer a ver ---
+        const keep = (on) => { try { window.macstreamApp && window.macstreamApp.keepAwake && window.macstreamApp.keepAwake(on); } catch (e) {} };
+        v0.addEventListener('play', () => keep(true));
+        v0.addEventListener('pause', () => keep(false));
+        v0.addEventListener('ended', () => keep(false));
+        // --- Guardar o ponto ao fechar ---
+        const flush = () => {
+          const ctx = state.playingContext;
+          if (!ctx || !ctx.item || el.playerModal.classList.contains('hidden')) return;
+          try {
+            saveCurrentPlaybackProgress();
+            if (typeof syncUserStateToDisk === 'function') syncUserStateToDisk(true);
+          } catch (e) {}
+          try {
+            localStorage.setItem('ms_lastpos', JSON.stringify({
+              key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode),
+              currentTime: pbCur(),
+              duration: pbDur(),
+              updatedAt: Date.now(),
+              item: ctx.item,
+              season: ctx.season,
+              episode: ctx.episode,
+              stream: ctx.stream ? {
+                title: ctx.stream.title,
+                resolution: ctx.stream.resolution,
+                directUrl: ctx.stream.directUrl,
+                magnetUri: ctx.stream.magnetUri,
+                infoHash: ctx.stream.infoHash,
+                fileIdx: ctx.stream.fileIdx
+              } : null
+            }));
+          } catch (e) {}
+        };
+        window.addEventListener('beforeunload', flush);
+        window.addEventListener('pagehide', flush);
+        initSearchSuggest();
+        const crb = document.getElementById('copyReportBtn'); if (crb) crb.addEventListener('click', copyDiagnosticReport);
+        const ccb = document.getElementById('clearCacheBtn'); if (ccb) ccb.addEventListener('click', clearAppCache);
+        const boostBtn = document.getElementById('playerAudioBoostBtn');
+        if (boostBtn) boostBtn.addEventListener('click', () => {
+          if (window.MacStreamPlayerAudio) {
+            const pct = window.MacStreamPlayerAudio.cycleBoost(el.cineVideoPlayer);
+            showPlayerOsd(`Som: ${pct}%`);
+          }
+        });
+        const nightBtn = document.getElementById('playerNightModeBtn');
+        if (nightBtn) nightBtn.addEventListener('click', () => {
+          if (window.MacStreamPlayerAudio) {
+            const on = window.MacStreamPlayerAudio.toggleNightMode(el.cineVideoPlayer);
+            showPlayerOsd(on ? 'Modo Noite: ON' : 'Modo Noite: OFF');
+          }
+        });
+        if (window.MacStreamPlayerAudio) window.MacStreamPlayerAudio.applyUI();
+        if (el.cineVideoPlayer) {
+          el.cineVideoPlayer.addEventListener('play', () => {
+            if (window.MacStreamPlayerAudio) window.MacStreamPlayerAudio.init(el.cineVideoPlayer);
+          }, { once: true });
+        }
+        const pmb = document.getElementById('privateModeBtn');
+        if (pmb) pmb.addEventListener('click', () => {
+          state.privateMode = !state.privateMode;
+          pmb.textContent = state.privateMode ? '🕵️ Modo Privado: ON' : '🕵️ Modo Privado: OFF';
+          pmb.classList.toggle('border-emerald-500/60', state.privateMode);
+          pmb.classList.toggle('text-emerald-300', state.privateMode);
+          showToast(state.privateMode ? '🕵️ Modo Privado ativo: histórico e pesquisas não serão gravados.' : 'Modo Privado desativado.');
+        });
+        const chb = document.getElementById('clearHistoryBtn');
+        if (chb) chb.addEventListener('click', async () => {
+          state.watchProgressMap = {};
+          state.iptvHistory = [];
+          try { await CineDB.clearStore('watch_progress'); } catch (e) {}
+          try { localStorage.removeItem('macstream_history'); localStorage.removeItem('ms_recent'); } catch (e) {}
+          if (!state.privateMode) syncUserStateToDisk(true);
+          renderAllSections();
+          if (state.appMode === 'iptv') renderIptvChannelList();
+          showToast('🗑️ Histórico de visualização, IPTV e pesquisas limpo!');
+        });
+        refreshCacheLabel();
+
+        const v = el.cineVideoPlayer;
+        const modal = el.playerModal;
+        const epPanelEl = document.getElementById('playerEpisodesPanel');
+        if (epPanelEl) {
+          epPanelEl.addEventListener('click', (ev) => ev.stopPropagation());
+          epPanelEl.addEventListener('mousedown', (ev) => ev.stopPropagation());
+        }
+        document.getElementById('playerEpisodesBtn').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          togglePlayerEpisodesPanel();
+        });
+        document.getElementById('playerEpCloseBtn').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          document.getElementById('playerEpisodesPanel').classList.add('hidden');
+        });
+        document.getElementById('playerEpSeasonSelect').addEventListener('change', (ev) => {
+          ev.stopPropagation();
+          renderPlayerEpisodes(parseInt(ev.target.value, 10));
+        });
+        window.addEventListener('keydown', (ev) => {
+          if (modal.classList.contains('hidden')) return;
+          const tag = (ev.target && ev.target.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          if (ev.key.toLowerCase() === 'e' && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); togglePlayerEpisodesPanel(); }
+        });
+
+        // Legendas: nunca mais do que uma visível
+        v.textTracks.addEventListener('addtrack', () => enforceSubtitleSelection());
+        v.textTracks.addEventListener('change', () => enforceSubtitleSelection());
+        v.addEventListener('loadedmetadata', () => enforceSubtitleSelection());
+
+        // Barras escondem-se sozinhas durante a reprodução
+        let hudT;
+        const showHud = () => {
+          modal.classList.remove('hud-hidden');
+          clearTimeout(hudT);
+          hudT = setTimeout(() => {
+            const panelOpen = !document.getElementById('playerEpisodesPanel').classList.contains('hidden');
+            if (!v.paused && !panelOpen && el.playerLoadingOverlay.classList.contains('hidden') && !modal.classList.contains('hidden')) modal.classList.add('hud-hidden');
+          }, 3000);
+        };
+        ['mousemove', 'mousedown', 'keydown'].forEach(evt => (evt === 'keydown' ? window : modal).addEventListener(evt, showHud));
+        v.addEventListener('pause', showHud);
+        v.addEventListener('play', showHud);
+
+        // Duplo clique = ecrã inteiro; volume lembrado
+        v.addEventListener('dblclick', () => togglePlayerFullscreen());
+        try {
+          const sv = parseFloat(localStorage.getItem('macstream_volume'));
+          if (isFinite(sv)) { v.volume = Math.min(1, Math.max(0, sv)); el.playerVolumeSlider.value = String(v.volume); }
+        } catch (e) {}
+        v.addEventListener('volumechange', () => { try { localStorage.setItem('macstream_volume', String(v.volume)); } catch (e) {} });
+      }
+      setTimeout(initPlayerExtras, 0);
+      setTimeout(initCatalogFilters, 0);
+
+      // =======================================================================
+      // 13. PLAYER UI CONTROLS & KEYBOARD SHORTCUTS (Space, F, Arrows, M, C)

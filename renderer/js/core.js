@@ -96,10 +96,10 @@
       const OPENSUBS_URL = 'https://opensubtitles-v3.strem.io';
       const DEFAULT_ADDONS = [
         { id: 'builtin-torrentio', manifestId: 'com.stremio.torrentio.addon', name: 'Torrentio (Oficial P2P + Debrid)', base: 'https://torrentio.strem.fun', enabled: true, builtin: true },
-        { id: 'builtin-mediafusion', manifestId: 'org.stremio.mediafusion', name: 'MediaFusion ElfHosted', base: 'https://mediafusion.elfhosted.com', enabled: true, builtin: true },
-        { id: 'builtin-comet', manifestId: 'stremio.comet.fast', name: 'Comet ElfHosted', base: 'https://comet.elfhosted.com', enabled: true, builtin: true },
-        { id: 'builtin-tpbplus', manifestId: 'com.stremio.thepiratebayplus.addon', name: 'ThePirateBay+', base: 'https://thepiratebay-plus.strem.fun', enabled: true, builtin: true },
-        { id: 'builtin-peerflix', manifestId: 'org.peerflix.addon', name: 'Peerflix Torrents', base: 'https://peerflix.mov', enabled: true, builtin: true }
+        { id: 'builtin-peerflix', manifestId: 'org.peerflix.addon', name: 'Peerflix Torrents', base: 'https://peerflix.mov', enabled: true, builtin: true },
+        { id: 'builtin-mediafusion', manifestId: 'org.stremio.mediafusion', name: 'MediaFusion ElfHosted', base: 'https://mediafusion.elfhosted.com', enabled: false, builtin: true },
+        { id: 'builtin-comet', manifestId: 'stremio.comet.fast', name: 'Comet ElfHosted', base: 'https://comet.elfhosted.com', enabled: false, builtin: true },
+        { id: 'builtin-tpbplus', manifestId: 'com.stremio.thepiratebayplus.addon', name: 'ThePirateBay+', base: 'https://thepiratebay-plus.strem.fun', enabled: false, builtin: true }
       ];
 
       // Loja Curada de Add-ons Stremio Verificados (Inspirado no addons-seed do Zeus + Verificação de Latência)
@@ -115,160 +115,7 @@
       ];
 
       // ---- Helpers globais ----
-      function esc(s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      }
-      function encQ(s) {
-        return encodeURIComponent(String(s == null ? '' : s)).replace(/'/g, '%27');
-      }
-      function localPosterSvg(text, w = 300, h = 450) {
-        const label = esc(String(text || 'MacStream').slice(0, 26));
-        const fs = w > 500 ? 28 : 18;
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#131825"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#6366f1" font-family="-apple-system,sans-serif" font-size="${fs}" font-weight="700">${label}</text></svg>`;
-        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      }
-      const SECRET_PREFIX = 'enc:v1:';
-      const DEBRID_CRED_RE = /(\|(?:realdebrid|alldebrid|premiumize|debridlink|torbox)=|\/(?:realdebrid|alldebrid|premiumize|debridlink|torbox)\b|[?&](?:api_?key|token)=)/i;
-      function encSecret(val) {
-        const s = typeof val === 'string' ? val : '';
-        if (!s || s.startsWith(SECRET_PREFIX)) return s;
-        try {
-          if (window.macstreamApp && typeof window.macstreamApp.encryptSecret === 'function') {
-            return window.macstreamApp.encryptSecret(s);
-          }
-        } catch (e) {}
-        return s;
-      }
-      function decSecret(val) {
-        const s = typeof val === 'string' ? val : '';
-        if (!s || !s.startsWith(SECRET_PREFIX)) return s;
-        try {
-          if (window.macstreamApp && typeof window.macstreamApp.decryptSecret === 'function') {
-            return window.macstreamApp.decryptSecret(s);
-          }
-        } catch (e) {}
-        return '';
-      }
-      function readSecret(key) {
-        try {
-          const raw = localStorage.getItem(key) || '';
-          if (!raw) return '';
-          if (!raw.startsWith(SECRET_PREFIX)) {
-            const encrypted = encSecret(raw);
-            if (encrypted && encrypted !== raw) localStorage.setItem(key, encrypted);
-            return raw;
-          }
-          return decSecret(raw);
-        } catch (e) {
-          return '';
-        }
-      }
-      function writeSecret(key, val) {
-        try {
-          const clean = typeof val === 'string' ? val : '';
-          if (!clean) { localStorage.removeItem(key); return; }
-          localStorage.setItem(key, encSecret(clean));
-        } catch (e) {}
-      }
-      function hashStr(s) {
-        let h = 5381;
-        const str = String(s);
-        for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
-        return (h >>> 0).toString(36);
-      }
-      function pad2(n) { return String(n).padStart(2, '0'); }
-      function mergeEssentialAddons(list) {
-        const out = Array.isArray(list) ? list.map(a => ({ ...a })) : [];
-        try {
-          if (localStorage.getItem('macstream_addons_v2_seeded') === '1' && out.length > 1) {
-            return out;
-          }
-          let changed = false;
-          DEFAULT_ADDONS.forEach((def) => {
-            const exists = out.some(a =>
-              a && (a.id === def.id || a.manifestId === def.manifestId || (a.base && a.base.replace(/\/+$/, '') === def.base))
-            );
-            if (!exists) {
-              out.push({ ...def });
-              changed = true;
-            }
-          });
-          localStorage.setItem('macstream_addons_v2_seeded', '1');
-          if (changed) saveAddons(out);
-        } catch (e) {}
-        return out;
-      }
-
-      function loadAddons() {
-        try {
-          const raw = JSON.parse(localStorage.getItem('macstream_addons') || 'null');
-          if (Array.isArray(raw) && raw.length) {
-            let migrated = false;
-            const out = raw.map((a) => {
-              if (!a || typeof a !== 'object') return a;
-              const baseStr = typeof a.base === 'string' ? a.base : '';
-              if (baseStr.startsWith(SECRET_PREFIX)) {
-                return { ...a, base: decSecret(baseStr) };
-              }
-              if (DEBRID_CRED_RE.test(baseStr) && window.macstreamApp && typeof window.macstreamApp.encryptSecret === 'function') {
-                migrated = true;
-              }
-              return a;
-            });
-            if (migrated) saveAddons(out);
-            return mergeEssentialAddons(out);
-          }
-        } catch (e) {}
-        const initial = DEFAULT_ADDONS.map(a => ({ ...a }));
-        try { localStorage.setItem('macstream_addons_v2_seeded', '1'); } catch (e) {}
-        return initial;
-      }
-      function saveAddons(list) {
-        try {
-          const prepared = (Array.isArray(list) ? list : []).map((a) => {
-            if (a && typeof a.base === 'string' && DEBRID_CRED_RE.test(a.base)) {
-              return { ...a, base: encSecret(a.base) };
-            }
-            return a;
-          });
-          localStorage.setItem('macstream_addons', JSON.stringify(prepared));
-        } catch (e) {}
-      }
-
-      // LocalStorage Helper compatible with existing MacStream Pro keys
-      const storage = {
-        get(key, fallback) {
-          try {
-            const raw = localStorage.getItem(key);
-            if (!raw) return fallback;
-            const parsed = JSON.parse(raw);
-            if (key === 'macstream_xtream' && parsed && typeof parsed === 'object' && parsed.password) {
-              const pw = String(parsed.password);
-              if (pw.startsWith(SECRET_PREFIX)) {
-                return { ...parsed, password: decSecret(pw) };
-              }
-              const encPw = encSecret(pw);
-              if (encPw && encPw !== pw) {
-                try { localStorage.setItem(key, JSON.stringify({ ...parsed, password: encPw })); } catch (e) {}
-              }
-            }
-            return parsed;
-          } catch (e) {
-            return fallback;
-          }
-        },
-        set(key, val) {
-          if (typeof state !== 'undefined' && state.privateMode && key === 'macstream_history') return;
-          try {
-            let toStore = val;
-            if (key === 'macstream_xtream' && val && typeof val === 'object' && val.password) {
-              toStore = { ...val, password: encSecret(String(val.password)) };
-            }
-            localStorage.setItem(key, JSON.stringify(toStore));
-          } catch (e) {}
-        }
-      };
-
+      // Helpers de privacidade, cifragem e storage extraídos para core-storage.js
       const _nowSec = Math.floor(Date.now() / 1000);
       const DEMO_IPTV_CHANNELS = [
         {
@@ -463,6 +310,7 @@
         sortBy: 'popular',
         searchQuery: '',
         tmdbApiKey: readSecret('macstream_tmdb_key'),
+        subdlApiKey: readSecret('macstream_subdl_key'),
         ecoMode: true,
         selectedItem: null,
         selectedSeason: 1,
@@ -507,7 +355,7 @@
 
       Object.assign(state, {
         addons: loadAddons(), episodesCache: {}, playToken: 0, scrapeToken: 0, subToken: 0,
-        iptvExtra: {}, iptvSeriesDrill: null, subtitleUrls: [], subtitleTracks: [], lastSubCode: null, p2pWatchdogTimer: null,
+        iptvExtra: {}, iptvSeriesDrill: null, subtitleUrls: [], subtitleTracks: [], lastSubCode: null, p2pWatchdogTimer: null, subLateHashTimer: null,
         iptvViewMode: localStorage.getItem('ms_iptv_view_mode_v25') || 'workspace',
         iptvGroupVariants: localStorage.getItem('ms_iptv_group_variants') !== '0',
         iptvActivePortal: localStorage.getItem('ms_iptv_portal') || 'ALL',
@@ -741,6 +589,8 @@
         closeSettingsModalBtn: document.getElementById('closeSettingsModalBtn'),
         tmdbApiKeyInput: document.getElementById('tmdbApiKeyInput'),
         saveTmdbKeyBtn: document.getElementById('saveTmdbKeyBtn'),
+        subdlApiKeyInput: document.getElementById('subdlApiKeyInput'),
+        saveSubdlKeyBtn: document.getElementById('saveSubdlKeyBtn'),
         customAddonUrlInput: document.getElementById('customAddonUrlInput'),
         installAddonBtn: document.getElementById('installAddonBtn'),
         ecoModeToggle: document.getElementById('ecoModeToggle'),
@@ -878,6 +728,7 @@
           addons: encAddons,
           debridProvider: state.debridProvider || 'none',
           tmdbApiKey: encSecret(state.tmdbApiKey || ''),
+          subdlApiKey: encSecret(state.subdlApiKey || ''),
           introMap,
           updatedAt: Date.now()
         };
@@ -989,6 +840,13 @@
               writeSecret('macstream_tmdb_key', decTmdb);
             }
           }
+          if (st.subdlApiKey && !state.subdlApiKey) {
+            const decSubdl = decSecret(String(st.subdlApiKey));
+            if (decSubdl) {
+              state.subdlApiKey = decSubdl;
+              writeSecret('macstream_subdl_key', decSubdl);
+            }
+          }
           if (Array.isArray(st.addons) && st.addons.length && localStorage.getItem('macstream_addons') === null) {
             state.addons = mergeEssentialAddons(st.addons.map((a) => {
               if (a && typeof a.base === 'string' && a.base.startsWith(SECRET_PREFIX)) {
@@ -1001,97 +859,7 @@
         } catch (e) {}
       }
 
-      function buildSafeExportPayload() {
-        const payload = buildLocalUserStatePayload(true);
-        delete payload.tmdbApiKey;
-        delete payload.debridProvider;
-        if (Array.isArray(payload.addons)) {
-          payload.addons = payload.addons.map((a) => {
-            if (!a || typeof a !== 'object') return a;
-            let base = typeof a.base === 'string' ? a.base : '';
-            if (base.startsWith(SECRET_PREFIX)) base = decSecret(base);
-            if (DEBRID_CRED_RE.test(base)) {
-              try {
-                const u = new URL(base);
-                base = `${u.protocol}//${u.host}`;
-              } catch (e) {
-                base = 'https://torrentio.strem.fun';
-              }
-              return { ...a, base, name: (a.name || 'Torrentio').replace(/\s*\([^)]*⚡\)/, '') };
-            }
-            return { ...a, base };
-          });
-        }
-        return payload;
-      }
-
-      function exportUserBackupJson() {
-        const payload = buildSafeExportPayload();
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `MacStream_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        showToast('💾 Backup Local (.json) exportado com sucesso!');
-      }
-
-      function importUserBackupJson(file) {
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = async () => {
-          try {
-            const st = JSON.parse(String(reader.result || '{}'));
-            await applyImportedUserState(st);
-            showToast('📂 Backup Local restaurado com sucesso!');
-          } catch (e) {
-            showToast('Ficheiro de backup inválido.');
-          }
-        };
-        reader.readAsText(file);
-      }
-
-      async function applyImportedUserState(st) {
-        if (!st || typeof st !== 'object' || Array.isArray(st)) throw new Error('Formato inválido');
-        if (st.watchProgressMap && typeof st.watchProgressMap === 'object') {
-          for (const [k, rec] of Object.entries(st.watchProgressMap)) {
-            if (rec && rec.key) {
-              state.watchProgressMap[k] = rec;
-              await CineDB.put('watch_progress', rec);
-            }
-          }
-        }
-        if (st.libraryMap && typeof st.libraryMap === 'object') {
-          for (const [id, it] of Object.entries(st.libraryMap)) {
-            if (it && it.imdbId) {
-              state.libraryMap[id] = it;
-              await CineDB.put('library', it);
-            }
-          }
-        }
-        if (Array.isArray(st.iptvFavorites)) {
-          state.iptvFavorites = st.iptvFavorites;
-          storage.set('macstream_favs', state.iptvFavorites);
-        }
-        if (Array.isArray(st.iptvPinnedCategories)) {
-          state.iptvPinnedCategories = st.iptvPinnedCategories;
-          storage.set('ms_iptv_pinned_cats', state.iptvPinnedCategories);
-        }
-        if (st.introMap && typeof st.introMap === 'object') {
-          for (const [ik, iv] of Object.entries(st.introMap)) {
-            if (ik && iv) {
-              try { localStorage.setItem(ik, JSON.stringify(iv)); } catch (e) {}
-            }
-          }
-        }
-        syncUserStateToDisk(true, true);
-        renderAllSections();
-        if (state.appMode === 'iptv') renderIptvChannelList();
-      }
-
+      // Backup & restauro extraídos para core-backup.js
       // =======================================================================
       // 5B. HYBRID WORKSPACE SWITCHER (CINE STREMIO <-> LIVE TV IPTV)
       // =======================================================================

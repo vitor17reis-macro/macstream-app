@@ -4,3 +4,6 @@ dist/
 *.log
 *.dmg
 *.blockmap
+android-tv/.gradle/
+android-tv/app/build/
+*.zip

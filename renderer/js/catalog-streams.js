@@ -16,23 +16,32 @@ function pickBestStream(streams, prefRes, preferDirect, epTitle, otherEpTitles) 
     if (badTs.some(bt => hay.includes(bt))) return 0.15;
     return 1.0;
   };
+  const stallMap = (typeof state === 'object' && state && state.streamStallStats) ? state.streamStallStats : null;
+  const stallFactor = (s) => {
+    if (!stallMap || !s || !s.infoHash) return 1.0;
+    const n = stallMap[String(s.infoHash).toLowerCase()] || 0;
+    return n >= 3 ? 0.25 : (n >= 2 ? 0.6 : 1.0);
+  };
+  const isHevc = (s) => /\b(x265|h\.?265|hevc)\b/i.test(`${s.title || ''} ${s.filename || ''}`);
+  const isHeavyAudio = (s) => /\b(eac3|e-?ac-?3|ddp\s*5?\.?1?|dd\+|ac-?3|dts(?:-hd)?|truehd|atmos)\b/i.test(`${s.title || ''} ${s.filename || ''} ${s.audioTag || ''}`);
+  const isNativeMp4OrAac = (s) => /\b(aac|\.mp4)\b/i.test(`${s.title || ''} ${s.filename || ''} ${s.audioTag || ''}`) && !isHeavyAudio(s);
+  const scoreOf = (s, resBoost) => {
+    const audioFactor = isNativeMp4OrAac(s) ? 1.10 : (isHeavyAudio(s) ? 0.95 : 1.0);
+    const codecFactor = isHevc(s) ? 0.80 : 1.0;
+    return (s.speedScore || 0) * titleFactor(s) * stallFactor(s) * audioFactor * codecFactor * (resBoost || 1.0);
+  };
   if (preferDirect) {
     const dir = list.find(s => s.directUrl && (!prefRes || s.resolution === prefRes)) || list.find(s => s.directUrl);
     if (dir) return dir;
   }
-  const isHevc = (s) => /\b(x265|h\.?265|hevc)\b/i.test(`${s.title || ''} ${s.filename || ''}`);
   const hdHealthy = list.filter(s => (!s.isPack || Number.isInteger(s.fileIdx)) && (s.resolution === '1080p' || s.resolution === '720p') && (s.directUrl || (s.seeders || 0) >= 5));
   if (hdHealthy.length) {
-    const nonHevc = hdHealthy.filter(s => !isHevc(s));
-    const pool = nonHevc.length ? nonHevc : hdHealthy;
-    return [...pool].sort((a, b) => ((b.speedScore || 0) * titleFactor(b) * (b.resolution === (prefRes || '1080p') ? 1.2 : 1.0)) - ((a.speedScore || 0) * titleFactor(a) * (a.resolution === (prefRes || '1080p') ? 1.2 : 1.0)))[0];
+    return [...hdHealthy].sort((a, b) => scoreOf(b, b.resolution === (prefRes || '1080p') ? 1.2 : 1.0) - scoreOf(a, a.resolution === (prefRes || '1080p') ? 1.2 : 1.0))[0];
   }
   const targetRes = prefRes || '1080p';
   const sameRes = list.filter(s => s.resolution === targetRes);
-  const cand = sameRes.length ? sameRes : list;
-  const candNonHevc = cand.filter(s => !isHevc(s));
-  const finalPool = candNonHevc.length ? candNonHevc : cand;
-  return [...finalPool].sort((a, b) => ((b.speedScore || 0) * titleFactor(b)) - ((a.speedScore || 0) * titleFactor(a)))[0];
+  const finalPool = sameRes.length ? sameRes : list;
+  return [...finalPool].sort((a, b) => scoreOf(b, 1.0) - scoreOf(a, 1.0))[0];
 }
 
 const _injectedHashes = new Set();

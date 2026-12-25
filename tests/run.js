@@ -9,9 +9,9 @@ const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-const coreJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'core.js'), 'utf8');
-const iptvJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv.js'), 'utf8');
-const subtitlesJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
+const coreJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'core-storage.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'core-backup.js'), 'utf8');
+const iptvJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv-channels.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv-search.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv-render.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv.js'), 'utf8');
+const subtitlesJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles-parse.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
 const mainJs = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 let passed = 0, failed = 0, skipped = 0;
 
@@ -317,7 +317,7 @@ function get(port, p, headers) {
   console.log('\n=== GRUPO 4: Motor de Legendas, The Office S02E22 & Temporada 4 Episódios Duplos (Testes 15–22) ===');
   const a = subtitlesJs.indexOf('// @ss-begin'), b = subtitlesJs.indexOf('// @ss-end');
   assert.ok(a > 0 && b > a, 'marcadores @ss não encontrados em subtitles.js');
-  const ss = new Function(subtitlesJs.slice(a, b) + ';return { ssParseCues, ssParseSplitEpisodeTitle, ssResolveEpisodeMapping, ssInspectEpisode, ssExtractReleaseTag, ssScoreSubtitle, ssSyncToIntervals };')();
+  const ss = new Function(subtitlesJs.slice(a, b) + ';return { ssParseCues, ssParseSplitEpisodeTitle, ssResolveEpisodeMapping, ssInspectEpisode, ssExtractReleaseTag, ssScoreSubtitle, ssSyncToIntervals, ssAlignPiecewise, ssClassifyConfidence, ssPickBestCandidate, ssRefineWithWhisperAnchor };')();
 
   await test('ssParseCues filtra descrições SDH ([Música], (Suspiro)), letras ♪ e créditos mantendo apenas fala real', async () => {
     const sdhSrt = [
@@ -592,7 +592,7 @@ function get(port, p, headers) {
   });
 
   await test('Cifragem de credenciais (safeStorage) e SVG local em core.js: cifra TMDB/Debrid/Xtream sem mutar memória', async () => {
-    const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+    const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
     assert.ok(i0 > 0 && i1 > i0, 'helpers de privacidade encontrados em core.js');
     const lsStore = new Map();
     const mockWin = {
@@ -623,7 +623,7 @@ function get(port, p, headers) {
   });
 
   await test('Modo Privado bloqueia gravação de macstream_history em storage.set', async () => {
-    const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+    const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
     const lsStore = new Map();
     const mockLs = { getItem: (k) => lsStore.get(k) || null, setItem: (k, v) => lsStore.set(k, String(v)), removeItem: (k) => lsStore.delete(k) };
     const fns = new Function('window', 'localStorage', 'DEFAULT_ADDONS', 'state', coreJs.slice(i0, i1) + '; return { storage };')({}, mockLs, [], { privateMode: true });
@@ -696,7 +696,7 @@ function get(port, p, headers) {
   });
 
   await test('Redação de segredos em copyDiagnosticReport (Xtream URLs, api_key e Debrid)', async () => {
-    const playerJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
+    const playerJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
     assert.ok(playerJs.includes("join('<REDACTED>')"), 'mascara segredos em memória');
     assert.ok(playerJs.includes('(?:password|api_key|token)='), 'mascara query params sensíveis');
     assert.ok(playerJs.includes('(?:live|movie|series)'), 'mascara passwords em URLs Xtream');
@@ -830,6 +830,471 @@ function get(port, p, headers) {
     assert.strictEqual(ch.getCacheEntry('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 1, 1, 2, 'tt0386676').name, 'The.Office.S01E02.mkv');
     assert.strictEqual(ch.getCacheEntry('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 0, 1, 2, 'tt0386676'), null);
     assert.strictEqual(ch.hasAnyCacheForHash('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), true);
+  });
+
+  await test('[45] Regressão GET /cache-info devolve 200 com { ok: true, items: [...] } (previne ReferenceError de client)', async () => {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-ci-'));
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 200));
+    try {
+      const res = await get(port, `/${token}/cache-info`);
+      assert.strictEqual(res.status, 200);
+      const data = JSON.parse(res.body);
+      assert.strictEqual(data.ok, true);
+      assert.ok(Array.isArray(data.items));
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[46] Regressão GET /status, /pause e /resume-download respondem sem ReferenceError (client / batteryMode)', async () => {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-st-'));
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 200));
+    try {
+      for (const route of ['/status', '/pause']) {
+        const res = await get(port, `/${token}${route}`);
+        assert.strictEqual(res.status, 200, `${route} devolveu ${res.status}: ${res.body}`);
+        const data = JSON.parse(res.body);
+        assert.strictEqual(data.ok, true, `${route} não devolveu ok:true`);
+      }
+      const resResume = await get(port, `/${token}/resume-download`);
+      assert.ok(resResume.status === 200 || resResume.status === 404, `/resume-download devolveu ${resResume.status}: ${resResume.body}`);
+      const dataResume = JSON.parse(resResume.body);
+      assert.strictEqual(typeof dataResume.ok, 'boolean');
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[48] sanitizeVttOverlaps corta micro-sobreposições e deduplica cues repetidas', async () => {
+    const subJs = subtitlesJs;
+    const m = /function sanitizeVttOverlaps[\s\S]*?\n      \}/.exec(subJs);
+    assert.ok(m, 'sanitizeVttOverlaps presente em subtitles.js');
+    const pad2 = n => String(n).padStart(2, '0');
+    const fn = new Function('pad2', m[0] + '; return sanitizeVttOverlaps;')(pad2);
+    const raw = 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nOlá\n\n00:00:01.100 --> 00:00:04.100\nOlá\n\n00:00:03.500 --> 00:00:05.000\nMundo\n';
+    const out = fn(raw);
+    assert.strictEqual((out.match(/Olá/g) || []).length, 1, 'duplicata removida');
+    assert.ok(out.includes('00:00:03.480'), 'fim da cue anterior ajustado antes da seguinte');
+  });
+
+  await test('[49] ssResolveEpisodeMapping deteta título no nome do MKV (ex: Casual Friday)', async () => {
+    const subJs = subtitlesJs;
+    const m1 = /function ssParseSplitEpisodeTitle[\s\S]*?\n      \}/.exec(subJs);
+    const m2 = /function ssResolveEpisodeMapping[\s\S]*?\n      \}/.exec(subJs);
+    assert.ok(m1 && m2);
+    const fn = new Function(m1[0] + '\n' + m2[0] + '; return ssResolveEpisodeMapping;')();
+    const list = [
+      { episode: 24, title: 'Heavy Competition' },
+      { episode: 25, title: 'Broke' },
+      { episode: 26, title: 'Casual Friday' }
+    ];
+    const mapped = fn(list, 5, 24, 'Heavy Competition', 'The.Office.S05E24.Casual.Friday.BluRay.1080p.mkv');
+    assert.ok(mapped.allowedEps.includes(26), 'inclui episódio correspondente ao título no nome do ficheiro');
+  });
+
+  await test('[47] Todos os módulos engine/*.js carregam via require() e expõem as suas factory functions', async () => {
+    const expectedFactories = {
+      'http-router.js': 'createHttpRouter',
+      'torrent-lifecycle.js': 'createTorrentLifecycle',
+      'media-probe.js': 'createMediaProbeHelpers',
+      'audio-probe.js': 'createAudioProbeHelpers',
+      'disk-serve.js': 'createDiskServeHelpers',
+      'cache-manager.js': 'createCacheHelpers',
+      'ffmpeg-transcode.js': 'createKeyframeProber',
+      'iptv-proxy.js': 'createIptvHandler',
+      'ssrf-guard.js': 'createSsrfGuard',
+      'user-state.js': 'createUserStateStore'
+    };
+    for (const [file, factoryName] of Object.entries(expectedFactories)) {
+      const mod = require(path.join(root, 'engine', file));
+      assert.strictEqual(typeof mod[factoryName], 'function', `${file} deve exportar ${factoryName}`);
+    }
+    const mediaUtils = require(path.join(root, 'engine', 'media-utils.js'));
+    assert.strictEqual(typeof mediaUtils.parseEpisodeCodesFromText, 'function');
+  });
+
+
+  await test('[50] Strict mode ativo em engine.js (linha 1) e zero backdrop-filter blur em renderer/', async () => {
+    const engFirstLine = fs.readFileSync(path.join(__dirname, '..', 'engine.js'), 'utf8').split(/\r?\n/)[0].trim();
+    assert.strictEqual(engFirstLine, "'use strict';", "engine.js deve iniciar com 'use strict'; na linha 1");
+    const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+    const baseCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles', 'base.css'), 'utf8');
+    const edCss = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'styles', 'editorial-theme.css'), 'utf8');
+    assert.strictEqual(/backdrop-filter\s*:\s*blur\(/i.test(idxHtml + baseCss + edCss), false, 'Sem backdrop-filter: blur() pesado em Intel UHD');
+  });
+
+  await test('[51] CSP em renderer/index.html bloqueia script-src unsafe-inline e extrai estilos base para base.css', async () => {
+    const idxHtml = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+    assert.ok(idxHtml.includes("script-src 'self' blob:;"), "CSP deve usar script-src 'self' blob: sem unsafe-inline");
+    assert.strictEqual(/<style\b/i.test(idxHtml), false, 'index.html não deve ter blocos <style> inline');
+    assert.ok(idxHtml.includes('./styles/base.css'), 'index.html deve carregar ./styles/base.css');
+  });
+
+  await test('[52] main.js valida isTrustedIpcSender em todos os IPCs e restringe permissões do browser', async () => {
+    const mainJs = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    assert.ok(mainJs.includes('function isTrustedIpcSender'), 'isTrustedIpcSender ausente em main.js');
+    assert.ok(mainJs.includes('event.senderFrame !== event.sender.mainFrame'), 'Deve validar mainFrame em isTrustedIpcSender');
+    assert.ok(mainJs.includes('setPermissionRequestHandler') && mainJs.includes('setPermissionCheckHandler'), 'Handlers de permissão ausentes');
+    assert.ok(mainJs.includes("permission === 'clipboard-sanitized-write'"), 'clipboard-sanitized-write deve ser permitido apenas na origem confiável');
+    assert.ok(mainJs.includes("ipcMain.on('app-version', (e) => { e.returnValue = isTrustedIpcSender(e)"), 'app-version deve validar remetente');
+    assert.ok(mainJs.includes("ipcMain.on('cache-dir', (e) => { e.returnValue = isTrustedIpcSender(e)"), 'cache-dir deve validar remetente');
+  });
+
+  await test('[53] engine/ssrf-guard.js bloqueia bypasses IPv6 (IPv4-mapped, SIIT, link-local) e permite IPs públicos', async () => {
+    const { createSsrfGuard } = require('../engine/ssrf-guard');
+    const guard = createSsrfGuard({ port: 11471, isTestEnv: false });
+    const blockedUrls = [
+      'http://[::ffff:127.0.0.1]/x',
+      'http://[::ffff:7f00:1]/x',
+      'http://[::ffff:a9fe:a9fe]/x',
+      'http://[::ffff:169.254.169.254]/x',
+      'http://[0:0:0:0:0:ffff:7f00:1]/x',
+      'http://[::ffff:0:127.0.0.1]/x',
+      'http://[fe80::1]/x'
+    ];
+    for (const u of blockedUrls) {
+      assert.strictEqual(guard.isSafeIptvUrl(u, false), false, `SSRF bypass não bloqueado: ${u}`);
+    }
+    assert.strictEqual(guard.isSafeIptvUrl('http://8.8.8.8/x', false), true);
+    assert.strictEqual(guard.isSafeIptvUrl('https://1.1.1.1/x', false), true);
+  });
+
+  await test('[54] engine/http-router.js bloqueia Host header externo (DNS rebinding) com HTTP 403', async () => {
+    const port = 20000 + Math.floor(Math.random() * 20000), token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-host-test-'));
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      const evilRes = await get(port, `/${token}/health`, { Host: 'evil.example:11471' });
+      assert.strictEqual(evilRes.status, 403, 'Host externo deve retornar 403');
+      const okRes = await get(port, `/${token}/health`, { Host: `127.0.0.1:${port}` });
+      assert.strictEqual(okRes.status, 200, 'Host 127.0.0.1 deve retornar 200');
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+
+  console.log('\n=== GRUPO 7: Sincronização Genérica de Alta Precisão, Anti-Hash-Poisoning & Confidence Gate (Testes 55–60) ===');
+
+  await test('[55] engine/http-router.js filtra SubBad=1 e valida SeriesSeason/SeriesEpisode mesmo em moviehash', async () => {
+    const routerSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
+    assert.ok(routerSrc.includes("String(item.SubBad || '0').trim() === '1'"), 'Deve filtrar SubBad=1');
+    assert.ok(routerSrc.includes('if (iSeason > 0 && iSeason !== season) continue;'), 'Deve validar SeriesSeason mesmo em moviehash');
+    assert.ok(routerSrc.includes('if (iEpisode > 0 && !allowedEpSet.has(iEpisode)) continue;'), 'Deve validar SeriesEpisode mesmo em moviehash');
+    assert.ok(routerSrc.includes('SubRating: parseFloat'), 'Deve expor SubRating');
+    assert.ok(routerSrc.includes('SubLastTS: String'), 'Deve expor SubLastTS');
+  });
+
+  await test('[56] ssScoreSubtitle bloqueia SubBad e despromove hashes envenenados (hashTrusted=false) preservando +500 em hashes limpos', async () => {
+    const dummyCues = Array.from({ length: 40 }, (_, i) => [i * 30 + 5, i * 30 + 7]); // lastCueEnd ~1177s
+    // Hash limpo (duração coerente ~1200s, sem extMismatch, sem lowRating)
+    const clean = ss.ssScoreSubtitle('texto', 'Show.S05E24.1080p.WEB-DL-NTb.srt', 'Show.S05E24.1080p.WEB-DL-NTb.mkv', true, 5, 24, '', [], dummyCues, 1200, true, 0, [24], { subRating: 8.5, subBad: false });
+    assert.strictEqual(clean.hashTrusted, true);
+    assert.ok(clean.totalScore >= 500, 'Hash limpo deve preservar bónus +500');
+
+    // Hash envenenado: SubBad=true
+    const bad = ss.ssScoreSubtitle('texto', 'Show.S05E24.WEB-DL.srt', 'Show.S05E24.WEB-DL.mkv', true, 5, 24, '', [], dummyCues, 1200, true, 0, [24], { subRating: 8.0, subBad: true });
+    assert.strictEqual(bad.wrongEpisode, true);
+    assert.strictEqual(bad.hashTrusted, false);
+
+    // Hash envenenado: rating baixo (<5.0)
+    const lowR = ss.ssScoreSubtitle('texto', 'Show.S05E24.WEB-DL.srt', 'Show.S05E24.WEB-DL.mkv', true, 5, 24, '', [], dummyCues, 1200, true, 0, [24], { subRating: 3.2, subBad: false });
+    assert.strictEqual(lowR.hashTrusted, false);
+    assert.ok(lowR.totalScore < 200, 'Hash com rating baixo não deve receber +500');
+
+    // Hash envenenado: duração incompatível (ratio > 1.05, ex: Extended 1800s num vídeo 1200s)
+    const extCues = Array.from({ length: 40 }, (_, i) => [i * 45 + 5, i * 45 + 7]);
+    const durBad = ss.ssScoreSubtitle('texto', 'Show.S05E24.srt', 'Show.S05E24.mkv', true, 5, 24, '', [], extCues, 1200, true, 0, [24], { subRating: 0, subBad: false });
+    assert.strictEqual(durBad.hashTrusted, false);
+    assert.ok(durBad.totalScore < 200, 'Hash com duração incompatível não deve receber +500');
+  });
+
+  await test('[57] shiftVtt suporta mapa piecewise [{t, d}] preservando ajustes manuais do utilizador (G/H)', async () => {
+    const pad2 = n => String(n).padStart(2, '0');
+    const shiftStart = subtitlesJs.indexOf('function shiftVtt(');
+    const shiftEnd = subtitlesJs.indexOf('function sanitizeVttOverlaps(');
+    const shiftVtt = new Function('pad2', subtitlesJs.slice(shiftStart, shiftEnd) + '; return shiftVtt;')(pad2);
+    const vtt = 'WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nInicio\n\n00:05:00.000 --> 00:05:02.000\nMeio\n';
+    const segMap = [{ t: 0, d: 2.0 }, { t: 200, d: 5.5 }];
+    // Base = segMap[0].d (2.0), utilizador deu +0.5s manual (delta = 2.5)
+    const out = shiftVtt(vtt, 2.5, 1, segMap, segMap[0].d, false);
+    assert.ok(out.includes('00:00:12.500 --> 00:00:14.500'), '1º segmento deve aplicar 2.0 + 0.5 = +2.5s');
+    assert.ok(out.includes('00:05:06.000 --> 00:05:08.000'), '2º segmento deve aplicar 5.5 + 0.5 = +6.0s');
+    // Compatibilidade com map = null
+    const outNull = shiftVtt(vtt, -1.5, 1, null, 0, false);
+    assert.ok(outNull.includes('00:00:08.500 --> 00:00:10.500'), 'map=null deve manter comportamento clássico');
+  });
+
+  await test('[58] ssAlignPiecewise deteta desvio constante, drift PAL/NTSC (25/23.976) e cortes comerciais piecewise', async () => {
+    // Gera uma faixa de fala pseudo-aleatória determinística de 1800s (30 min)
+    const speech = [];
+    let t = 15, seed = 42;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    while (t < 1760) {
+      const len = 1.2 + rnd() * 2.2;
+      speech.push([+t.toFixed(2), +(t + len).toFixed(2)]);
+      t += len + 1.0 + rnd() * 4.5;
+    }
+
+    // Caso 1: desvio constante (+3.2s)
+    const constCues = speech.map(([a, b]) => [+(a - 3.2).toFixed(2), +(b - 3.2).toFixed(2)]);
+    const rConst = ss.ssAlignPiecewise(constCues, speech, 1800);
+    assert.strictEqual(rConst.ok, true);
+    assert.strictEqual(rConst.mode, 'constant');
+    assert.ok(Math.abs(rConst.offset - 3.2) <= 0.15, `constante esperado 3.2, obtido ${rConst.offset}`);
+
+    // Caso 2: corte comercial a meio (t=900s: antes +2.0s, depois +7.0s)
+    const cutCues = speech.map(([a, b]) => {
+      const off = a < 900 ? 2.0 : 7.0;
+      return [+(a - off).toFixed(2), +(b - off).toFixed(2)];
+    });
+    const rCut = ss.ssAlignPiecewise(cutCues, speech, 1800);
+    assert.strictEqual(rCut.ok, true);
+    assert.strictEqual(rCut.mode, 'piecewise');
+    assert.ok(Array.isArray(rCut.map) && rCut.map.length >= 2, 'Deve gerar >=2 segmentos');
+    assert.ok(Math.abs(rCut.map[0].d - 2.0) <= 0.25 && Math.abs(rCut.map[rCut.map.length - 1].d - 7.0) <= 0.25);
+
+    // Caso 3: drift PAL/NTSC 25/23.976 fps
+    const palRatio = 25 / 23.976;
+    const palCues = speech.map(([a, b]) => [+(a / palRatio).toFixed(2), +(b / palRatio).toFixed(2)]);
+    const rPal = ss.ssAlignPiecewise(palCues, speech, 1800);
+    assert.strictEqual(rPal.ok, true);
+    assert.strictEqual(rPal.mode, 'drift');
+    assert.ok(Math.abs(rPal.scale - palRatio) < 0.002, `escala esperada ${palRatio.toFixed(5)}, obtida ${rPal.scale}`);
+  });
+
+  await test('[59] ssClassifyConfidence (Confidence Gate) rejeita falsos picos (<1.35x) e classifica medium/high corretamente', async () => {
+    assert.strictEqual(ss.ssClassifyConfidence(1.10, 5.0), 'reject');
+    assert.strictEqual(ss.ssClassifyConfidence(1.34, 4.0), 'reject');
+    assert.strictEqual(ss.ssClassifyConfidence(2.50, 1.4), 'reject');
+    assert.strictEqual(ss.ssClassifyConfidence(1.50, 3.0), 'medium');
+    assert.strictEqual(ss.ssClassifyConfidence(1.79, 5.0), 'medium');
+    assert.strictEqual(ss.ssClassifyConfidence(1.80, 2.5), 'high');
+    assert.strictEqual(ss.ssClassifyConfidence(3.40, 12.0), 'high');
+    // Verifica sufficientData=false quando há poucas cues
+    const emptyRes = ss.ssSyncToIntervals([[1, 2]], [[1, 2]], 0, 90, 15);
+    assert.strictEqual(emptyRes.sufficientData, false);
+    assert.strictEqual(emptyRes.peakRatio, 0);
+  });
+
+  await test('[60] engine/audio-probe.js impõe -threads 1, -filter_threads 1, filtro de voz 300-3400Hz e fallback 5.1 -> estéreo', async () => {
+    const apSrc = fs.readFileSync(path.join(root, 'engine', 'audio-probe.js'), 'utf8');
+    assert.ok(apSrc.includes("'-threads', '1', '-filter_threads', '1'"), 'Deve limitar threads FFmpeg para proteger CPU i5-8210Y');
+    assert.ok(apSrc.includes("highpass=f=300,lowpass=f=3400,silencedetect=n=-30dB:d=0.30"), 'Deve usar filtro de voz humana 300-3400Hz');
+    assert.ok(apSrc.includes("pan=mono|c0=FC,"), 'Deve extrair canal central em áudio 5.1/7.1');
+    assert.ok(apSrc.includes('if (isSurround && intervals.length < 3 && !res.destroyed)'), 'Deve fazer fallback automático para mistura completa');
+    assert.ok(apSrc.includes('if (res.destroyed) return;'), 'Deve abortar se o cliente desligar durante probeTracks');
+  });
+
+
+  console.log('\n=== GRUPO 8: Cascata em 3 Camadas (Multi-Candidata ★ Melhor, Silero VAD, Whisper 20s & SubDL) (Testes 61–66) ===');
+
+  await test('[61] ssPickBestCandidate avalia múltiplas candidatas numa só referência e seleciona a ★ Melhor (estilo Stremio #92)', async () => {
+    const speech = [];
+    let t = 15, seed = 101;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    while (t < 1500) {
+      const len = 1.3 + rnd() * 2.0;
+      speech.push([+t.toFixed(2), +(t + len).toFixed(2)]);
+      t += len + 1.2 + rnd() * 3.8;
+    }
+    // Candidata #1: episódio errado (ruído não correlacionado)
+    const wrongCues = speech.map((_, i) => [+(20 + i * 7.3).toFixed(2), +(21.5 + i * 7.3).toFixed(2)]);
+    // Candidata #2: correta mas desviada -2.4s (precisa +2.4s)
+    const goodCues = speech.map(([a, b]) => [+(a - 2.4).toFixed(2), +(b - 2.4).toFixed(2)]);
+    const picked = ss.ssPickBestCandidate([
+      { code: 'por-1', label: 'Português #1', cues: wrongCues },
+      { code: 'por-2', label: 'Português #2', cues: goodCues }
+    ], speech, 1500, { multiWindow: true });
+    assert.ok(picked.best, 'Deve encontrar uma candidata vencedora');
+    assert.strictEqual(picked.best.code, 'por-2', 'Deve selecionar por-2 em vez da por-1 incompatível');
+    assert.strictEqual(picked.best.tier, 'high');
+    assert.ok(Math.abs(picked.best.offset - 2.4) <= 0.15, `offset esperado ~2.4, obtido ${picked.best.offset}`);
+  });
+
+  await test('[62] ssRefineWithWhisperAnchor refina erro residual de +0,8s para ±0,06s cruzando áudio EN com legenda PT', async () => {
+    // Whisper devolve falas em Inglês com timestamps exatos
+    const whisperSegs = [
+      { start: 100.0, end: 102.2, text: 'Hey Michael, we need 500 boxes today.' },
+      { start: 103.5, end: 105.8, text: 'Dwight already called Scranton about it.' },
+      { start: 107.0, end: 109.1, text: 'Okay Pam, send it right now.' }
+    ];
+    // Legenda em Português está 0,80s adiantada (precisa de +0,80s para cravar!)
+    const ptCues = [
+      { start: 99.2, end: 101.4, text: 'Olá Michael, precisamos de 500 caixas hoje.' },
+      { start: 102.7, end: 105.0, text: 'O Dwight já ligou para Scranton sobre isso.' },
+      { start: 106.2, end: 108.3, text: 'Está bem Pam, envia agora mesmo.' }
+    ];
+    const ref = ss.ssRefineWithWhisperAnchor(ptCues, whisperSegs, 0.0, 98, 20);
+    assert.strictEqual(ref.ok, true, 'Whisper anchor deve confirmar refinamento');
+    assert.ok(ref.matchedTokens >= 3, `Deve casar nomes próprios/números (obtido ${ref.matchedTokens})`);
+    assert.ok(Math.abs(ref.offset - 0.80) <= 0.06, `offset esperado ~0.80s, obtido ${ref.offset}`);
+  });
+
+  await test('[63] engine/vad-probe.js converte probabilidades Silero VAD (com histerese e filtro de música >12s)', async () => {
+    const { createVadProbeHelpers } = require(path.join(root, 'engine', 'vad-probe.js'));
+    assert.strictEqual(typeof createVadProbeHelpers, 'function');
+    const vad = createVadProbeHelpers({ fs, path, https: require('https'), ffmpegPath: null, SELF: '', DL_DIR: os.tmpdir(), envelopeProcs: new Set(), runFF: () => {}, killGroup: () => {}, tracksCache: {}, makeCacheKey: () => '', probeTracks: async () => null, json: () => {}, findFile: () => null, isFileRangeOnDisk: () => null });
+    // Simula 32ms por frame: 1s silêncio, 2s fala, 1s silêncio, 15s música contínua (deve ser filtrada), 1s silêncio, 1.5s fala
+    const probs = [
+      ...new Array(32).fill(0.05),
+      ...new Array(64).fill(0.85),
+      ...new Array(32).fill(0.05),
+      ...new Array(470).fill(0.90), // ~15s contínuos -> filtrado (>12s)
+      ...new Array(32).fill(0.05),
+      ...new Array(48).fill(0.80)
+    ];
+    const ivs = vad.probabilitiesToIntervals(probs, 10, 0.032);
+    assert.strictEqual(ivs.length, 2, `Deve manter 2 blocos de fala e filtrar música >12s (obtido ${ivs.length})`);
+    assert.ok(Math.abs(ivs[0][0] - 11.02) < 0.15);
+  });
+
+  await test('[64] engine/whisper-anchor.js carrega e parseWhisperJsonSegments extrai timestamps e limpa tags [MUSIC]', async () => {
+    const { createWhisperAnchorHelpers } = require(path.join(root, 'engine', 'whisper-anchor.js'));
+    assert.strictEqual(typeof createWhisperAnchorHelpers, 'function');
+    const wh = createWhisperAnchorHelpers({ fs, path, spawn: () => {}, ffmpegPath: null, SELF: '', DL_DIR: os.tmpdir(), envelopeProcs: new Set(), runFF: () => {}, killGroup: () => {}, tracksCache: {}, makeCacheKey: () => '', probeTracks: async () => null, json: () => {}, findFile: () => null, isFileRangeOnDisk: () => null });
+    const segs = wh.parseWhisperJsonSegments({
+      transcription: [
+        { offsets: { from: 500, to: 2100 }, text: ' [MUSIC] ' },
+        { offsets: { from: 2500, to: 4800 }, text: ' Hey Michael (laughter) check 500 ' }
+      ]
+    }, 120);
+    assert.strictEqual(segs.length, 1);
+    assert.strictEqual(segs[0].start, 122.5);
+    assert.strictEqual(segs[0].end, 124.8);
+    assert.strictEqual(segs[0].text, 'Hey Michael check 500');
+  });
+
+  await test('[65] /subdl-dl bloqueia domínios SSRF fora de *.subdl.com e _models é preservado em /clear e pruneOrphanCacheFiles', async () => {
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
+    assert.ok(engSrc.includes("ent === '_models'"), 'engine.js deve proteger _models na limpeza de órfãos');
+    assert.ok(hrSrc.includes("ent === '_models'"), 'http-router.js deve proteger _models em /clear');
+    assert.ok(hrSrc.includes("subHost === 'subdl.com' || subHost.endsWith('.subdl.com')"), '/subdl-dl deve restringir host a *.subdl.com');
+    const port = 21000 + Math.floor(Math.random() * 15000), token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-subdl-test-'));
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      const badRes = await get(port, `/${token}/subdl-dl?url=${encodeURIComponent('https://evil.example/sub.zip')}`);
+      assert.strictEqual(badRes.status, 400, '/subdl-dl deve rejeitar domínio externo com 400');
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[66] core.js cifra subdlApiKey, remove-a do backup JSON e index.html expõe controlos Auto-Sync e SubDL', async () => {
+    const coreSrc = coreJs;
+    const idxSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    assert.ok(coreSrc.includes("subdlApiKey: readSecret('macstream_subdl_key')"), 'core.js deve ler subdlApiKey via readSecret');
+    assert.ok(coreSrc.includes("subdlApiKey: encSecret(state.subdlApiKey || '')"), 'core.js deve cifrar subdlApiKey em user-state');
+    assert.ok(coreSrc.includes('delete payload.subdlApiKey;'), 'Backup JSON seguro deve remover subdlApiKey');
+    assert.ok(idxSrc.includes('id="subAutoSyncOnOpenBtn"'), 'Botão Auto-Sync ao abrir deve existir no HTML');
+    assert.ok(idxSrc.includes('id="subdlApiKeyInput"') && idxSrc.includes('id="saveSubdlKeyBtn"'), 'Campos SubDL devem existir no HTML');
+  });
+
+  await test('[67] Camada 0 exige faixa embutida + confiança alta, e Whisper resgata cenas rejeitadas pelo VAD (±6s)', async () => {
+    const subSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const waSrc = fs.readFileSync(path.join(root, 'engine', 'whisper-anchor.js'), 'utf8');
+    const pkgSrc = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.ok(!subSrc.includes('(t.isEmbedded || t.fromHashMatch)'), 'Camada 0 não deve usar fromHashMatch externo como referência');
+    assert.ok(subSrc.includes('t.isEmbedded') && subSrc.includes("picked.best.tier === 'high'"), 'Camada 0 deve exigir faixa embutida e tier high');
+    assert.ok(waSrc.includes("'whisper-bin'") && waSrc.includes('ggml-tiny.en-q5_1.bin'), 'whisper-anchor deve detetar ~/.local/whisper-bin e modelo q5_1');
+    assert.ok(pkgSrc.build.asarUnpack.includes('node_modules/onnxruntime-common/**'), 'package.json deve desempacotar onnxruntime-common');
+    const wSegs = [
+      { start: 523.2, end: 525.4, text: 'Hey Michael check 500 dollars' },
+      { start: 526.0, end: 528.1, text: 'Dwight said Scranton is ready' },
+      { start: 529.0, end: 531.2, text: 'Pam called Jim at 1000' }
+    ];
+    const ptCues = [
+      { start: 520.0, end: 522.2, text: 'Olá Michael vê os 500 dólares' },
+      { start: 522.8, end: 524.9, text: 'O Dwight disse que Scranton está pronta' },
+      { start: 525.8, end: 528.0, text: 'A Pam ligou ao Jim às 1000' }
+    ];
+    const rescue = ss.ssRefineWithWhisperAnchor(ptCues, wSegs, 0, 520, 20, 6.0);
+    assert.strictEqual(rescue.ok, true, 'Whisper rescue deve recuperar desvio de +3.2s sem base prévia');
+    assert.ok(Math.abs(rescue.offset - 3.2) <= 0.08, `Esperado ~+3.2s, obtido ${rescue.offset}`);
+  });
+
+  await test('[68] Regressão POST /backups/restore (BACKUP_NAME_RE), pruneOrphanPackFiles no arranque e onnxruntime-node 1.20.1 x64', async () => {
+    const pkgSrc = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.strictEqual(pkgSrc.optionalDependencies['onnxruntime-node'], '1.20.1', 'onnxruntime-node deve estar fixado em 1.20.1 (com darwin/x64)');
+    assert.ok(pkgSrc.build.files.includes('!node_modules/onnxruntime-node/bin/**/darwin/arm64/**'), 'Build x64 deve excluir binários arm64/linux/win32');
+    const port = 22000 + Math.floor(Math.random() * 14000), token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-bkp-orphan-'));
+    const bkpDir = path.join(tmpDir, '_backups');
+    fs.mkdirSync(bkpDir, { recursive: true });
+    const bkpName = 'user-state-2026-12-19.json';
+    fs.writeFileSync(path.join(bkpDir, bkpName), JSON.stringify({ library: [{ id: 'tt0386676' }], updatedAt: 123 }));
+    const hash = 'b'.repeat(40);
+    const packDir = path.join(tmpDir, hash);
+    fs.mkdirSync(packDir, { recursive: true });
+    const keepFile = path.join(packDir, 'ep01.mkv');
+    const orphanFile = path.join(packDir, 'ep99.mkv');
+    fs.writeFileSync(keepFile, 'ok');
+    fs.writeFileSync(orphanFile, 'orphan');
+    fs.writeFileSync(path.join(tmpDir, 'cache-state.json'), JSON.stringify({ items: { [`${hash}:0`]: { infoHash: hash, fileIdx: 0, localPath: keepFile, completed: true } } }));
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      assert.ok(fs.existsSync(keepFile), 'Ficheiro registado no pack deve ser mantido');
+      assert.ok(!fs.existsSync(orphanFile), 'Ficheiro órfão no pack deve ser limpo no arranque');
+      const r = await new Promise((resolve, reject) => {
+        const b = JSON.stringify({ name: bkpName });
+        const rq = http.request({ host: '127.0.0.1', port, path: `/${token}/backups/restore`, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(b) } }, (res) => {
+          let body = '';
+          res.on('data', d => body += d);
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        });
+        rq.on('error', reject);
+        rq.end(b);
+      });
+      assert.strictEqual(r.status, 200, `POST /backups/restore deve devolver 200 (obtido ${r.status})`);
+      assert.strictEqual(JSON.parse(r.body).ok, true);
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[69] Motor simplificado: maxConns 200, selectOnlyFile partilhado, seleção integral [fStart,fEnd], remux isolado e limpeza de 0% antigos', async () => {
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
+    const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
+    const cdSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-detail.js'), 'utf8');
+    assert.ok(engSrc.includes('new WebTorrent({ maxConns: 200 })'), 'engine.js deve configurar maxConns a 200');
+    assert.ok(engSrc.includes('torrent.select(fStart, fEnd, isPrimary ? 1 : 0, false)'), 'prioritizeFilePieces deve selecionar o episódio inteiro (primário prioridade 1)');
+    assert.ok(!lcSrc.includes('throttleDownload(2000') && !lcSrc.includes('throttleDownload(5000'), 'Preload não deve ter limites de velocidade');
+    assert.ok(!engSrc.includes("_lastWindowMode = 'burst'"), 'Modo Burst de 2 peças não deve existir para não deixar peers ociosos');
+    assert.ok(cdSrc.includes('(?:👤|🌱|👥|Seeds?:?)') && cdSrc.includes('perResCount[resKey] <= 30'), 'catalog-detail deve ler seeders multi-addon e preservar top de cada resolução (incluindo 720p rápidas)');
+    assert.ok(engSrc.includes('if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey) return;'), 'triggerAutoRemuxIfNeeded deve isolar por primaryKey (hash:fileIdx)');
+    assert.ok(engSrc.includes("'-threads', '1'") && engSrc.includes('os.setPriority(p.pid, 10)'), 'Auto-remux deve usar -threads 1 e prioridade nice 10');
+    assert.ok(engSrc.includes('fs.promises.rm(p, { recursive, force: true })'), 'evictCacheEntry deve suportar limpeza assíncrona de disco (asyncDisk)');
+    assert.ok(engSrc.includes('staleCutoff = Date.now() - 2 * 60 * 60 * 1000'), 'pruneOrphanPackFiles deve limpar entradas presas a 0% há mais de 2h');
+    assert.ok(lcSrc.includes('function selectOnlyFile(') && !lcSrc.includes('PRELOAD_HEAD_BYTES'), 'torrent-lifecycle deve usar selectOnlyFile sem código morto de preload');
+    assert.ok(lcSrc.includes('{ asyncDisk: true }'), 'preloadTorrent deve usar limpeza de cache assíncrona');
+    assert.ok(!hrSrc.includes("parts[0] === 'preload-pause'") && !hrSrc.includes("parts[0] === 'preload-resume'"), 'Rotas mortas /preload-pause e /preload-resume devem estar removidas');
+  });
+
+  await test('[70] Player simplificado: preload a 30 min ou 100%, sem código morto de escudo e apaga episódio anterior ao avançar', async () => {
+    const plSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    assert.ok(plSrc.includes("full: wantFull ? '1' : '0'"), 'preloadNextEpisode envia full');
+    assert.ok(ppSrc.includes('(dur - cur) <= 1800'), 'Preload arranca a 30 min do fim ou com o atual 100% em disco');
+    assert.ok(ppSrc.includes('preloadNextEpisode(ctx, { full: true })'), 'Preload descarrega sempre o episódio completo');
+    assert.ok(!ppSrc.includes('shieldPausePreload') && !ppSrc.includes('/preload-pause'), 'Escudo morto deve estar removido');
+    assert.ok(ppSrc.includes('/cache-remove/${prevHash}/${prevIdx}'), 'Avançar para o próximo episódio deve apagar o anterior da cache');
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

@@ -7,12 +7,61 @@ const dns = require('dns');
  * Proteção SSRF e resolução DNS segura (com fallback DoH) para pedidos IPTV externos.
  */
 function createSsrfGuard({ port, isTestEnv }) {
+  function parseIpv6ToHextets(rawIp) {
+    let ip = String(rawIp || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+    if (!ip.includes(':')) return null;
+    // Converte sufixo IPv4 em 2 hextets (ex.: ::ffff:127.0.0.1 -> ::ffff:7f00:1)
+    const v4Match = ip.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (v4Match) {
+      const octs = [v4Match[2], v4Match[3], v4Match[4], v4Match[5]].map(Number);
+      if (octs.some(o => !Number.isInteger(o) || o < 0 || o > 255)) return null;
+      const hi = ((octs[0] << 8) | octs[1]).toString(16);
+      const lo = ((octs[2] << 8) | octs[3]).toString(16);
+      ip = `${v4Match[1]}${hi}:${lo}`;
+    }
+    const halves = ip.split('::');
+    if (halves.length > 2) return null;
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+    if (halves.length === 1 && left.length !== 8) return null;
+    if (halves.length === 2 && (left.length + right.length) > 7) return null;
+    const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0;
+    const parts = [...left, ...Array(missing).fill('0'), ...right];
+    if (parts.length !== 8) return null;
+    const out = [];
+    for (const p of parts) {
+      if (!/^[0-9a-f]{1,4}$/i.test(p)) return null;
+      out.push(parseInt(p, 16));
+    }
+    return out;
+  }
+
   function isPrivateOrLoopbackIp(ipStr, allowTestLoopback = false) {
-    let ip = String(ipStr || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+    const ip = String(ipStr || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0].trim();
     if (!ip) return true;
-    if (ip === '0.0.0.0' || ip === '255.255.255.255' || ip === '::' || ip === '::1' || ip === '0:0:0:0:0:0:0:1') return true;
-    if (/^(fe80:|fc00:|fd00:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i.test(ip)) return true;
+    if (ip.includes(':')) {
+      const h = parseIpv6ToHextets(ip);
+      if (!h) return true; // IPv6 malformado -> bloquear por defeito
+      const isAllZeroPrefix6 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0;
+      const isAllZero = isAllZeroPrefix6 && h[6] === 0 && h[7] === 0;
+      const isLoopback6 = isAllZeroPrefix6 && h[6] === 0 && h[7] === 1;
+      if (isAllZero || isLoopback6) return true;
+      // IPv4-mapped (::ffff:0:0/96), IPv4-translated SIIT (::ffff:0:0:0/96) ou IPv4-compatible legado (::/96)
+      const isV4Mapped = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0xffff;
+      const isV4Translated = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0;
+      const isV4Compat = isAllZeroPrefix6 && (h[6] !== 0 || h[7] > 1);
+      if (isV4Mapped || isV4Translated || isV4Compat) {
+        const dotted = `${(h[6] >> 8) & 255}.${h[6] & 255}.${(h[7] >> 8) & 255}.${h[7] & 255}`;
+        return isPrivateOrLoopbackIp(dotted, allowTestLoopback);
+      }
+      // Link-local fe80::/10, Site-local legado fec0::/10, ULA fc00::/7, Multicast ff00::/8
+      if ((h[0] & 0xffc0) === 0xfe80) return true;
+      if ((h[0] & 0xffc0) === 0xfec0) return true;
+      if ((h[0] & 0xfe00) === 0xfc00) return true;
+      if ((h[0] & 0xff00) === 0xff00) return true;
+      return false;
+    }
+    if (ip === '0.0.0.0' || ip === '255.255.255.255') return true;
     if (/^(10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip)) return true;
     if (/^127\./.test(ip)) return !allowTestLoopback;
     return false;
@@ -93,8 +142,7 @@ function createSsrfGuard({ port, isTestEnv }) {
     try { parsed = new URL(rawUrl); } catch (e) { return false; }
     if (!parsed || !/^https?:$/i.test(parsed.protocol)) return false;
     if (parsed.username || parsed.password) return false;
-    let host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (host.startsWith('::ffff:')) host = host.slice(7);
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (!host) return false;
     if (/\.(local|internal|localhost)$/i.test(host)) return false;
     const isLoopback = host === 'localhost' || /^127\./.test(host);

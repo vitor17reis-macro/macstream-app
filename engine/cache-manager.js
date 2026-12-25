@@ -40,6 +40,9 @@ function createCacheHelpers({ dlDir, cacheStatePath, cacheManifest, fileHasConfl
       if (torrentFile && typeof torrentFile.progress === 'number' && torrentFile.progress < 0.995 && !prevCompleted) {
         return false;
       }
+      if (!torrentFile && prevCompleted === false) {
+        return false;
+      }
       return true;
     } catch (e) {
       return false;
@@ -103,6 +106,8 @@ function createCacheHelpers({ dlDir, cacheStatePath, cacheManifest, fileHasConfl
           cacheManifest.items = {};
           for (const [k, v] of Object.entries(raw.items)) {
             if (!v || !v.infoHash) continue;
+            const hasDiskFile = Boolean(v.localPath && fs.existsSync(v.localPath));
+            if (!v.completed && !(Number(v.progress) > 0.005) && !hasDiskFile) continue;
             const ck = makeCacheKey(v.infoHash, v.fileIdx || 0);
             cacheManifest.items[ck] = { ...v, remuxing: false, cacheKey: ck, infoHash: v.infoHash.toLowerCase(), fileIdx: v.fileIdx || 0 };
           }

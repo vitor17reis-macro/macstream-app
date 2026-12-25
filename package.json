@@ -14,7 +14,8 @@
     "test": "node tests/run.js",
     "test:extra": "node tests/extra.js",
     "test:suite50": "node tests/suite50.js",
-    "test:e2e": "electron tests/e2e.js"
+    "test:e2e": "electron tests/e2e.js",
+    "dist:dmg": "electron-builder --mac dmg --x64"
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0",
@@ -36,10 +37,16 @@
       "preload.js",
       "renderer/**/*",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!renderer/editorial_catalog_preview.html",
+      "!node_modules/onnxruntime-node/bin/**/linux/**",
+      "!node_modules/onnxruntime-node/bin/**/win32/**",
+      "!node_modules/onnxruntime-node/bin/**/darwin/arm64/**"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**"
     ],
     "mac": {
       "category": "public.app-category.entertainment",
@@ -51,5 +58,8 @@
       ],
       "icon": "build/icon.png"
     }
+  },
+  "optionalDependencies": {
+    "onnxruntime-node": "1.20.1"
   }
 }

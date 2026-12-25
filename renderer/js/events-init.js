@@ -1,0 +1,136 @@
+      // =======================================================================
+      // 15. INITIALIZATION
+      // =======================================================================
+      async function init() {
+        await CineDB.init();
+
+        // Hydrate Saved Watch Progress & Library from IndexedDB
+        const savedProgress = await CineDB.getAll('watch_progress');
+        savedProgress.forEach(p => {
+          if (p && p.key) state.watchProgressMap[p.key] = p;
+        });
+
+        try {
+          const lp = JSON.parse(localStorage.getItem('ms_lastpos') || 'null');
+          if (lp && lp.key && typeof lp.currentTime === 'number') {
+            let r = state.watchProgressMap[lp.key];
+            if (r) {
+              if (lp.updatedAt > (r.updatedAt || 0) && !r.completed) {
+                r.currentTime = lp.currentTime;
+                if (lp.duration) r.duration = lp.duration;
+                r.updatedAt = lp.updatedAt;
+                CineDB.put('watch_progress', r);
+              }
+            } else if (lp.item && !lp.completed) {
+              r = {
+                key: lp.key,
+                imdbId: lp.item.imdbId,
+                title: lp.item.title,
+                type: lp.item.type,
+                poster: lp.item.poster,
+                backdrop: lp.item.backdrop,
+                season: lp.season || 1,
+                episode: lp.episode || 1,
+                episodeTitle: '',
+                currentTime: lp.currentTime,
+                duration: lp.duration || 0,
+                completed: false,
+                updatedAt: lp.updatedAt || Date.now(),
+                streamTitle: lp.stream ? lp.stream.title : '',
+                streamResolution: lp.stream ? lp.stream.resolution : '',
+                streamDirect: Boolean(lp.stream && lp.stream.directUrl),
+                magnetUri: lp.stream ? lp.stream.magnetUri : '',
+                infoHash: lp.stream ? lp.stream.infoHash : '',
+                fileIdx: lp.stream ? lp.stream.fileIdx : undefined
+              };
+              state.watchProgressMap[lp.key] = r;
+              CineDB.put('watch_progress', r);
+            }
+          }
+          localStorage.removeItem('ms_lastpos');
+        } catch (e) {}
+
+        const savedLibrary = await CineDB.getAll('library');
+        savedLibrary.forEach(item => {
+          if (item && item.imdbId) state.libraryMap[item.imdbId] = item;
+        });
+
+        // Lazy-load dos canais IPTV: só carrega do IndexedDB ao entrar no modo TV Direto (poupa RAM no modo Cine)
+        state.iptvChannelsLoaded = false;
+        if (state.appMode === 'iptv' && typeof ensureIptvChannelsLoaded === 'function') {
+          await ensureIptvChannelsLoaded();
+        } else {
+          if (state.xtreamConfig.server && el.headerSubStatus) {
+            el.headerSubStatus.textContent = `${state.xtreamConfig.profileName || 'Xtream'} • Cine & IPTV`;
+          }
+          updateIptvCounts();
+        }
+
+        if (window.macstreamApp) {
+          const pills = document.querySelector('.play-mode-pill').parentElement;
+          const wtPill = pills && pills.querySelector('[data-playmode="webtorrent"]');
+          if (wtPill) wtPill.classList.add('hidden');
+          const helpWtBtn = document.getElementById('helpTryWebtorrentBtn');
+          if (helpWtBtn) helpWtBtn.classList.add('hidden');
+          const enginePill = document.createElement('button');
+          enginePill.type = 'button';
+          enginePill.setAttribute('data-playmode', 'engine');
+          enginePill.className = 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0';
+          enginePill.title = 'Motor P2P interno da app (TCP/UDP/DHT) — não precisa do Stremio';
+          enginePill.textContent = '⚡ Motor da App';
+          pills.insertBefore(enginePill, pills.firstChild);
+          document.getElementById('helpCompatBtn').classList.remove('hidden');
+          document.getElementById('helpCompatBtn').addEventListener('click', () => {
+            switchPlayerEngineMode('compat', pbCur() || 0);
+          });
+        }
+        bindEvents();
+        renderAllSections();
+        hydrateUserStateFromDisk().then(() => {
+          renderAllSections();
+          if (typeof pollEpisodeCache === 'function') pollEpisodeCache();
+        }).catch(() => {});
+        // Garantir que a cache em disco é sincronizada imediatamente no arranque (com retry rápido de 1s se o motor ainda estiver a abrir)
+        if (typeof pollEpisodeCache === 'function') {
+          let bootRetries = 0;
+          const guardedPoll = () => {
+            if (document.hidden) return;
+            if (el.playerModal && !el.playerModal.classList.contains('hidden')) return;
+            pollEpisodeCache();
+          };
+          guardedPoll();
+          const bootTimer = setInterval(() => {
+            bootRetries++;
+            if (bootRetries >= 12 || (Array.isArray(state.episodeCacheItems) && state.episodeCacheItems.length > 0)) {
+              clearInterval(bootTimer);
+              return;
+            }
+            guardedPoll();
+          }, 300);
+          clearInterval(window.__msEpisodeCacheInterval);
+          window.__msEpisodeCacheInterval = setInterval(guardedPoll, 8000);
+          window.addEventListener('beforeunload', () => {
+            clearInterval(bootTimer);
+            clearInterval(window.__msEpisodeCacheInterval);
+            try {
+              if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
+              const E = window.macstreamApp && window.macstreamApp.engineUrl;
+              if (E && state.watchProgressMap && navigator.sendBeacon) {
+                navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));
+              }
+            } catch (e) {}
+          });
+        }
+        syncUserStateToDisk(true);
+        syncCatalogFromApis(false);
+        startIptvWatchdogLoop();
+        if (window.macstreamApp && window.macstreamApp.isApp && !state.privateMode) {
+          setTimeout(() => checkForAppUpdates(false), 6000);
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }

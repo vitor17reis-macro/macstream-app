@@ -19,7 +19,7 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
         .map(name => {
           try {
             const st = fs.statSync(path.join(BACKUP_DIR, name));
-            return { name, size: st.size, mtime: st.mtimeMs };
+            return { BACKUP_NAME_RE, name, size: st.size, mtime: st.mtimeMs };
           } catch (e) { return null; }
         })
         .filter(Boolean)

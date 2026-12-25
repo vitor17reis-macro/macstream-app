@@ -33,10 +33,12 @@ app.whenReady().then(async () => {
   await win.loadFile(indexPath);
   await new Promise(r => setTimeout(r, 1000));
 
+  let passed = 0;
   let failed = 0;
   const run = async (name, fn) => {
     try {
       await fn();
+      passed++;
       console.log('  ✓ [E2E]', name);
     } catch (e) {
       failed++;
@@ -232,6 +234,99 @@ app.whenReady().then(async () => {
     assert.strictEqual(res.ok, true);
   });
 
-  console.log(`\n${13 - failed}/13 testes E2E passaram.\n`);
+  await run('Botão IPTV (#openXtreamModalBtn) está visível e abre/fecha #xtreamModal', async () => {
+    const res = await win.webContents.executeJavaScript(`
+      (function () {
+        const btn = document.getElementById('openXtreamModalBtn');
+        const visible = !!btn && !btn.classList.contains('hidden');
+        btn.click();
+        const opened = !document.getElementById('xtreamModal').classList.contains('hidden');
+        document.getElementById('closeXtreamModalBtn').click();
+        const closed = document.getElementById('xtreamModal').classList.contains('hidden');
+        return { visible, opened, closed };
+      })()
+    `);
+    assert.strictEqual(res.visible, true, 'openXtreamModalBtn visível');
+    assert.strictEqual(res.opened, true, 'xtreamModal abriu');
+    assert.strictEqual(res.closed, true, 'xtreamModal fechou');
+  });
+
+  await run('Controlos de áudio (#playerAudioBoostBtn e #playerNightModeBtn) alternam estados corretamente', async () => {
+    const res = await win.webContents.executeJavaScript(`
+      (function () {
+        const boost = document.getElementById('playerAudioBoostBtn');
+        const night = document.getElementById('playerNightModeBtn');
+        const b0 = boost.textContent.trim();
+        boost.click();
+        const b1 = boost.textContent.trim();
+        boost.click();
+        const b2 = boost.textContent.trim();
+        boost.click();
+        const b3 = boost.textContent.trim();
+        const n0 = night.textContent.trim();
+        night.click();
+        const n1 = night.textContent.trim();
+        night.click();
+        const n2 = night.textContent.trim();
+        return { b0, b1, b2, b3, n0, n1, n2 };
+      })()
+    `);
+    assert.strictEqual(res.b0, 'Som 100%');
+    assert.strictEqual(res.b1, 'Som 150%');
+    assert.strictEqual(res.b2, 'Som 200%');
+    assert.strictEqual(res.b3, 'Som 100%');
+    assert.strictEqual(res.n0, 'Modo Noite');
+    assert.strictEqual(res.n1, 'Modo Noite: ON');
+    assert.strictEqual(res.n2, 'Modo Noite');
+  });
+
+  await run('Modal de Trailer abre com iframe youtube-nocookie e fecha limpando o wrapper', async () => {
+    const res = await win.webContents.executeJavaScript(`
+      (function () {
+        window.MacStreamTrailer.openTrailerModal('Teste', 'dQw4w9WgXcQ');
+        const modal = document.getElementById('trailerModal');
+        const wrap = document.getElementById('trailerModalFrameWrap');
+        const opened = !modal.classList.contains('hidden');
+        const iframe = wrap.querySelector('iframe');
+        const src = iframe ? iframe.getAttribute('src') || '' : '';
+        document.getElementById('closeTrailerModalBtn').click();
+        const closed = modal.classList.contains('hidden');
+        const cleared = wrap.innerHTML.trim() === '';
+        return { opened, src, closed, cleared };
+      })()
+    `);
+    assert.strictEqual(res.opened, true, 'trailerModal abriu');
+    assert.ok(res.src.includes('youtube-nocookie.com/embed/dQw4w9WgXcQ'), `src esperado, obtido: ${res.src}`);
+    assert.strictEqual(res.closed, true, 'trailerModal fechou');
+    assert.strictEqual(res.cleared, true, 'trailerModalFrameWrap limpo');
+  });
+
+  await run('Alternância de tema Dark <-> Light via #toggleThemeBtn', async () => {
+    const res = await win.webContents.executeJavaScript(`
+      (function () {
+        const btn = document.getElementById('toggleThemeBtn');
+        const initialTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+        btn.click();
+        const afterFirstTheme = document.documentElement.getAttribute('data-theme');
+        const afterFirstText = btn.textContent.trim();
+        btn.click();
+        const afterSecondTheme = document.documentElement.getAttribute('data-theme');
+        const afterSecondText = btn.textContent.trim();
+        return { initialTheme, afterFirstTheme, afterFirstText, afterSecondTheme, afterSecondText };
+      })()
+    `);
+    assert.strictEqual(res.initialTheme, 'dark', 'tema inicial é dark');
+    assert.strictEqual(res.afterFirstTheme, 'light', 'tema mudou para light');
+    assert.strictEqual(res.afterFirstText, '☾ ESCURO', 'texto do botão mudou para ESCURO');
+    assert.strictEqual(res.afterSecondTheme, 'dark', 'tema voltou para dark');
+    assert.strictEqual(res.afterSecondText, '☀ CLARO', 'texto do botão voltou para CLARO');
+  });
+
+  await run('Zero erros não tratados na consola do renderer durante toda a suite', async () => {
+    assert.deepStrictEqual(errors, [], `Erros na consola: ${errors.join('; ')}`);
+  });
+
+  const total = passed + failed;
+  console.log(`\n${passed}/${total} testes E2E passaram.\n`);
   app.exit(failed ? 1 : 0);
 });

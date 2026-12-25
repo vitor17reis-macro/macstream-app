@@ -1,22 +1,20 @@
-# MacStream v3.0.0
+# MacStream v4.0.0
 
-Aplicação híbrida de streaming **Cine (P2P/Torrents + TMDB + OpenSubtitles v3)** e **TV Direto (IPTV Xtream Codes & M3U)**, com cliente desktop para **macOS / Windows**, aplicação nativa para **Android TV** (`android-tv/`) e versão web mobile para **iOS** (`ios-pwa/`).
+Aplicação desktop híbrida de streaming **Cine (P2P/Torrents + TMDB + OpenSubtitles v3 + SubDL)** e **TV Direto (IPTV Xtream Codes & M3U)** para **macOS** e **Windows**, com estética Editorial Suíça.
 
 ---
 
-## Plataformas Incluídas
+## Plataformas Suportadas
 
-- **macOS (`main.js`, `engine.js`, `renderer/`)**: Electron otimizado para MacBook Air Intel (8 GB RAM), `sandbox: true`, `contextIsolation: true`, cifragem via Keychain (`safeStorage`) e aceleração FFmpeg.
+- **macOS (`main.js`, `engine.js`, `engine/`, `renderer/`)**: Electron otimizado para MacBook Air Intel (`x64`, 8 GB RAM), motor P2P isolado em `utilityProcess`, `sandbox: true`, `contextIsolation: true`, cifragem via Keychain (`safeStorage`), Silero VAD (`onnxruntime-node`) e aceleração FFmpeg.
 - **Windows**: Compatível via Electron (`npm run dist:win`).
-- **Android TV (`android-tv/`)**: Aplicação 100% nativa em Java + Media3 ExoPlayer (`SurfaceView`), navegação por comando D-Pad, Safe-Area Overscan, EPG, seletor de qualidade e DoH (Cloudflare + Quad9).
-- **iOS Web App / PWA (`ios-pwa/`)**: Interface mobile adaptada para Safari iPhone com modo horizontal *fullscreen*, gaveta lateral de canais, pesquisa e agrupamento de qualidades.
 
 ---
 
 ## Instalação / Execução (Desktop)
 
 - **App empacotada (macOS)**:
-  - Abre `dist/MacStream-3.0.0.dmg` e arrasta **MacStream** para **Aplicações**.
+  - Abre `dist/MacStream-4.0.0.dmg` e arrasta **MacStream** para **Aplicações**.
 - **Modo de desenvolvimento**:
   ```bash
   npm install
@@ -53,10 +51,11 @@ npm run dist:win
 
 ---
 
-## Testes Automatizados (149 testes)
+## Testes Automatizados (196 testes)
 
 ```bash
-npm test             # 41 testes base (Motor, Segurança, Legendas, IPTV, Privacidade)
+npm test             # 70 testes base (Motor, Segurança, Legendas 3 Camadas, Anti-Engasgo, IPTV, Privacidade)
 npm run test:suite50 # 50 testes (P2P, Streaming/FFmpeg, Legendas, IPTV/EPG, UI)
 npm run test:extra   # 58 testes complementares (IPC, SSRF, Quotas, Codecs, Cleanup)
+npm run test:e2e     # 18 testes E2E reais em Electron
 ```

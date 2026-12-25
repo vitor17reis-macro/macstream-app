@@ -1,4 +1,75 @@
-# HANDOFF — MacStream v3.0.0
+Última atualização: 2026-12-22 - Simplificação e remoção de todas as restrições/limites de velocidade P2P, correção do bug de seleção global em Season Packs no preloadTorrent, troca automática para MP4 pronto durante reprodução, desativação por defeito de add-ons mortos/bloqueados (mantidos Torrentio + Peerflix), limpeza automática de entradas 0% (>2h) no arranque + remoção do episódio anterior ao avançar + botão rápido "Limpar 0%" (POST /cache-prune), feedback tátil/UI otimista nos botões, modularização em 7 novos módulos (subtitles-parse.js, subtitles-sync.js, iptv-channels.js, iptv-search.js, iptv-render.js, core-storage.js, core-backup.js), 196/196 testes OK, app instalada em /Applications/MacStream.app e dist/MacStream-4.0.0.dmg (137M) atualizado.
+
+---
+
+# RESUMO DE TRANSIÇÃO (2026-12-22)
+
+## 1. Objetivo
+Manter o MacStream v4.0.0 (Electron macOS `x86_64` para MacBook Air Intel 2019 — P2P WebTorrent + IPTV) rápido, simples e sem engasgos, com código modularizado e zero serviços pagos.
+
+## 2. Estado Atual
+- **Feito e a funcionar (196/196 testes OK, instalado em `/Applications/MacStream.app` e `dist/MacStream-4.0.0.dmg` 137 MB):**
+  - Download P2P sem limites: `prioritizeFilePieces` (`engine.js`) seleciona todo o episódio `[fStart, fEnd]` (`priority: 1` no primário, `0` no preload) com `critical(...)` deslizante; `preloadTorrent` descarrega o episódio inteiro sem `throttleDownload`.
+  - Bug corrigido em `engine/torrent-lifecycle.js`: `selectOnlyFile(torrent, file, priority, keepSubIdxs)` limpa sempre a seleção global `[0..fim]` em Season Packs (evitando descarregar episódios aleatórios de outras temporadas).
+  - Troca automática para MP4 pronto em `renderer/js/player-engine.js`: se o `.remux.mp4` ficar pronto a meio da reprodução em `compat` (FFmpeg), muda sozinho para o MP4 no segundo exato (`state._mp4SwitchDone`), exceto se `audio > 0`.
+  - Código morto removido: `PRELOAD_HEAD_BYTES`, `isPrimaryComplete`, `selectPreloadPiecesLowPrio`, `pausePreload`, `resumePreload` (`engine/torrent-lifecycle.js`), rotas `/preload-pause` & `/preload-resume` (`engine/http-router.js`), e `getBufferedAheadSec` / `shieldPausePreload` / `scheduleShieldResumePreload` (`renderer/js/player-progress.js`).
+  - Add-ons por defeito em `renderer/js/core.js`: mantidos ativos `Torrentio` (`200`, 69 streams) e `Peerflix` (`200`, 2 streams); desativados `MediaFusion` (0 streams), `Comet` (`403 Forbidden`) e `ThePirateBay+` (offline).
+  - Cache em disco: `MAX_TOTAL_CACHE_BYTES = 16 GB` (`6 eps`), `pruneOrphanPackFiles()` apaga entradas `0%` com `>2h` no arranque, `POST /cache-prune` exposto em `engine/http-router.js` e ligado ao botão `#pruneZeroCacheBtn` (`Limpar 0%`) em `renderer/index.html` + `renderer/js/events-player.js`, e `jumpToEpisode(1)` (`renderer/js/player-progress.js`) apaga o episódio anterior via `POST /cache-remove/:hash/:idx`.
+  - UI otimista e cliques rápidos: `button:active:not(:disabled)` (`scale(0.97)`) em `renderer/styles/base.css`, remoção otimista em `.cache-evict-btn` (`renderer/js/catalog-cache.js`), e overlay de carregamento imediato em `jumpToEpisode`.
+  - Modularização (7 novos ficheiros, zero regressões): `subtitles-parse.js` (127), `subtitles-sync.js` (685), `iptv-channels.js` (186), `iptv-search.js` (105), `iptv-render.js` (426), `core-storage.js` (154), `core-backup.js` (92). Tamanhos finais: `subtitles.js` `984`, `iptv.js` `1048`, `core.js` `949`, `engine.js` `1120`.
+- **A meio / Em falta:** nada pendente no código. Apenas confirmação visual do utilizador em reprodução real de ponta a ponta (`S05E06 → S05E07` e botão `Limpar 0%`).
+
+## 3. Decisões Tomadas
+- **Zero restrições de download:** sem `throttleDownload` no preload, sem corte de 25 MB, sem `Modo Burst` de 2 peças (causava peers ociosos).
+- **Política ao sair do player:** default `continue` (`ms_cache_exit_policy` em `catalog-cache.js` e `events-player.js`).
+- **Preload:** regra única — arranca episódio completo aos `100%` em disco ou nos últimos `30 min` (`dur - cur <= 1800`).
+- **Modularização:** `engine.js` (`1120` linhas) mantido como está (estável); só módulos puros extraídos para `renderer/js/` com ordem `<script defer>` preservada em `renderer/index.html`.
+- **Restrição fixa:** zero serviços pagos (sem Debrid pago, sem assinatura Apple paga).
+
+## 4. Tentado e Falhou
+- `Modo Burst Inicial` (2 peças / `32 MB` com `deselect` repetido): deixava peers ociosos em packs de peças de 16 MB e foi removido.
+- Remover `deselect` sem limpar seleção global `[0..fim]` em `preloadTorrent`: fez o WebTorrent descarregar 5,5 GB de episódios aleatórios de outras temporadas no pack de *Shameless*. Corrigido com `selectOnlyFile`.
+- `getExistingClient` / `triggerAutoRemuxIfNeeded` removidos acidentalmente de `createTorrentLifecycle` durante limpeza de deps: quebrou o teste de isolamento de cache; restaurados imediatamente.
+- Testes de fatia de string (`tests/run.js`, `tests/extra.js`) falharam após extrair `core-storage.js` e `core-backup.js` até ajustar os marcadores (`// @end-core-storage` e ordem de concatenação).
+
+## 5. Contexto Técnico
+- Stack: Electron `32.3.3` (`darwin x64`), WebTorrent `1.9.7`, `ffmpeg-static`, `onnxruntime-node@1.20.1` (`x64`), `electron-builder@24.13.3`. Sem repositório Git.
+- Comandos (fora da sandbox / `BypassSandbox: true` para HTTP loopback, Electron e build):
+  - `npm test` (`70/70`), `npm run test:suite50` (`50/50`), `npm run test:extra` (`58/58`), `npm run test:e2e` (`18/18`).
+  - `npm run dist` (gera `dist/mac/MacStream.app` em ~20–30s).
+  - `npm run dist:dmg` (gera `dist/MacStream-4.0.0.dmg`, 137 MB).
+- Ficheiros principais atualizados/criados nesta sessão: `/Users/vitorreis/Documents/macstream-app/{engine.js,engine/torrent-lifecycle.js,engine/http-router.js,renderer/index.html,renderer/styles/base.css,renderer/js/core.js,renderer/js/core-storage.js,renderer/js/core-backup.js,renderer/js/iptv.js,renderer/js/iptv-channels.js,renderer/js/iptv-search.js,renderer/js/iptv-render.js,renderer/js/subtitles.js,renderer/js/subtitles-parse.js,renderer/js/subtitles-sync.js,renderer/js/player-engine.js,renderer/js/player-progress.js,renderer/js/catalog-cache.js,renderer/js/catalog-detail.js,renderer/js/events-player.js,tests/run.js,tests/suite50.js,tests/extra.js,dist/MacStream-4.0.0.dmg}`.
+
+## 6. Trechos Críticos
+- Seleção única de ficheiro: `/Users/vitorreis/Documents/macstream-app/engine/torrent-lifecycle.js` (`selectOnlyFile`).
+- Troca automática para MP4 pronto: `/Users/vitorreis/Documents/macstream-app/renderer/js/player-engine.js` (`state._mp4SwitchDone`).
+- Remoção do episódio anterior ao avançar: `/Users/vitorreis/Documents/macstream-app/renderer/js/player-progress.js` (`jumpToEpisode`).
+- Limpeza de `0%` antigos e rota `/cache-prune`: `/Users/vitorreis/Documents/macstream-app/engine.js` (`pruneOrphanPackFiles`) e `/Users/vitorreis/Documents/macstream-app/engine/http-router.js`.
+
+## 7. Preferências e Regras
+- Idioma: **português europeu**, respostas curtas e diretas, com links `file://` clicáveis.
+- Preservar todos os IDs DOM (Teste 30 em `tests/run.js`) e não depender de classes Tailwind JIT novas.
+- Validar com `npm test` antes de compilar `/Applications/MacStream.app`.
+
+## 8. Problemas em Aberto
+- Mega-packs multi-temporada antigos (ex.: `Shameless S01-S11 [QxR]`) podem ter poucos seeders reais por temporada (0,3–2,8 MB/s) mesmo sem limites no código.
+- Confirmação visual final do utilizador na janela da app (`S05E06 → S05E07` e remoção automática do anterior).
+
+## 9. Próximos Passos
+1. Confirmar com o utilizador como correu a utilização real da build instalada em `/Applications/MacStream.app` (`S05E06 → S05E07`, áudio, legendas PT, botão `Limpar 0%`, rapidez dos botões).
+2. Caso apareça algum engasgo apenas quando o episódio seguinte vem de outro torrent, avaliar reposição de um limite simples só nesse caso.
+3. Opcional: se surgir necessidade futura, criar testes dedicados para os módulos extraídos.
+
+## 10. Acessos e Permissões
+- Sandbox local: comandos HTTP loopback (`127.0.0.1`), `npm test`, `npm run test:e2e`, `npm run dist`, `npm run dist:dmg`, `ps`, `top`, `open -a` e acesso a `~/Library/Application Support/MacStream/episode-cache` exigem `BypassSandbox: true`.
+
+---
+
+## Histórico Anterior
+
+Última atualização: 2026-12-19 - MacStream v4.0.0: sincronização de legendas em 3 camadas (Multi-Candidata ★ Melhor + Silero VAD v5.1.2 ONNX x64 c/ SHA-256 + Whisper 20s opcional + SubDL), motor isolado em utilityProcess, pré-carregamento anti-engasgo (cabeçalho 25 MB + teto 2 MB/s + escudo /preload-pause & /preload-resume), auto-recuperação de stalls -> compat + penalização de fontes instáveis, 70/70 testes base + 50/50 suite50 + 58/58 extra + 18/18 E2E e build dist/MacStream-4.0.0.dmg.
+
+# HANDOFF — MacStream v4.0.0
 
 ## 1. Objetivo Atual
 Redesign total da UI/UX do MacStream (Cine + TV Direto/IPTV) para estética **Editorial Suíça / Monocle** (inspirada em `vitoreis.vercel.app`), mantendo 100% intactas as funcionalidades do motor P2P, legendas e IPTV, além de ajustes de estabilidade de arranque no player.
@@ -21,9 +92,17 @@ Redesign total da UI/UX do MacStream (Cine + TV Direto/IPTV) para estética **Ed
 - Modularização do frontend (`renderer/js/`): extraídos `renderer/js/catalog-constants.js` (constantes de gêneros/humores) e `renderer/js/player-tracks.js` (`LANG_PT`, `applyPreferredAudioTrack`, `getTracks`, `populateAudioSelect`).
 - IPTV Minimalista: `↩ Anterior` e `↻ Recarregar` agrupados no popover `Opções` junto a `Proporção` e `Nitidez`, mantendo todos os IDs DOM (Teste 30).
 - Áudio em Inglês (`eng`/`en`) garantido também em cache-hit de `getTracks` (`applyPreferredAudioTrack`) e legendas blindadas com faixa única (`shownCount <= 1` em `enforceSubtitleSelection`).
+- Amplificador de Áudio (`100% / 150% / 200%`) e Modo Noite via Web Audio API (`renderer/js/player-audio.js`) no popover `Ajustes`.
+- Trailers integrados na ficha de Filmes/Séries (`renderer/js/catalog-trailer.js` + `#trailerModal` com `youtube-nocookie.com`).
+- CSP atualizada em `renderer/index.html` (`frame-src https://www.youtube-nocookie.com`, `style-src` / `font-src` para Google Fonts) e limpeza de emojis residuais.
+- Modularização completa: `engine.js` reduzido para ~1050 linhas (extraídos `http-router.js`, `torrent-lifecycle.js`, `media-probe.js`, `audio-probe.js`, `vad-probe.js`, `whisper-anchor.js`, `disk-serve.js`, `ffmpeg-transcode.js`, `media-utils.js`); `catalog.js`, `player.js` e `events.js` divididos em módulos focados.
+- Sincronização de legendas em 3 camadas (`subtitles.js`, `vad-probe.js`, `whisper-anchor.js`) + 2.ª fonte opcional SubDL (`/subdl`, `/subdl-dl` com hardening ZIP `flags & 0x09 === 0`) e validação SHA-256 do modelo `silero_vad.onnx` (`v5.1.2`) em `onnxruntime-node 1.20.1` (`x64`).
+- Anti-engasgo de pré-carregamento (`PRELOAD_HEAD_BYTES = 25 MB`, guarda de *Season Pack*, limite `2 MB/s` em torrents separados enquanto o atual descarrega, escudo `/preload-pause` & `/preload-resume`, e ativação imediata de wires quando o atual já está `100%` em disco).
+- Auto-recuperação para modo `compat` quando `Cache MP4` ou stream direto encrava em buffer, mais penalização de fontes com múltiplos *stalls* em `pickBestStream`.
 
 **Pendente / Opcional:**
 - Build nativo `arm64` caso seja necessário para Macs Apple Silicon no futuro.
+- Instalar `whisper-cli` + modelo `ggml-tiny` localmente se se quiser ativar a Camada 2 de alinhamento por transcrição.
 
 ## 3. Decisões Arquiteturais e Regras
 - **Não depender de Tailwind JIT para novas classes**: o CSS compilado não inclui classes adicionadas após o build; todo o layout novo deve viver em `renderer/styles/editorial-theme.css` ou `<style>` explícito.
@@ -46,9 +125,12 @@ Redesign total da UI/UX do MacStream (Cine + TV Direto/IPTV) para estética **Ed
 - Testes HTTP locais (`127.0.0.1`) falham dentro da sandbox (`EPERM`) — correr `npm test` fora da sandbox quando necessário.
 
 ## 6. Testes e Validação
-- Sintaxe JS: `node --check renderer/js/player.js && node --check renderer/js/catalog.js`
-- Testes base: `npm test` (**44 ok, 0 falhas, 0 ignorados**).
-- Build DMG: `npx electron-builder --mac dmg --x64`
+- Sintaxe JS: `node --check main.js engine.js engine-process.js preload.js engine/*.js renderer/js/*.js`
+- Testes base: `npm test` (**70 ok, 0 falhas, 0 ignorados**).
+- Suite 50: `npm run test:suite50` (**50 ok, 0 falhas**).
+- Suite Extra: `npm run test:extra` (**58 ok, 0 falhas**).
+- Testes E2E: `npm run test:e2e` (**18/18 passaram**).
+- Build App / DMG: `npm run dist` / `npm run dist:dmg` (`dist/MacStream-4.0.0.dmg`).
 
 ## 7. Próximo Passo Exato
-Executar `npx electron-builder --mac dmg --x64` para empacotar a correção mais recente de `renderer/js/player.js` no `dist/MacStream-3.0.0.dmg` (ou avançar diretamente para o próximo pedido do utilizador).
+Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas funcionalidades.

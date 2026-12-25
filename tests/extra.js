@@ -8,13 +8,15 @@ const http = require('http');
 const zlib = require('zlib');
 
 const root = path.join(__dirname, '..');
+const readDirJs = (dir, prefix) => fs.readdirSync(dir).filter(f => f.endsWith('.js') && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const rJsDir = path.join(root, 'renderer', 'js');
 const mainJs = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
-const coreJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'core.js'), 'utf8');
-const iptvJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'iptv.js'), 'utf8');
-const catalogJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog.js'), 'utf8');
-const playerJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
-const eventsJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'events.js'), 'utf8');
+const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + readDirJs(path.join(root, 'engine'));
+const coreJs = fs.readFileSync(path.join(rJsDir, 'core-storage.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core-backup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core.js'), 'utf8');
+const iptvJs = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-search.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-render.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv.js'), 'utf8');
+const catalogJs = readDirJs(rJsDir, 'catalog');
+const playerJs = readDirJs(rJsDir, 'player') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles.js'), 'utf8');
+const eventsJs = readDirJs(rJsDir, 'events');
 
 let startEngine, parseTracksFromStderr;
 try {
@@ -158,14 +160,14 @@ function post(port, p, bodyObj) {
     });
 
     await test('13. Fallback seguro quando safeStorage não está disponível', async () => {
-      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
       const fns = new Function('window', 'localStorage', 'DEFAULT_ADDONS', coreJs.slice(i0, i1) + '; return { encSecret, decSecret };')({}, {}, []);
       assert.strictEqual(fns.encSecret('abc'), 'abc');
       assert.strictEqual(fns.decSecret('enc:v1:abc'), '');
     });
 
     await test('14. encSecret é idempotente para strings já cifradas (enc:v1:)', async () => {
-      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
       let calls = 0;
       const fns = new Function('window', 'localStorage', 'DEFAULT_ADDONS', coreJs.slice(i0, i1) + '; return { encSecret };')({ macstreamApp: { encryptSecret: () => { calls++; return 'enc:v1:x'; } } }, {}, []);
       assert.strictEqual(fns.encSecret('enc:v1:already'), 'enc:v1:already');
@@ -177,7 +179,7 @@ function post(port, p, bodyObj) {
     });
 
     await test('16. Migração automática de macstream_xtream em claro para cifrado', async () => {
-      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
       const ls = new Map([['macstream_xtream', JSON.stringify({ server: 'http://x.pt', username: 'u', password: 'old' })]]);
       const mockLs = { getItem: (k) => ls.get(k) || null, setItem: (k, v) => ls.set(k, v), removeItem: (k) => ls.delete(k) };
       const fns = new Function('window', 'localStorage', 'DEFAULT_ADDONS', coreJs.slice(i0, i1) + '; return { storage };')(
@@ -188,7 +190,7 @@ function post(port, p, bodyObj) {
     });
 
     await test('17. Migração automática de macstream_addons com Debrid em claro', async () => {
-      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('const _nowSec =');
+      const i0 = coreJs.indexOf('function esc(s)'), i1 = coreJs.indexOf('// @end-core-storage');
       const ls = new Map([['macstream_addons', JSON.stringify([{ id: 't', base: 'https://torrentio.strem.fun/sort=qualitysize|realdebrid=PLAIN' }])]]);
       const mockLs = { getItem: (k) => ls.get(k) || null, setItem: (k, v) => ls.set(k, v), removeItem: (k) => ls.delete(k) };
       const fns = new Function('window', 'localStorage', 'DEFAULT_ADDONS', coreJs.slice(i0, i1) + '; return { loadAddons };')(
@@ -224,8 +226,8 @@ function post(port, p, bodyObj) {
       assert.ok(engineJs.includes('MAX_VIDEO_FILE_BYTES = 35 * 1024 * 1024 * 1024'));
     });
 
-    await test('24. Quota MAX_TOTAL_CACHE_BYTES (12 GB) definida em engine.js', async () => {
-      assert.ok(engineJs.includes('MAX_TOTAL_CACHE_BYTES = 12 * 1024 * 1024 * 1024'));
+    await test('24. Quota MAX_TOTAL_CACHE_BYTES (16 GB) definida em engine.js', async () => {
+      assert.ok(engineJs.includes('MAX_TOTAL_CACHE_BYTES = 16 * 1024 * 1024 * 1024'));
     });
 
     await test('25. loadCacheManifest faz reset de remuxing: false no arranque', async () => {
@@ -481,7 +483,7 @@ function post(port, p, bodyObj) {
     await test('58. evictCacheEntry apaga localPath de packs, pruneOrphanPackFiles limpa órfãos e dirSize usa blocks*512', async () => {
       assert.ok(engineJs.includes('function pruneOrphanPackFiles()'));
       assert.ok(engineJs.includes('st.blocks ? Math.min(st.size, st.blocks * 512) : st.size'));
-      assert.ok(engineJs.includes('fs.rmSync(localToRemove, { force: true })'));
+      assert.ok(engineJs.includes('removePath(localToRemove, false)') || engineJs.includes('fs.rmSync(localToRemove, { force: true })'));
       const orphanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-orphan-'));
       const hash = 'a'.repeat(40);
       const packDir = path.join(orphanDir, hash);
