@@ -284,7 +284,7 @@
         }
 
         el.continueWatchingSection.classList.remove('hidden');
-        const cwSig = entries.map(e => `${e.key}:${Math.round(e.currentTime || 0)}:${e.completed ? 1 : 0}:${e.season || 0}:${e.episode || 0}:${e.updatedAt || 0}`).join('|');
+        const cwSig = allProgress.slice(0, 10).map(e => `${e.key}:${Math.round(e.currentTime || 0)}:${e.completed ? 1 : 0}:${e.isNext ? 1 : 0}:${e.season || 0}:${e.episode || 0}:${e.updatedAt || 0}`).join('|') + '#' + (state.episodeCacheItems ? state.episodeCacheItems.length : 0);
         if (renderContinueWatchingRow._lastSig === cwSig && el.continueWatchingGrid.childElementCount > 0) return;
         renderContinueWatchingRow._lastSig = cwSig;
         el.continueWatchingGrid.innerHTML = '';
