@@ -1279,7 +1279,7 @@ function get(port, p, headers) {
     assert.ok(!engSrc.includes("_lastWindowMode = 'burst'"), 'Modo Burst de 2 peças não deve existir para não deixar peers ociosos');
     assert.ok(cdSrc.includes('(?:👤|🌱|👥|Seeds?:?)') && cdSrc.includes('perResCount[resKey] <= 30'), 'catalog-detail deve ler seeders multi-addon e preservar top de cada resolução (incluindo 720p rápidas)');
     assert.ok(engSrc.includes('if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey && primaryStillDownloading) return;'), 'triggerAutoRemuxIfNeeded deve isolar por primaryKey enquanto o primário descarrega');
-    assert.ok(engSrc.includes("'-threads', '1'") && engSrc.includes('os.setPriority(p.pid, 10)'), 'Auto-remux deve usar -threads 1 e prioridade nice 10');
+    assert.ok(engSrc.includes("playbackActive ? '2' : '0'") && engSrc.includes("'aac_at'") && engSrc.includes("'-moov_size', '6291456'") && engSrc.includes('os.setPriority(p.pid, 10)'), 'Auto-remux deve usar aac_at, -moov_size faststart single-pass e threads/prioridade adaptativas');
     assert.ok(engSrc.includes('fs.promises.rm(p, { recursive, force: true })'), 'evictCacheEntry deve suportar limpeza assíncrona de disco (asyncDisk)');
     assert.ok(engSrc.includes('staleCutoff = Date.now() - 2 * 60 * 60 * 1000'), 'pruneOrphanPackFiles deve limpar entradas presas a 0% há mais de 2h');
     assert.ok(lcSrc.includes('function selectOnlyFile(') && !lcSrc.includes('PRELOAD_HEAD_BYTES'), 'torrent-lifecycle deve usar selectOnlyFile sem código morto de preload');

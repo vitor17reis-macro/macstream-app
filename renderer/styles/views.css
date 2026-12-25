@@ -39,6 +39,21 @@ body > header {
   font-weight: 700;
 }
 
+#headerIptvCountBadge {
+  padding: 1px 7px;
+  margin-left: 3px;
+  border-radius: var(--ms-radius-pill);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink-2);
+  font-size: 9.5px;
+  line-height: 1.3;
+}
+
+body[data-app-mode="cine"] #openXtreamModalBtn {
+  display: none;
+}
+
 .ms-search-wrap {
   background: var(--ms-surface);
   border: 1px solid var(--ms-border);
@@ -138,9 +153,14 @@ body > header {
   font-family: var(--ms-font-display);
   font-weight: 400;
   font-size: clamp(2rem, 3.6vw, 3.25rem);
-  line-height: 1.05;
+  line-height: 1.16;
+  padding-top: 4px;
   letter-spacing: -0.02em;
   color: var(--ms-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 #heroOverview {
@@ -1261,6 +1281,80 @@ body > header {
   background: #14161c;
   border-color: rgba(255, 255, 255, 0.18);
   color: #f5f4f0;
+}
+
+#playerModal .ms-player-popover > summary {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.20);
+  color: #f5f4f0;
+}
+#playerModal .ms-player-popover > summary:hover {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+#playerFitBtn,
+#playerPipBtn,
+#playerFullscreenBtn {
+  border-radius: var(--ms-radius-sm);
+}
+
+.ms-player-vol-box {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--ms-radius-sm);
+}
+
+#playerModal #playerMuteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 13px;
+  filter: brightness(1.35);
+  cursor: pointer;
+}
+
+#playerAutoSaveIndicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--ms-radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: rgba(245, 244, 240, 0.78);
+}
+
+.ms-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+#skipIntroBtn {
+  bottom: 138px;
+  right: 36px;
+}
+
+.ms-cache-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ms-radius-xs);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border);
+  color: var(--ms-ink-2);
+  transition: transform 160ms ease;
+}
+
+#episodeCacheSection details[open] .ms-cache-chevron {
+  transform: rotate(180deg);
 }
 
 #playerEpisodesPanel,

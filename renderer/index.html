@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="./styles/editorial-theme.css" />
 </head>
 
-<body class="h-screen w-screen flex flex-col">
+<body class="h-screen w-screen flex flex-col" data-app-mode="cine">
 
   <!-- ========================================================================= -->
   <!-- TOP MACOS WINDOW CHROME, HYBRID MODE SWITCHER & SPOTLIGHT SEARCH BAR      -->
@@ -101,7 +101,7 @@
       </div>
 
       <button id="openXtreamModalBtn" type="button" class="ms-pill-btn px-2.5 py-1.5 flex items-center gap-1" title="Configurar Servidor IPTV Xtream Codes ou Importar Lista .M3U">
-        <span>IPTV</span>
+        <span>+ Lista IPTV</span>
       </button>
 
       <button id="headerBackupStatusBtn" type="button" class="hidden" title="Persistência Local">
@@ -264,7 +264,7 @@
               <span id="heroCacheBadge" class="hidden font-bold text-emerald-600">⚡ Em Cache</span>
             </div>
 
-            <h1 id="heroTitle" class="text-4xl sm:text-5xl font-normal tracking-tight truncate">Dune: Parte Dois</h1>
+            <h1 id="heroTitle" class="text-4xl sm:text-5xl font-normal tracking-tight">Dune: Parte Dois</h1>
 
             <p id="heroOverview" class="text-xs sm:text-sm opacity-80 line-clamp-2 leading-relaxed max-w-xl">
               Paul Atreides une-se a Chani e aos Fremen enquanto procura vingança contra os conspiradores que destruíram a sua família.
@@ -329,7 +329,9 @@
                 <span id="episodeCacheSizeBadge" class="ms-cache-size-badge text-[10px] font-mono px-2 py-0.5">0 MB / 16 GB</span>
                 <button id="pruneZeroCacheBtn" type="button" class="ms-cache-action-btn" title="Limpar entradas presas a 0% e ficheiros órfãos">Limpar 0%</button>
                 <button id="clearAllEpisodeCacheBtn" type="button" class="ms-cache-action-btn ms-cache-action-danger" title="Limpar pasta de Cache">Limpar Tudo</button>
-                <span class="ms-cache-chevron text-[10px] group-open:rotate-180 transition-transform">▾</span>
+                <span class="ms-cache-chevron" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </span>
               </div>
             </summary>
             <div class="ms-cache-body mt-3 pt-3 border-t space-y-2.5">
@@ -1120,15 +1122,15 @@
               +10s
             </button>
 
-            <div class="hidden sm:flex items-center gap-2 px-2.5 h-8 bg-white/5 border border-white/15">
+            <div class="ms-player-vol-box hidden sm:flex items-center gap-2 px-2.5 h-8">
               <button id="playerMuteBtn" aria-label="Silenciar ou ativar som" type="button" class="text-xs text-slate-200 hover:text-white" title="Silenciar (Tecla M)">🔊</button>
               <input id="playerVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" class="w-16 h-1 cursor-pointer" />
             </div>
 
             <span id="playerAutoSaveIndicator" class="ms-player-legend text-[10px] font-mono ms-player-autosave-pill items-center gap-3 ml-1 px-2.5 h-8 border border-white/10" title="Significado das cores na barra de tempo">
-              <span class="inline-flex items-center gap-1"><i class="ms-dot-played"></i>Visto</span>
-              <span class="inline-flex items-center gap-1"><i class="ms-dot-cached"></i>Cache</span>
-              <span class="inline-flex items-center gap-1"><i class="ms-dot-dl"></i>A receber</span>
+              <span class="ms-legend-item"><i class="ms-dot-played"></i>Visto</span>
+              <span class="ms-legend-item"><i class="ms-dot-cached"></i>Cache</span>
+              <span class="ms-legend-item"><i class="ms-dot-dl"></i>A receber</span>
             </span>
           </div>
 

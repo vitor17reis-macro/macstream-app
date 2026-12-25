@@ -875,6 +875,7 @@
       // =======================================================================
       function setAppMode(mode) {
         state.appMode = mode;
+        if (document.body) document.body.dataset.appMode = mode === 'iptv' ? 'iptv' : 'cine';
         if (mode === 'iptv') {
           if (document.pictureInPictureElement === el.iptvPrimaryVideo) {
             document.exitPictureInPicture().catch(() => {});

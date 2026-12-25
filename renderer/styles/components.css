@@ -637,6 +637,18 @@
   list-style: none;
   cursor: pointer;
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: var(--ms-radius-sm);
+  background: var(--ms-surface-2);
+  border: 1px solid var(--ms-border-strong);
+  color: var(--ms-ink);
+  transition: background-color 140ms ease;
 }
 .ms-player-popover > summary::-webkit-details-marker {
   display: none;

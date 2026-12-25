@@ -327,7 +327,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const nameHasIncompatAudio = /\b(eac3|ddp|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(fileName || localPath || '');
     const defAudio = cachedTracks && cachedTracks.audio && (cachedTracks.audio.find(a => a.def) || cachedTracks.audio[0]);
     const hasIncompatAudio = defAudio && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(defAudio.codec || '');
-    if (/\.(mp4|m4v)$/i.test(fileName || localPath) && !cachedTracks && !nameHasIncompatAudio) {
+    if (/\.(mp4|m4v|mkv)$/i.test(fileName || localPath) && !cachedTracks && !nameHasIncompatAudio) {
       probeTracks(h, fIdx).then((tr) => {
         if (!tracksCache[key]) tracksCache[key] = tr || { ok: false, audio: [] };
         triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName);
@@ -347,10 +347,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const tmpPath = mp4Path + '.tmp';
     try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
 
+    const playbackActive = transcodeProcs.size > 0 || iptvProcs.size > 0;
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-threads', '1',
+      '-threads', playbackActive ? '2' : '0',
       '-fflags', '+genpts+discardcorrupt',
       '-i', localPath,
       '-map', '0:v:0', '-map', '0:a:0?',
@@ -362,12 +363,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (canCopyAudio) {
       args.push('-c:a', 'copy');
     } else {
-      args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+      const aacEnc = process.platform === 'darwin' ? 'aac_at' : 'aac';
+      args.push('-c:a', aacEnc, '-b:a', '192k', '-ac', '2');
     }
-    args.push('-movflags', '+faststart', '-f', 'mp4', tmpPath);
+    args.push('-moov_size', '6291456', '-movflags', '+faststart', '-f', 'mp4', tmpPath);
 
     const p = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-    try { if (p && p.pid && typeof os.setPriority === 'function') os.setPriority(p.pid, 10); } catch (e) {}
+    try { if (playbackActive && p && p.pid && typeof os.setPriority === 'function') os.setPriority(p.pid, 10); } catch (e) {}
     remuxProcs.set(key, p);
     let remuxErrTail = '';
     if (p.stderr) {

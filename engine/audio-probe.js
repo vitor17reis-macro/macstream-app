@@ -193,7 +193,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       args.push('-c:v', 'copy');
       if (isHevc) args.push('-tag:v', 'hvc1');
     }
-    args.push('-avoid_negative_ts', 'make_zero', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
+    args.push('-avoid_negative_ts', 'make_zero', '-c:a', (process.platform === 'darwin' ? 'aac_at' : 'aac'), '-b:a', '192k', '-ac', '2',
       '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
     const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, transcodeProcs);
     let hdrStderr = '';
