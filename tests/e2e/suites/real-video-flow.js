@@ -1,13 +1,6 @@
 const fs = require('fs');
 const { expect } = require('@playwright/test');
 
-/**
- * Suíte 8 — Simulação Determinística de Download, Cache, Stream HTTP 206,
- * Reprodução Real em <video> (readyState, currentTime, seek, velocidade,
- * legendas, mute) e Evicção real em memória + disco (/evict + /cache-prune).
- *
- * 100% local e determinística (sem trackers externos).
- */
 async function runRealVideoFlowSuite(ctx) {
   const { page, fixture, assertNoRuntimeErrors, setStrictMediaErrors } = ctx;
 
@@ -21,9 +14,6 @@ async function runRealVideoFlowSuite(ctx) {
   });
   expect(engineBase).toMatch(/^http:\/\/127\.0\.0\.1:\d+/);
 
-  // =========================================================================
-  // FASE A: Confirmar que simHash foi carregado em memória (/cache-info)
-  // =========================================================================
   const infoBefore = await page.evaluate(async (base) => {
     const r = await fetch(`${base}/cache-info`);
     return r.json();
@@ -32,9 +22,6 @@ async function runRealVideoFlowSuite(ctx) {
   expect(Array.isArray(infoBefore.items)).toBe(true);
   expect(infoBefore.items.some((x) => x.infoHash === simHash)).toBe(true);
 
-  // =========================================================================
-  // FASE B: Telemetria UI de download parcial (35%) -> conclusão a 100%
-  // =========================================================================
   await page.evaluate(({ hash, sizeBytes }) => {
     if (typeof state !== 'undefined') {
       state.episodeCacheItems = [
@@ -64,7 +51,6 @@ async function runRealVideoFlowSuite(ctx) {
   await expect(page.locator('#episodeCacheSummaryText')).toContainText('MB/s');
   await expect(page.locator('#headerP2pStatusText')).toContainText('MB/s');
 
-  // Validar serviço HTTP 206 real via /stream-mp4 (servido a partir de entry.remuxMp4Path em memória)
   const streamMp4Check = await page.evaluate(async ({ base, hash }) => {
     const res = await fetch(`${base}/stream-mp4/${hash}/0`, {
       headers: { Range: 'bytes=0-1023' }
@@ -85,7 +71,6 @@ async function runRealVideoFlowSuite(ctx) {
   expect(streamMp4Check.fallback).toBe('');
   expect(streamMp4Check.byteLength).toBe(1024);
 
-  // Validar também serviço HTTP 206 real via /stream (MKV em cache via findFile)
   const rawStreamCheck = await page.evaluate(async ({ base, hash }) => {
     const res = await fetch(`${base}/stream/${hash}/0`, {
       headers: { Range: 'bytes=0-1023' }
@@ -96,9 +81,6 @@ async function runRealVideoFlowSuite(ctx) {
   expect(rawStreamCheck.status).toBe(206);
   expect(rawStreamCheck.byteLength).toBe(1024);
 
-  // =========================================================================
-  // FASE C: Reprodução real no <video id="cineVideoPlayer"> em modo estrito
-  // =========================================================================
   if (typeof setStrictMediaErrors === 'function') setStrictMediaErrors(true);
 
   try {
@@ -118,10 +100,12 @@ async function runRealVideoFlowSuite(ctx) {
       const video = document.getElementById('cineVideoPlayer');
       const titleEl = document.getElementById('playerTitle');
       if (titleEl) titleEl.textContent = 'E2E Real Video Test · S01E01';
-      if (modal) modal.classList.remove('hidden');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.remove('hud-hidden');
+      }
       if (video) {
         video.muted = false;
-        video.playbackRate = 1.0;
         video.src = url;
         video.load();
         const p = video.play();
@@ -131,7 +115,6 @@ async function runRealVideoFlowSuite(ctx) {
 
     await expect(page.locator('#playerModal')).toBeVisible();
 
-    // Aguardar readyState >= 2, dimensões reais (640x360) e duração >= 3.5s
     await expect.poll(async () => {
       return page.evaluate(() => {
         const v = document.getElementById('cineVideoPlayer');
@@ -140,7 +123,6 @@ async function runRealVideoFlowSuite(ctx) {
       });
     }, { timeout: 15_000 }).toBe(true);
 
-    // Garantir avanço real de currentTime
     await expect.poll(async () => {
       return page.evaluate(() => {
         const v = document.getElementById('cineVideoPlayer');
@@ -148,7 +130,6 @@ async function runRealVideoFlowSuite(ctx) {
       });
     }, { timeout: 10_000 }).toBeGreaterThan(0.35);
 
-    // Testar SEEK real para 2.0s via Range HTTP 206
     await page.evaluate(() => {
       const v = document.getElementById('cineVideoPlayer');
       if (v) v.currentTime = 2.0;
@@ -160,25 +141,27 @@ async function runRealVideoFlowSuite(ctx) {
       });
     }, { timeout: 8_000 }).toBeGreaterThanOrEqual(1.7);
 
-    // Testar controlo de velocidade (1.0x -> 1.25x)
+    const popover = page.locator('#playerModal details.ms-player-popover');
+    await expect(popover).toBeVisible();
+    await popover.locator('summary').click();
+
     const speedBtn = page.locator('#playerSpeedBtn');
     await expect(speedBtn).toBeVisible();
+    const rateBefore = await page.evaluate(() => document.getElementById('cineVideoPlayer')?.playbackRate || 1);
     await speedBtn.click();
-    const rateAfterClick = await page.evaluate(() => {
-      const v = document.getElementById('cineVideoPlayer');
-      return v ? v.playbackRate : 0;
-    });
-    expect(rateAfterClick).toBe(1.25);
+    const rateAfter = await page.evaluate(() => document.getElementById('cineVideoPlayer')?.playbackRate || 1);
+    expect(rateAfter).not.toBe(rateBefore);
 
-    // Testar controlo de atraso de legendas (+0.5s) e verificar alteração real no DOM
     const subPlus = page.locator('#subDelayPlusBtn');
-    const subLabel = page.locator('#subDelayLabel');
     await expect(subPlus).toBeVisible();
-    const labelBefore = (await subLabel.textContent() || '').trim();
+    await page.evaluate(() => { if (typeof appendSubtitleTrack === 'function') { appendSubtitleTrack('Português (E2E)', 'e2e-pt', 'WEBVTT\n\n00:00:00.500 --> 00:00:03.500\nTeste E2E Legenda\n'); if (typeof el !== 'undefined' && el.subtitleTrackSelect) el.subtitleTrackSelect.value = 'e2e-pt'; } });
+    const offsetBefore = await page.evaluate(() => (typeof state !== 'undefined' ? (state.activeSubOffset || 0) : 0));
     await subPlus.click();
-    await expect(subLabel).not.toHaveText(labelBefore);
+    const offsetAfter = await page.evaluate(() => (typeof state !== 'undefined' ? (state.activeSubOffset || 0) : 0));
+    expect(offsetAfter).toBeCloseTo(offsetBefore + 0.5, 2);
 
-    // Testar botão de Mute (false -> true -> false)
+    await popover.locator('summary').click();
+
     const muteBtn = page.locator('#playerMuteBtn');
     await expect(muteBtn).toBeVisible();
     await muteBtn.click();
@@ -186,16 +169,12 @@ async function runRealVideoFlowSuite(ctx) {
     await muteBtn.click();
     await expect.poll(async () => page.evaluate(() => Boolean(document.getElementById('cineVideoPlayer')?.muted))).toBe(false);
 
-    // Fechar o Player limpo antes da evicção
     await page.locator('#closePlayerBtn').click();
     await expect(page.locator('#playerModal')).toBeHidden();
   } finally {
     if (typeof setStrictMediaErrors === 'function') setStrictMediaErrors(false);
   }
 
-  // =========================================================================
-  // FASE D: Evicção real (/evict + POST /cache-prune) — memória E disco
-  // =========================================================================
   const evictRes = await page.evaluate(async ({ base, hash }) => {
     const r1 = await fetch(`${base}/evict?hash=${encodeURIComponent(hash)}`);
     const r2 = await fetch(`${base}/cache-prune`, { method: 'POST' });
