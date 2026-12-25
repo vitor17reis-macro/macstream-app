@@ -1,3 +1,21 @@
+# HANDOFF — MacStream v4.5.0 Uniformização Visual Total & Auditoria/Correção do Motor P2P (2026-12-25)
+
+## Resumo Atual (v4.5.0 — Acabamento Visual 8px + 6 Blocos de Correção do Motor de Downloads)
+- **Frente 1 — Espaçamentos, Alinhamento & Uniformização Total de Cards/Botões:**
+  - Introduzida estrutura de modais semântica (`.ms-modal-header` com `padding: 16px 24px`, `.ms-modal-body` com `20px 24px`, `.ms-modal-title`, `.ms-modal-close`) aplicada a `#settingsModal`, `#magnetModal`, `#xtreamModal` e `#shortcutsModal`, eliminando os títulos e botões `✕ ESC` colados às bordas causados por classes Tailwind não compiladas (`px-6`, `pb-3`).
+  - Uniformizados 100% dos botões e cartões legados para o Design System (`--ms-radius-sm`/`--ms-radius-md`, `.ms-btn*`): botões do Dossier (`▶ Ver agora`, `Detalhes`), miniaturas do Dossier (`.ms-dossier-subitem-img`), `#statsSurpriseBtn`, `#trailerModal` (`.ms-trailer-panel`/`.ms-trailer-close`), todos os 10 controlos do popover de Ajustes do Player (`.ms-popover-btn`), cartões de Série em Curso em `catalog-cache.js` (`.ms-cache-ep-row`, `.ms-dash-thumb-sm` sem `!important` inline) e linhas EPG em `iptv-render.js` (`.ms-epg-row`, `.ms-epg-channel-col`).
+  - Substituídas classes Tailwind não compiladas (`px-6`, `py-6`, `gap-6`, `sm:px-7`, `space-y-5`, `space-y-8`, `sm:grid-cols-4`, `flex-row`, `md:flex-row`, `md:w-56`, `py-0.2`), removidas cores hardcoded `#D92B1C` e `'Space Grotesk'` inline. Mantidos zero `!important` em `renderer/styles/*.css`, zero `backdrop-filter: blur(` e 403/403 IDs DOM.
+- **Frente 2 — Motor de Downloads P2P (6 Blocos de Correção & Otimização para MacBook Air Intel 2019):**
+  1. **Pausa/Retoma Real por Torrent:** `/pause?hash=...` aplica `throttleDownload(0)` + `t.pause()` + `t._msPaused = true` apenas no hash pedido (sem matar reprodução ativa), e `/resume-download` repõe `throttleDownload(-1)` + `t.resume()` + `kickTorrentWires`; botão de pausa da cache em `catalog-cache.js` passa o hash exato do episódio.
+  2. **Seleção de Peças & `_critical` Limpos:** `selectOnlyFile` marca `_fullFileSelectedKey` (evita `[fStart, fEnd]` duplicado em `_selections`); `prioritizeFilePieces` limpa `_critical` anterior antes de marcar a janela ativa e respeita `windowBytes` pedido (sem inflar sondagens de cauda de 512 KB para 16 MB).
+  3. **Corrida `altMagnets` & Opções Uniformes:** `maxConns` afinado para `120` e opções uniformes (`strategy: 'sequential', uploads: 8, storeCacheSlots: 32`) em `startTorrent`, `altMagnets`, `preloadTorrent` e fallback de `injectMetadataIntoTorrent` (com `attachWireMetadataHelper`); corrida `altMagnets` deixa de matar alternativas quando `curPrimary` tem `0` peers até aos `12s`; `_injectedHashes` só regista após confirmação `ok: true` de `/inject`.
+  4. **Auto-Remux Zero-CPU em Áudio Compatível & Remux de Preload:** `triggerAutoRemuxIfNeeded` usa `-c:a copy` quando a faixa de áudio já é AAC/MP3 compatível, corrige o `catch` de `fs.renameSync` para nunca deixar `remuxing: true` preso, e desbloqueia o remux de episódios de preload concluídos assim que o episódio primário termina.
+  5. **Stall Watchdog P2P & APFS-Safe `isDiskFileTrulyComplete`:** watchdog no motor (`6s`) deteta torrents bloqueados a `0 B/s` com peers `> 0` durante `> 12s` e dispara re-announce + `kickTorrentWires` (máx. 1x/20s); `isDiskFileTrulyComplete` evita falsos negativos por compressão transparente APFS em ficheiros já confirmados completos preservando intacta a proteção `if (!torrentFile && prevCompleted === false) return false;`.
+  6. **Retoma Automática no Arranque:** quando `cacheExitPolicy === 'continue'`, retoma no máximo o **1 episódio parcial mais recente** (`progress > 0.01` e `< 24h`) para evitar sobrecarga de re-hash SHA-1 simultâneo no Intel 2019.
+- **Validação:** `72/72` (`npm test`, incluindo Teste 69 atualizado e novo Teste 72), `50/50` (`test:suite50`), `58/58` (`test:extra`), auditoria Chromium Dark/Light (todos os 5 modais com inset `>= 21px`, botões com raio `>= 8px`, `0` `pageerror`) e E2E `settings-shortcuts.js` reforçado com asserções de `leftInset >= 16px`, `rightInset >= 16px` e `borderRadius >= 6px`.
+
+---
+
 # HANDOFF — MacStream v4.4.0 Ergonomia Desktop, Performance Intel UHD 617 & Auditoria Completa (2026-12-25)
 
 ## Resumo Atual (v4.4.0 — Modais Desktop, Fluidez, Motor/Player, Silero VAD Otimizado & Persistência)

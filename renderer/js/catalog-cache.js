@@ -129,8 +129,8 @@
           tBtn.addEventListener('click', async () => {
             const E = window.macstreamApp && window.macstreamApp.engineUrl;
             if (E) {
-              if (entry.paused) await fetch(`${E}/resume-download?hash=${entry.infoHash}`).catch(() => {});
-              else await fetch(`${E}/pause?pauseSwarm=1`).catch(() => {});
+              if (entry.paused) await fetch(`${E}/resume-download?hash=${entry.infoHash}&fileIdx=${entry.fileIdx || 0}`).catch(() => {});
+              else await fetch(`${E}/pause?hash=${entry.infoHash}&pauseSwarm=1`).catch(() => {});
               setTimeout(pollEpisodeCache, 200);
             } else {
               entry.paused = !entry.paused;
@@ -398,20 +398,20 @@
                   : `▶ Retomar S${pad2(sNum)}E${pad2(eNum)} aos ${formatTime(pickProg.currentTime)}`);
 
             const upRow = document.createElement('div');
-            upRow.className = 'ms-cache-ep-card flex-row items-center justify-between gap-2';
+            upRow.className = 'ms-cache-ep-card ms-cache-ep-row';
             upRow.innerHTML = `
-              <div class="flex items-center gap-2 min-w-0">
-                <img src="${esc(fallbackIt.poster)}" alt="" class="ms-dash-thumb bg-slate-900" style="width:34px!important;height:48px!important;min-width:34px!important" />
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${esc(fallbackIt.poster)}" alt="" class="ms-dash-thumb ms-dash-thumb-sm" />
                 <div class="min-w-0">
-                  <span class="text-[9px] font-mono uppercase text-amber-300 block">${pickProg.isSuggestion ? '💡 Sugestão Maratona' : '📺 Série em Curso'}</span>
-                  <p class="text-xs font-bold text-white truncate">${esc(fallbackIt.title)}</p>
-                  <p class="text-[10px] text-slate-300 truncate">${esc(tagTxt)}</p>
+                  <span class="text-[9px] font-mono uppercase ms-text-warn block">${pickProg.isSuggestion ? '💡 Sugestão Maratona' : '📺 Série em Curso'}</span>
+                  <p class="text-xs font-bold ms-text-ink truncate">${esc(fallbackIt.title)}</p>
+                  <p class="text-[10px] ms-text-muted truncate">${esc(tagTxt)}</p>
                 </div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <button type="button" class="dash-up-play px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold">▶ Ver</button>
-                <button type="button" class="dash-up-cache px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/35 text-[10px] font-bold" title="Guardar episódio no disco para arranque em 0ms">⚡ Cache</button>
-                ${!pickProg.isSuggestion ? `<button type="button" class="dash-up-watched px-2 py-1 rounded-lg bg-white/5 hover:bg-emerald-600 text-emerald-300 hover:text-white border mac-border text-[10px] font-bold" title="Marcar S${pad2(sNum)}E${pad2(eNum)} como Visto">✓</button>` : ''}
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" class="dash-up-play ms-btn ms-btn-primary text-[10px] px-2.5 py-1">▶ Ver</button>
+                <button type="button" class="dash-up-cache ms-btn ms-btn-ok text-[10px] px-2 py-1" title="Guardar episódio no disco para arranque em 0ms">⚡ Cache</button>
+                ${!pickProg.isSuggestion ? `<button type="button" class="dash-up-watched ms-btn text-[10px] px-2 py-1" title="Marcar S${pad2(sNum)}E${pad2(eNum)} como Visto">✓</button>` : ''}
               </div>
             `;
             upRow.querySelector('.dash-up-play').addEventListener('click', () => {

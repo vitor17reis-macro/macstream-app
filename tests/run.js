@@ -1268,17 +1268,17 @@ function get(port, p, headers) {
     }
   });
 
-  await test('[69] Motor simplificado: maxConns 200, selectOnlyFile partilhado, seleção integral [fStart,fEnd], remux isolado e limpeza de 0% antigos', async () => {
+  await test('[69] Motor simplificado: maxConns 120, selectOnlyFile partilhado, seleção integral [fStart,fEnd], remux isolado e limpeza de 0% antigos', async () => {
     const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
     const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
     const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
     const cdSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-detail.js'), 'utf8');
-    assert.ok(engSrc.includes('new WebTorrent({ maxConns: 200 })'), 'engine.js deve configurar maxConns a 200');
+    assert.ok(engSrc.includes('new WebTorrent({ maxConns: 120 })'), 'engine.js deve configurar maxConns a 120');
     assert.ok(engSrc.includes('torrent.select(fStart, fEnd, isPrimary ? 1 : 0, false)'), 'prioritizeFilePieces deve selecionar o episódio inteiro (primário prioridade 1)');
     assert.ok(!lcSrc.includes('throttleDownload(2000') && !lcSrc.includes('throttleDownload(5000'), 'Preload não deve ter limites de velocidade');
     assert.ok(!engSrc.includes("_lastWindowMode = 'burst'"), 'Modo Burst de 2 peças não deve existir para não deixar peers ociosos');
     assert.ok(cdSrc.includes('(?:👤|🌱|👥|Seeds?:?)') && cdSrc.includes('perResCount[resKey] <= 30'), 'catalog-detail deve ler seeders multi-addon e preservar top de cada resolução (incluindo 720p rápidas)');
-    assert.ok(engSrc.includes('if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey) return;'), 'triggerAutoRemuxIfNeeded deve isolar por primaryKey (hash:fileIdx)');
+    assert.ok(engSrc.includes('if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey && primaryStillDownloading) return;'), 'triggerAutoRemuxIfNeeded deve isolar por primaryKey enquanto o primário descarrega');
     assert.ok(engSrc.includes("'-threads', '1'") && engSrc.includes('os.setPriority(p.pid, 10)'), 'Auto-remux deve usar -threads 1 e prioridade nice 10');
     assert.ok(engSrc.includes('fs.promises.rm(p, { recursive, force: true })'), 'evictCacheEntry deve suportar limpeza assíncrona de disco (asyncDisk)');
     assert.ok(engSrc.includes('staleCutoff = Date.now() - 2 * 60 * 60 * 1000'), 'pruneOrphanPackFiles deve limpar entradas presas a 0% há mais de 2h');
@@ -1364,6 +1364,42 @@ function get(port, p, headers) {
     // Confirma que engine.js limpa iptvProxyReqs e iptvProcs em killAllProcs e killPlaybackProcs
     const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
     assert.ok(engSrc.includes('for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }'), 'engine.js deve destruir iptvProxyReqs no encerramento');
+  });
+
+
+  await test('[72] v4.5: Uniformização Visual (modais/botões/CSS) + 6 Blocos do Motor P2P (pausa real, _critical, altMagnets, remux copy, watchdog, APFS, auto-retoma)', async () => {
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'renderer', 'styles', 'components.css'), 'utf8');
+    const homeJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-home.js'), 'utf8');
+    const cacheJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-cache.js'), 'utf8');
+    const streamsJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-streams.js'), 'utf8');
+    const initJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'events-init.js'), 'utf8');
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
+    const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
+    const cmSrc = fs.readFileSync(path.join(root, 'engine', 'cache-manager.js'), 'utf8');
+
+    // Frente 1: Visual Polish & Unification
+    assert.ok(compCss.includes('.ms-modal-header') && compCss.includes('padding: 16px 24px;'), 'components.css deve definir .ms-modal-header com 16px 24px');
+    assert.ok(!compCss.includes('!important'), 'components.css deve manter zero !important');
+    assert.ok(!htmlSrc.includes('px-6 py-4 border-b mac-border'), '#settingsModal header não pode usar px-6 não compilado');
+    assert.ok(!htmlSrc.includes('border-radius:0'), 'index.html não deve ter botões/modais quadrados com border-radius:0');
+    assert.ok(homeJs.includes('ms-dossier-play ms-btn ms-btn-primary') && homeJs.includes('ms-dossier-det ms-btn'), 'Botões do Dossier devem usar .ms-btn uniformizado');
+    assert.ok(homeJs.includes('ms-dossier-subitem-img') && !homeJs.includes('Space Grotesk'), 'Dossier subitems devem usar classe arredondada sem Space Grotesk inline');
+    assert.ok(!cacheJs.includes('!important') && cacheJs.includes('ms-cache-ep-row'), 'catalog-cache.js não deve usar !important inline nem flex-row não compilado');
+
+    // Frente 2: 6 Blocos P2P
+    assert.ok(hrSrc.includes('t.throttleDownload(0)') && hrSrc.includes('pausedHash: targetHash'), '/pause deve suportar pausa real por hash com throttleDownload(0)');
+    assert.ok(cacheJs.includes('/pause?hash=${entry.infoHash}&pauseSwarm=1'), 'Botão de pausa da cache deve pausar apenas o hash do episódio');
+    assert.ok(engSrc.includes('if (Array.isArray(torrent._critical)) torrent._critical.fill(false);'), 'prioritizeFilePieces deve limpar _critical anterior');
+    assert.ok(engSrc.includes('const effectiveWindow = Math.max(512 * 1024, Number(windowBytes)'), 'prioritizeFilePieces deve respeitar windowBytes pedido');
+    assert.ok(lcSrc.includes('(!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)'), 'Corrida altMagnets não pode matar alternativas quando curPrimary tem 0 peers');
+    assert.ok(lcSrc.includes('uploads: 8, storeCacheSlots: 32'), 'torrent-lifecycle deve usar uploads: 8 e storeCacheSlots: 32 uniformes');
+    assert.ok(streamsJs.includes('if (injectOk) _injectedHashes.add(h);'), '_injectedHashes só deve registar após /inject confirmar ok');
+    assert.ok(engSrc.includes("args.push('-c:a', 'copy');"), 'Auto-remux deve usar -c:a copy quando o áudio já é AAC/MP3 compatível');
+    assert.ok(engSrc.includes('_msStallTimer') && engSrc.includes('now - t._msStallSince >= 12000'), 'engine.js deve incluir stall watchdog P2P (>12s a 0 B/s com peers)');
+    assert.ok(cmSrc.includes('if (!torrentFile && prevCompleted === false)'), 'cache-manager.js deve preservar proteção anti-falso-100% em ficheiros parciais');
+    assert.ok(initJs.includes('window.__msBootAutoResumed') && initJs.includes("state.cacheExitPolicy !== 'continue'"), 'events-init.js deve retomar no máximo 1 episódio parcial recente (<24h)');
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

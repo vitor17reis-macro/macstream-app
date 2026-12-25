@@ -83,9 +83,27 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
   await page.waitForTimeout(220);
   await assertCoreTheme(toggledTheme);
 
-  // 1b. Validar contraste real em <select> e painel de Definições no tema alternado
+  // 1b. Validar contraste real em <select>, padding respirável (>= 16px) e botões arredondados no painel de Definições
   await page.locator('#openSettingsModalBtn').click();
   await expect(page.locator('#settingsModal')).toBeVisible();
+  const settingsLayout = await page.evaluate(() => {
+    const panel = document.querySelector('#settingsModal .ms-settings-modal-panel');
+    const title = document.querySelector('#settingsModal .ms-modal-title');
+    const closeBtn = document.querySelector('#closeSettingsModalBtn');
+    if (!panel || !title || !closeBtn) return null;
+    const pr = panel.getBoundingClientRect();
+    const tr = title.getBoundingClientRect();
+    const cr = closeBtn.getBoundingClientRect();
+    return {
+      leftInset: tr.left - pr.left,
+      rightInset: pr.right - cr.right,
+      closeRadius: parseFloat(getComputedStyle(closeBtn).borderRadius) || 0
+    };
+  });
+  expect(settingsLayout).not.toBeNull();
+  expect(settingsLayout.leftInset).toBeGreaterThanOrEqual(16);
+  expect(settingsLayout.rightInset).toBeGreaterThanOrEqual(16);
+  expect(settingsLayout.closeRadius).toBeGreaterThanOrEqual(6);
   await page.locator('#settingsTabsBar button[data-settings-tab="system"]').click();
   const selMetrics = await inspectElementContrast('#settingsCacheExitPolicySelect');
   expect(selMetrics.contrast).toBeGreaterThanOrEqual(4.5);

@@ -103,7 +103,20 @@
             if (el.playerModal && !el.playerModal.classList.contains('hidden')) return;
             const hasActiveDl = Array.isArray(state.episodeCacheItems) && state.episodeCacheItems.some(x => x && (x.downloadSpeed || 0) > 1024 && (x.progress || 0) < 1);
             if (!force && state.appMode === 'iptv' && !hasActiveDl) return;
-            pollEpisodeCache();
+            pollEpisodeCache().then(() => {
+              if (window.__msBootAutoResumed || state.cacheExitPolicy !== 'continue') return;
+              const E = window.macstreamApp && window.macstreamApp.engineUrl;
+              const items = Array.isArray(state.episodeCacheItems) ? state.episodeCacheItems : [];
+              if (!E || !items.length) return;
+              window.__msBootAutoResumed = true;
+              const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+              const recentPartial = items
+                .filter(it => it && !it.completed && !it.activeInSwarm && it.magnet && Number(it.progress || 0) > 0.01 && (it.updatedAt || 0) >= cutoff)
+                .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+              if (recentPartial && recentPartial.infoHash) {
+                fetch(`${E}/resume-download?hash=${encodeURIComponent(recentPartial.infoHash)}&fileIdx=${recentPartial.fileIdx || 0}`).catch(() => {});
+              }
+            }).catch(() => {});
           };
           guardedPoll(true);
           const bootTimer = setInterval(() => {

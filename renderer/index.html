@@ -27,7 +27,7 @@
   <!-- ========================================================================= -->
   <header class="h-14 shrink-0 border-b px-4 sm:px-6 flex items-center justify-between gap-4 z-30">
     <!-- Esquerda: Traffic Lights + Wordmark Editorial MacStream. + Navegação 01/02 -->
-    <div class="flex items-center gap-6 min-w-0">
+    <div class="flex items-center ms-topbar-inner min-w-0">
       <div class="hidden sm:flex items-center gap-1.5" title="Controlos de Janela macOS">
         <span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e] inline-block"></span>
         <span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123] inline-block"></span>
@@ -37,17 +37,17 @@
       <button id="toggleIptvSidebarBtn" type="button" hidden style="display:none !important" aria-hidden="true">☰</button>
 
       <div class="flex items-center cursor-pointer" id="brandHomeBtn">
-        <span class="ms-wordmark">MacStream<span style="color:#D92B1C">.</span></span>
+        <span class="ms-wordmark">MacStream<span class="ms-text-accent">.</span></span>
         <p id="headerSubStatus" class="hidden"></p>
       </div>
 
       <nav class="flex items-center gap-4 shrink-0">
         <button id="switchModeCineBtn" type="button" class="ms-nav-tab active flex items-center gap-1.5">
-          <span style="color:#D92B1C">01</span>
+          <span class="ms-text-accent">01</span>
           <span>CINE</span>
         </button>
         <button id="switchModeIptvBtn" type="button" class="ms-nav-tab flex items-center gap-1.5">
-          <span style="color:#D92B1C">02</span>
+          <span class="ms-text-accent">02</span>
           <span>TV DIRETO</span>
           <span id="headerIptvCountBadge" class="hidden sm:inline text-[9px] font-mono opacity-60">IPTV</span>
         </button>
@@ -58,7 +58,7 @@
     <div class="flex-1 max-w-md mx-2">
       <div class="relative">
         <div class="ms-search-wrap flex items-center gap-2 pb-1">
-          <kbd class="shrink-0 text-[10px] font-mono pointer-events-none" style="color:#D92B1C">⌘K</kbd>
+          <kbd class="shrink-0 text-[10px] font-mono pointer-events-none ms-text-accent">⌘K</kbd>
           <input
             id="globalSearchInput"
             type="text"
@@ -237,7 +237,7 @@
     <!-- ========================================================================= -->
     <!-- MAIN SCROLLABLE STAGE — EDIÇÃO MACBOOK AIR 13" (60 FPS + DASHBOARD)       -->
     <!-- ========================================================================= -->
-    <main id="mainCatalogViewport" class="flex-1 overflow-y-auto px-5 sm:px-7 py-4 space-y-5">
+    <main id="mainCatalogViewport" class="flex-1 overflow-y-auto ms-main-content">
       <!-- Navegação Única Horizontal estilo Apple TV / Android TV (Sem duplicação lateral) -->
       <div id="cineQuickPillsBar" class="flex items-center justify-between gap-2 flex-wrap mb-1.5 pb-2 border-b mac-border">
         <div class="flex items-center gap-2 flex-wrap">
@@ -258,7 +258,7 @@
           <!-- Esquerda: Tipografia & CTAs em Pílula -->
           <div class="space-y-3.5 min-w-0">
             <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
-              <span id="heroTag" class="font-semibold text-[#D92B1C]">● EM DESTAQUE</span>
+              <span id="heroTag" class="font-semibold ms-text-accent">● EM DESTAQUE</span>
               <span id="heroImdbBadge" class="font-semibold">★ 8.6 IMDb</span>
               <span id="heroYearGenre" class="truncate opacity-75">2024 • Ficção Científica, Aventura</span>
               <span id="heroCacheBadge" class="hidden font-bold text-emerald-600">⚡ Em Cache</span>
@@ -369,7 +369,7 @@
       <section id="continueWatchingSection" class="hidden space-y-4">
         <div class="flex items-baseline justify-between pb-2 border-b" style="border-color:var(--ms-hairline)">
           <div class="flex items-baseline gap-3">
-            <span class="font-mono text-xs font-semibold" style="color:#D92B1C">01</span>
+            <span class="font-mono text-xs font-semibold ms-text-accent">01</span>
             <h2 class="text-2xl font-normal tracking-tight">Continuar a Ver</h2>
           </div>
           <button id="clearHistoryBtn" type="button" class="font-mono text-[10px] uppercase tracking-widest opacity-60 hover:opacity-100">
@@ -386,11 +386,11 @@
       <section id="homeIptvQuickStrip" class="p-4 border space-y-3" style="background:var(--ms-surface); border-color:var(--ms-hairline)">
         <div class="flex items-baseline justify-between gap-3 pb-2 border-b" style="border-color:var(--ms-hairline)">
           <div class="flex items-baseline gap-3 min-w-0">
-            <span class="font-mono text-xs font-semibold shrink-0" style="color:#D92B1C">LIVE</span>
+            <span class="font-mono text-xs font-semibold shrink-0 ms-text-accent">LIVE</span>
             <h2 class="text-xl font-normal tracking-tight truncate">Zapping Rápido — TV em Direto</h2>
             <span id="homeIptvTotalLabel" class="font-mono text-[10px] uppercase tracking-wider opacity-60 shrink-0"></span>
           </div>
-          <button id="homeOpenIptvBtn" type="button" class="font-mono text-[10px] uppercase tracking-widest shrink-0 hover:underline" style="color:#D92B1C">
+          <button id="homeOpenIptvBtn" type="button" class="font-mono text-[10px] uppercase shrink-0 ms-text-accent" style="letter-spacing:0.12em;">
             Abrir grelha IPTV →
           </button>
         </div>
@@ -398,7 +398,7 @@
       </section>
 
       <!-- FILAS PERSONALIZADAS DA HOME -->
-      <div id="homeRows" class="space-y-8"></div>
+      <div id="homeRows" class="ms-stack-2xl"></div>
 
       <!-- BOTÃO EDITORIAL PARA ABRIR O EXPLORADOR DE CATÁLOGO -->
       <div id="openExplorerBanner" class="py-5 flex items-center justify-between gap-4 border-t" style="border-color:var(--ms-hairline)">
@@ -472,7 +472,7 @@
         </div>
 
         <div id="profilePanel" class="hidden space-y-3">
-          <div id="profileStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <div id="profileStats" class="ms-stats-grid"></div>
           <div class="flex items-center gap-1.5 text-[11px]">
             <button type="button" data-profile-tab="all" class="profile-tab-btn px-2.5 py-1 rounded-lg font-semibold ms-btn-primary">Tudo</button>
             <button type="button" data-profile-tab="watching" class="profile-tab-btn px-2.5 py-1 rounded-lg font-medium ms-card ms-text-ink-2 border mac-border">▶ Em visualização</button>
@@ -481,7 +481,7 @@
         </div>
 
         <div id="catalogGrid"></div>
-        <div id="catalogSentinel" class="py-6 text-center text-xs ms-text-muted"></div>
+        <div id="catalogSentinel" class="py-5 text-center text-xs ms-text-muted"></div>
       </section>
 
     </main>
@@ -629,7 +629,7 @@
             </div>
           </div>
 
-          <div id="iptvChannelListContainer" class="flex-1 overflow-y-auto px-2 pb-3"></div>
+          <div id="iptvChannelListContainer" class="flex-1 overflow-y-auto px-2 pb-4"></div>
           <div id="iptvCardsGridContainer" class="ms-iptv-cards-grid hidden"></div>
           <div id="iptvEpgTimelineContainer" class="flex-1 overflow-y-auto divide-y hidden"></div>
 
@@ -1088,7 +1088,7 @@
     </div>
 
     <!-- BOTTOM PLAYER CONTROLS (Edge-to-Edge Editorial Cinema Deck) -->
-    <div id="playerBottomHud" class="ms-player-bottom-hud relative z-20 px-5 sm:px-8 pb-5 pt-8">
+    <div id="playerBottomHud" class="ms-player-bottom-hud relative z-20 px-5 py-5" style="padding:28px 32px 20px;">
       <div class="ms-player-deck max-w-6xl mx-auto p-3.5 sm:p-4 space-y-3">
         <!-- Interactive Precision Timeline Scrubber -->
         <div class="flex items-center gap-3 text-xs font-mono">
@@ -1151,27 +1151,27 @@
                   <div class="ms-popover-group">
                     <span class="ms-popover-label">Sincronização</span>
                     <div class="ms-popover-row">
-                      <button id="subAutoCalibrateBtn" type="button" class="px-2 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/35 text-[10px] font-mono text-emerald-200 mac-transition whitespace-nowrap" title="Escolher a melhor legenda e sincronizar em cascata (Embutida → Silero VAD → Whisper 20s) — Tecla A (2.º clique: Ultra-Precisão)">Auto</button>
-                      <button id="subAutoSyncOnOpenBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-mono text-slate-300 mac-transition whitespace-nowrap" title="Executar Auto-Sync automaticamente uma vez ao abrir cada vídeo">Ao abrir: OFF</button>
-                      <button id="subDelayMinusBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Legenda mais cedo −0,5 s (tecla G)">−0,5s</button>
-                      <button id="subDelayPlusBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Legenda mais tarde +0,5 s (tecla H)">+0,5s</button>
+                      <button id="subAutoCalibrateBtn" type="button" class="ms-popover-btn ms-popover-btn-ok" title="Escolher a melhor legenda e sincronizar em cascata (Embutida → Silero VAD → Whisper 20s) — Tecla A (2.º clique: Ultra-Precisão)">Auto</button>
+                      <button id="subAutoSyncOnOpenBtn" type="button" class="ms-popover-btn" title="Executar Auto-Sync automaticamente uma vez ao abrir cada vídeo">Ao abrir: OFF</button>
+                      <button id="subDelayMinusBtn" type="button" class="ms-popover-btn" title="Legenda mais cedo −0,5 s (tecla G)">−0,5s</button>
+                      <button id="subDelayPlusBtn" type="button" class="ms-popover-btn" title="Legenda mais tarde +0,5 s (tecla H)">+0,5s</button>
                     </div>
                   </div>
                   <div class="ms-popover-group">
                     <span class="ms-popover-label">Legendas</span>
                     <div class="ms-popover-row">
-                      <button id="subSizeMinusBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Diminuir tamanho das legendas">A−</button>
-                      <button id="subSizePlusBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Aumentar tamanho das legendas">A+</button>
-                      <label for="customSrtFileInput" class="px-2 py-1.5 bg-[#D92B1C]/85 hover:bg-[#D92B1C] text-[10px] font-mono text-white cursor-pointer mac-transition whitespace-nowrap" title="Carregar ficheiro .SRT ou .VTT do teu Mac (ou arrasta para o vídeo)">+ .SRT</label>
+                      <button id="subSizeMinusBtn" type="button" class="ms-popover-btn" title="Diminuir tamanho das legendas">A−</button>
+                      <button id="subSizePlusBtn" type="button" class="ms-popover-btn" title="Aumentar tamanho das legendas">A+</button>
+                      <label for="customSrtFileInput" class="ms-popover-btn ms-popover-btn-accent" title="Carregar ficheiro .SRT ou .VTT do teu Mac (ou arrasta para o vídeo)">+ .SRT</label>
                     </div>
                     <input id="customSrtFileInput" type="file" accept=".srt,.vtt" class="hidden" />
                   </div>
                   <div class="ms-popover-group">
                     <span class="ms-popover-label">Reprodução &amp; Áudio</span>
                     <div class="ms-popover-row">
-                      <button id="playerSpeedBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 mac-transition whitespace-nowrap" title="Velocidade de reprodução">1.0x</button>
-                      <button id="playerAudioBoostBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 border border-transparent mac-transition whitespace-nowrap" title="Amplificador de áudio (100% / 150% / 200%)">Som 100%</button>
-                      <button id="playerNightModeBtn" type="button" class="px-2 py-1.5 bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 border border-transparent mac-transition whitespace-nowrap" title="Modo Noite: comprime picos e sobe diálogos">Noite</button>
+                      <button id="playerSpeedBtn" type="button" class="ms-popover-btn" title="Velocidade de reprodução">1.0x</button>
+                      <button id="playerAudioBoostBtn" type="button" class="ms-popover-btn" title="Amplificador de áudio (100% / 150% / 200%)">Som 100%</button>
+                      <button id="playerNightModeBtn" type="button" class="ms-popover-btn" title="Modo Noite: comprime picos e sobe diálogos">Noite</button>
                     </div>
                   </div>
                 </div>
@@ -1195,16 +1195,16 @@
     </div>
   </div>
 
-  <div id="trailerModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-6">
-    <div style="width:100%; max-width:960px; background:#0B0B0D; border:1px solid rgba(255,255,255,0.16); border-top:2px solid #D92B1C; border-radius:0; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.85);">
-      <div class="px-5 py-3 border-b border-white/10 flex items-center justify-between gap-4 bg-[#0B0B0D]">
+  <div id="trailerModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-5">
+    <div class="ms-trailer-panel">
+      <div class="ms-trailer-header">
         <div class="flex items-center gap-3 min-w-0">
-          <span class="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D92B1C] shrink-0">TRAILER</span>
+          <span class="ms-eyebrow shrink-0">TRAILER</span>
           <h3 id="trailerModalTitle" class="text-sm font-semibold text-white truncate">Trailer</h3>
         </div>
         <div class="flex items-center gap-4 shrink-0">
-          <a id="trailerOpenExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-300 hover:text-white border-b border-white/25 pb-0.5">Abrir no YouTube ↗</a>
-          <button id="closeTrailerModalBtn" aria-label="Fechar trailer" type="button" class="px-2 py-1 border border-white/15 text-slate-300 hover:text-white hover:border-white/40 font-mono text-xs" style="border-radius:0;">✕</button>
+          <a id="trailerOpenExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-[10px] uppercase text-slate-300 hover:text-white" style="letter-spacing:0.12em;">Abrir no YouTube ↗</a>
+          <button id="closeTrailerModalBtn" aria-label="Fechar trailer" type="button" class="ms-trailer-close">✕ ESC</button>
         </div>
       </div>
       <div id="trailerModalFrameWrap" style="width:100%; aspect-ratio:16/9; max-height:74vh; background:#000;"></div>
@@ -1216,15 +1216,16 @@
   <!-- ========================================================================= -->
   <div id="magnetModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
     <div class="ms-modal-panel ms-modal-panel-md">
-      <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold ms-text-ink">Motor Direto WebTorrent / Magnet Link</h3>
-          <p class="text-xs ms-text-muted mt-0.5">Cola qualquer Magnet Link ou seleciona um ficheiro .torrent para fazer stream imediato</p>
+      <div class="ms-modal-header">
+        <div class="min-w-0">
+          <span class="ms-eyebrow">STREAMING P2P</span>
+          <h3 class="ms-modal-title">Motor Direto WebTorrent / Magnet Link</h3>
+          <p class="text-xs ms-text-muted mt-1">Cola qualquer Magnet Link ou seleciona um ficheiro .torrent para fazer stream imediato</p>
         </div>
-        <button id="closeMagnetModalBtn" type="button" class="p-1.5 rounded-lg ms-text-muted">✕</button>
+        <button id="closeMagnetModalBtn" aria-label="Fechar modal magnet" type="button" class="ms-btn ms-modal-close font-mono text-xs">✕ ESC</button>
       </div>
 
-      <div class="p-5 space-y-4 text-xs overflow-y-auto">
+      <div class="ms-modal-body ms-stack-lg text-xs">
         <div>
           <label class="block font-semibold ms-text-ink-2 mb-1.5">Magnet URI ou URL direto (.mp4 / .m3u8 / .torrent)</label>
           <textarea
@@ -1264,15 +1265,16 @@
   <!-- ========================================================================= -->
   <div id="xtreamModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
     <div class="ms-modal-panel ms-modal-panel-lg">
-      <div class="px-5 py-4 border-b mac-border flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold ms-text-ink">Servidor IPTV (Xtream Codes / Lista .M3U)</h3>
-          <p class="text-xs ms-text-muted mt-0.5">Sincroniza Canais em Direto, Filmes VOD e Séries no teu MacBook Air</p>
+      <div class="ms-modal-header">
+        <div class="min-w-0">
+          <span class="ms-eyebrow">TV DIRETO</span>
+          <h3 class="ms-modal-title">Servidor IPTV (Xtream Codes / .M3U)</h3>
+          <p class="text-xs ms-text-muted mt-1">Sincroniza Canais em Direto, Filmes VOD e Séries no teu MacBook Air</p>
         </div>
-        <button id="closeXtreamModalBtn" type="button" class="p-1.5 rounded-lg ms-text-muted">✕</button>
+        <button id="closeXtreamModalBtn" aria-label="Fechar modal IPTV" type="button" class="ms-btn ms-modal-close font-mono text-xs">✕ ESC</button>
       </div>
 
-      <div class="px-5 pt-3 flex gap-3 border-b mac-border shrink-0">
+      <div class="flex gap-3 border-b mac-border shrink-0" style="padding:12px 24px 0;">
         <button id="tabXtreamLoginBtn" type="button" class="ms-modal-tab active">
           🔑 Servidor Xtream Codes
         </button>
@@ -1282,7 +1284,7 @@
       </div>
 
       <!-- Form Xtream -->
-      <form id="xtreamForm" class="p-5 space-y-3.5 overflow-y-auto">
+      <form id="xtreamForm" class="ms-modal-body ms-stack-md">
         <div>
           <label class="block text-xs font-medium ms-text-ink-2 mb-1">Nome do Perfil</label>
           <input id="xtreamProfileName" type="text" value="Servidor Principal Mac" class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs ms-text-ink focus:outline-none focus:border-indigo-500" />
@@ -1312,7 +1314,7 @@
       </form>
 
       <!-- Panel M3U -->
-      <div id="m3uImportPanel" class="hidden p-5 space-y-3.5 overflow-y-auto">
+      <div id="m3uImportPanel" class="hidden ms-modal-body ms-stack-md">
         <div>
           <label class="block text-xs font-medium ms-text-ink-2 mb-1">Escolher ficheiro .M3U / .M3U8 do teu Mac</label>
           <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" class="ms-file-input w-full text-xs ms-text-ink-2 cursor-pointer ms-inset-card border mac-border rounded-xl p-2" />
@@ -1335,12 +1337,12 @@
   <!-- ========================================================================= -->
   <div id="settingsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
     <div class="ms-modal-panel ms-settings-modal-panel">
-      <div class="px-6 py-4 border-b mac-border flex items-center justify-between shrink-0">
-        <div>
-          <span class="font-mono text-[9px] uppercase tracking-[0.2em]" style="color:var(--ms-accent)">CONFIGURAÇÃO</span>
-          <h3 class="text-xl font-normal tracking-tight" style="font-family:'Instrument Serif',Georgia,serif">Definições do MacStream</h3>
+      <div class="ms-modal-header">
+        <div class="min-w-0">
+          <span class="ms-eyebrow">CONFIGURAÇÃO</span>
+          <h3 class="ms-modal-title">Definições do MacStream</h3>
         </div>
-        <button id="closeSettingsModalBtn" aria-label="Fechar definições" type="button" class="ms-btn px-2.5 py-1 font-mono text-xs">✕ ESC</button>
+        <button id="closeSettingsModalBtn" aria-label="Fechar definições" type="button" class="ms-btn ms-modal-close font-mono text-xs">✕ ESC</button>
       </div>
 
       <!-- Layout Desktop 2 Colunas (macOS System Settings) -->
@@ -1563,15 +1565,16 @@
 
   <!-- SHORTCUTS OVERLAY MODAL (⌘/) -->
   <div id="shortcutsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 ms-modal-backdrop flex items-center justify-center p-4">
-    <div class="ms-modal-panel ms-shortcuts-modal-panel p-5 space-y-4">
-      <div class="flex items-center justify-between border-b mac-border pb-3">
-        <div>
-          <h3 class="text-sm font-bold ms-text-ink flex items-center gap-2">Atalhos de Teclado — MacStream</h3>
-          <p class="text-[11px] ms-text-muted">Navegação rápida, player de cinema e controlo de TV em direto</p>
+    <div class="ms-modal-panel ms-shortcuts-modal-panel" style="display:flex;flex-direction:column;overflow:hidden;">
+      <div class="ms-modal-header">
+        <div class="min-w-0">
+          <span class="ms-eyebrow">TECLADO</span>
+          <h3 class="ms-modal-title">Atalhos de Teclado — MacStream</h3>
+          <p class="text-xs ms-text-muted mt-1">Navegação rápida, player de cinema e controlo de TV em direto</p>
         </div>
-        <button id="closeShortcutsModalBtn" type="button" class="px-2.5 py-1 rounded-lg ms-inset-card text-xs ms-text-ink-2 border mac-border">✕ Fechar</button>
+        <button id="closeShortcutsModalBtn" aria-label="Fechar atalhos" type="button" class="ms-btn ms-modal-close font-mono text-xs">✕ ESC</button>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div class="ms-modal-body grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
         <div class="p-3 rounded-xl ms-inset-card border mac-border space-y-2">
           <p class="text-[11px] font-bold uppercase tracking-wider ms-text-accent">Player de Cinema</p>
           <div class="flex items-center justify-between gap-3"><span class="ms-text-ink-2">Pausa / Reproduzir</span><kbd class="font-mono px-1.5 py-0.5 rounded ms-kbd ms-text-ink-2 shrink-0">Espaço</kbd></div>

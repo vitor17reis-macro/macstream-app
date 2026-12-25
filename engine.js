@@ -317,8 +317,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         }
       } catch (e) {}
     }
-    // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora (nem noutro ep do mesmo Season Pack)
-    if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey) return;
+    // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora (só remuxa preload quando o primário já terminou)
+    const primEntryForRemux = cacheManifest.primaryKey ? cacheManifest.items[cacheManifest.primaryKey] : null;
+    const primaryStillDownloading = Boolean(primEntryForRemux && !primEntryForRemux.completed);
+    if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey && primaryStillDownloading) return;
     if (!cacheManifest.primaryKey && cacheManifest.primaryHash && h !== cacheManifest.primaryHash) return;
     if (remuxProcs.has(key)) return;
     const cachedTracks = tracksCache[key];
@@ -355,7 +357,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       '-c:v', 'copy'
     ];
     if (isHevc) args.push('-tag:v', 'hvc1');
-    args.push('-avoid_negative_ts', 'make_zero', '-max_muxing_queue_size', '1024', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', tmpPath);
+    const canCopyAudio = Boolean(defAudio && /^(aac|mp3|mp4a)$/i.test(defAudio.codec || '') && !nameHasIncompatAudio);
+    args.push('-avoid_negative_ts', 'make_zero', '-max_muxing_queue_size', '1024');
+    if (canCopyAudio) {
+      args.push('-c:a', 'copy');
+    } else {
+      args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+    }
+    args.push('-movflags', '+faststart', '-f', 'mp4', tmpPath);
 
     const p = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     try { if (p && p.pid && typeof os.setPriority === 'function') os.setPriority(p.pid, 10); } catch (e) {}
@@ -378,7 +387,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             curEntry.remuxing = false;
             saveCacheManifest();
           }
-        } catch (e) {}
+        } catch (e) {
+          console.warn('[remux] erro ao mover ficheiro:', e && e.message ? e.message : e);
+          try { fs.rmSync(tmpPath, { force: true }); } catch (_) {}
+          if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
+        }
       } else {
         if (code !== 0) console.error('[remux] falhou:', code, remuxErrTail.trim());
         try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
@@ -399,8 +412,31 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   function getClient() {
     if (!WebTorrent) WebTorrent = require('webtorrent');
     if (!client) {
-      client = new WebTorrent({ maxConns: 200 });
+      client = new WebTorrent({ maxConns: 120 });
       client.on('error', (e) => console.error('[engine] erro WebTorrent:', e && e.message));
+      const stallTimer = setInterval(() => {
+        if (!client || !Array.isArray(client.torrents)) return;
+        const now = Date.now();
+        for (const t of client.torrents) {
+          if (!t || t.destroyed || t.paused || t._msPaused || !t.ready || t.progress >= 0.999) {
+            if (t) t._msStallSince = 0;
+            continue;
+          }
+          if ((t.numPeers || 0) > 0 && (t.downloadSpeed || 0) < 1024) {
+            if (!t._msStallSince) t._msStallSince = now;
+            if (now - t._msStallSince >= 12000 && (!t._msLastStallKick || now - t._msLastStallKick >= 20000)) {
+              t._msLastStallKick = now;
+              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (_) {}
+              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (_) {}
+              kickTorrentWires(t);
+            }
+          } else {
+            t._msStallSince = 0;
+          }
+        }
+      }, 6000);
+      if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
+      client._msStallTimer = stallTimer;
     }
     return client;
   }
@@ -788,7 +824,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         try { torrent.select(fStart, fEnd, isPrimary ? 1 : 0, false); } catch (e) {}
       }
 
-      const critCount = Math.max(2, Math.min(24, Math.ceil(Math.max(16 * 1024 * 1024, windowBytes) / per)));
+      if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
+      const effectiveWindow = Math.max(512 * 1024, Number(windowBytes) || 16 * 1024 * 1024);
+      const critCount = Math.max(2, Math.min(24, Math.ceil(effectiveWindow / per)));
       try { torrent.critical(firstMissing, Math.min(fEnd, firstMissing + critCount - 1)); } catch (e) {}
       if (byteOffset === 0 && /\.(mp4|m4v|mov)$/i.test(file.name || '')) {
         try { torrent.critical(Math.max(fStart, fEnd - 1), fEnd); } catch (e) {}
@@ -886,7 +924,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         const cur = findExistingTorrent(c, hash);
         if (cur && !cur.ready) {
           try { cur.destroy({ destroyStore: false }); } catch (e) {}
-          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true });
+          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 32 });
+          attachWireMetadataHelper(nt, c, hash);
           savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) {} });
           nt.once('ready', () => kickTorrentWires(nt));
         }

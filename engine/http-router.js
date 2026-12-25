@@ -529,7 +529,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         ok: true,
         active: Boolean(t || entry),
         ready: Boolean((t && t.ready) || (entry && entry.completed)),
-        paused: Boolean(t && t.paused),
+        paused: Boolean(t && (t.paused || t._msPaused)),
         infoHash: t ? t.infoHash : (entry ? entry.infoHash : (hash || null)),
         fileIdx: ff && t ? t.files.indexOf(ff) : (entry ? entry.fileIdx : (fi >= 0 ? fi : 0)),
         downloadSpeed: t ? t.downloadSpeed : 0,
@@ -571,7 +571,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           completed,
           downloadSpeed: t ? t.downloadSpeed : 0,
           numPeers: t ? t.numPeers : 0,
-          paused: Boolean(t && t.paused),
+          paused: Boolean(t && (t.paused || t._msPaused)),
           activeInSwarm: Boolean(t),
           existsOnDisk: exists,
           remuxReady,
@@ -596,13 +596,29 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
     }
 
     if (parts[0] === 'pause' || (parts[0] === 'stop' && u.searchParams.get('destroy') !== '1')) {
+      const targetHash = (u.searchParams.get('hash') || '').toLowerCase();
+      const pauseOneTorrent = (t) => {
+        if (!t) return;
+        t._msPaused = true;
+        try { if (typeof t.throttleDownload === 'function') t.throttleDownload(0); } catch (e) {}
+        try { if (typeof t.pause === 'function') t.pause(); } catch (e) {}
+      };
+      if (targetHash && HASH_RE.test(targetHash)) {
+        const _c = getClientIfAny();
+        if (_c) {
+          const targetT = _c.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === targetHash);
+          if (targetT) pauseOneTorrent(targetT);
+        }
+        saveCacheManifest();
+        return json(res, 200, { ok: true, pausedHash: targetHash, cached: true, items: Object.keys(cacheManifest.items).length });
+      }
       killPlaybackProcs();
       for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
       activePumps.clear();
       const pauseSwarm = u.searchParams.get('pauseSwarm') !== '0';
       if (getClientIfAny() && pauseSwarm) {
         for (const t of getClientIfAny().torrents) {
-          try { if (typeof t.pause === 'function') t.pause(); } catch (e) {}
+          pauseOneTorrent(t);
         }
       }
       saveCacheManifest();
@@ -616,6 +632,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       if (getClientIfAny()) {
         const t = getClientIfAny().torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === hash);
         if (t) {
+          releaseDownloadThrottle(t);
+          if (typeof t.resume === 'function') { try { t.resume(); } catch (e) {} }
           kickTorrentWires(t);
           return json(res, 200, { ok: true, active: true });
         }

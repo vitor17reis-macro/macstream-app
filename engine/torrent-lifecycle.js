@@ -23,8 +23,12 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     }
     if (isMulti && typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
       try { torrent.select(file._startPiece, file._endPiece, priority, false); } catch (e) {}
+      torrent._fullFileSelectedKey = `${file._startPiece}:${file._endPiece}`;
     } else if (typeof file.select === 'function') {
       try { file.select(priority); } catch (e) {}
+      if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
+        torrent._fullFileSelectedKey = `${file._startPiece}:${file._endPiece}`;
+      }
     }
   }
   async function startTorrent(magnet, fileIdx, altMagnets = [], season, episode, meta = {}) {
@@ -112,7 +116,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           new Promise(r => setTimeout(() => r(null), 1100))
         ]);
       }
-      torrent = c.add(fastBuf || target, { path: torrentStorageDir, announce, deselect: true, strategy: 'sequential', uploads: 24, storeCacheSlots: 64 });
+      torrent = c.add(fastBuf || target, { path: torrentStorageDir, announce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 32 });
     } else if (torrent.paused && typeof torrent.resume === 'function') {
       try { torrent.resume(); } catch (e) {}
     }
@@ -161,7 +165,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               if (hash) activeAltMap.set(hash, altHashes);
               const { target: aTarget, announce: aAnn } = buildCleanInput(altMag);
               const cachedAlt = torrentBufCache.get(ah);
-              const at = c.add(cachedAlt || aTarget, { path: getTorrentDir(ah), announce: aAnn, deselect: true });
+              const at = c.add(cachedAlt || aTarget, { path: getTorrentDir(ah), announce: aAnn, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 32 });
               attachWireMetadataHelper(at, c, ah);
             });
           }
@@ -181,7 +185,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               return resolve();
             }
           }
-          if (curPrimary && curPrimary.ready) {
+          if (curPrimary && curPrimary.ready && (!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)) {
             torrent = curPrimary;
             clearInterval(check);
             clearTimeout(to);
@@ -255,7 +259,9 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
   }
 
   function releaseDownloadThrottle(t) {
-    try { if (t && typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) {}
+    if (!t) return;
+    t._msPaused = false;
+    try { if (typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) {}
   }
 
   function getPrimaryFileProgress(prim) {
@@ -284,6 +290,10 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     if (Number.isInteger(completedFileIdx) && cacheManifest.primaryKey) {
       const expectedKey = makeCacheKey(cacheManifest.primaryHash || completedHash, completedFileIdx);
       if (expectedKey !== cacheManifest.primaryKey) return false;
+    }
+    const preloadEntry = getCacheEntry(pHash);
+    if (preloadEntry && preloadEntry.completed && !preloadEntry.remuxReady && preloadEntry.localPath) {
+      try { triggerAutoRemuxIfNeeded(pHash, preloadEntry.fileIdx || 0, preloadEntry.localPath, preloadEntry.name); } catch (_) {}
     }
     const activeClient = typeof getExistingClient === 'function' ? getExistingClient() : null;
     if (!activeClient || !Array.isArray(activeClient.torrents)) return false;
@@ -340,7 +350,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           new Promise(r => setTimeout(() => r(null), 900))
         ]);
       }
-      torrent = c.add(fastBuf || target, { path: getTorrentDir(h), announce, deselect: true });
+      torrent = c.add(fastBuf || target, { path: getTorrentDir(h), announce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 32 });
     }
     attachWireMetadataHelper(torrent, c, h);
     if (!torrent.ready) {

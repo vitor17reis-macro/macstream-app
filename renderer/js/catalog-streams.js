@@ -85,13 +85,20 @@ async function fetchAndInjectBrowserTorrent(E, infoHash) {
               bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
             }
             const b64 = btoa(bin);
-            _injectedHashes.add(h);
-            await fetch(`${E}/inject`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ infoHash: h, torrentB64: b64 })
-            }).catch(() => {});
-            return resolve(true);
+            let injectOk = false;
+            try {
+              const injRes = await fetch(`${E}/inject`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ infoHash: h, torrentB64: b64 })
+              });
+              if (injRes && injRes.ok) {
+                const injJson = await injRes.json().catch(() => null);
+                injectOk = Boolean(injJson && injJson.ok);
+              }
+            } catch (_) {}
+            if (injectOk) _injectedHashes.add(h);
+            return resolve(injectOk);
           }
         }
       } catch (e) {}

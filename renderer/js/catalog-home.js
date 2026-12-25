@@ -157,7 +157,7 @@
               <span class="ms-top10-idx font-mono">${String(i + 1).padStart(2, '0')}</span>
               <div class="ms-top10-mini"><img src="${esc(it.poster || '')}" alt="" loading="lazy" data-fb="${esc(localPosterSvg(it.title || 'Capa', 120, 180))}" /></div>
               <div class="flex-1 min-w-0">
-                <div class="font-semibold text-sm truncate" style="font-family:'Space Grotesk',sans-serif">${esc(it.title || '')}</div>
+                <div class="font-semibold text-sm ms-text-ink truncate">${esc(it.title || '')}</div>
                 <div class="text-xs opacity-65 truncate">${esc(meta)}</div>
               </div>
               <span class="font-mono text-[11px] opacity-75 shrink-0">${rVal ? `★ ${esc(rVal)}` : ''}</span>`;
@@ -185,15 +185,15 @@
             </div>
             <div class="ms-dossier-grid">
               <div class="ms-dossier-lead">
-                <div>
-                  <div class="font-mono text-[10px] uppercase tracking-widest mb-2" style="color:var(--ms-accent)">● ESCOLHA PRINCIPAL ${leadRating ? `· ${esc(leadRating)} IMDB` : ''}</div>
-                  <h3 class="text-3xl sm:text-4xl font-normal tracking-tight mb-2" style="font-family:'Instrument Serif',Georgia,serif">${esc(lead.title || '')}</h3>
-                  <p class="text-xs sm:text-sm opacity-75 line-clamp-2 max-w-md">${esc(leadSynopsis)}</p>
+                <div class="ms-stack-xs">
+                  <div class="ms-eyebrow">● ESCOLHA PRINCIPAL ${leadRating ? `· ${esc(leadRating)} IMDB` : ''}</div>
+                  <h3 class="ms-heading-display" style="font-size:28px;line-height:1.15;">${esc(lead.title || '')}</h3>
+                  <p class="text-xs ms-text-muted line-clamp-2 max-w-md">${esc(leadSynopsis)}</p>
                 </div>
                 <div class="ms-dossier-lead-img cursor-pointer"><img src="${esc(leadBg)}" alt="" loading="lazy" data-fb="${esc(localPosterSvg(lead.title || 'Destaque', 480, 270))}" /></div>
                 <div class="flex items-center gap-2.5">
-                  <button type="button" class="ms-dossier-play px-4 py-2 font-mono text-[10px] uppercase tracking-wider font-semibold" style="background:var(--ms-ink);color:var(--ms-bg);border:1px solid var(--ms-ink)">▶ Ver agora</button>
-                  <button type="button" class="ms-dossier-det px-4 py-2 font-mono text-[10px] uppercase tracking-wider border" style="background:var(--ms-surface);color:var(--ms-ink);border-color:var(--ms-hairline)">Detalhes</button>
+                  <button type="button" class="ms-dossier-play ms-btn ms-btn-primary">▶ Ver agora</button>
+                  <button type="button" class="ms-dossier-det ms-btn">Detalhes</button>
                 </div>
               </div>
               <div class="ms-dossier-subgrid"></div>
@@ -211,13 +211,13 @@
             const imgUrl = it.backdrop || it.background || it.poster || '';
             const subRating = (it.rating && it.rating !== '—') ? it.rating : (it.imdbRating || '');
             sub.innerHTML = `
-              <div class="font-mono text-[9px] uppercase tracking-widest" style="color:var(--ms-accent)">0${idx + 1} ${subRating ? `· ${esc(subRating)} IMDB` : ''}</div>
-              ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" loading="lazy" data-fb="${esc(localPosterSvg(it.title || 'Capa', 320, 180))}" style="width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;margin:4px 0;border:1px solid var(--ms-border,rgba(255,255,255,0.12))" />` : ''}
+              <div class="ms-eyebrow" style="font-size:9px;">0${idx + 1} ${subRating ? `· ${esc(subRating)} IMDB` : ''}</div>
+              ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" loading="lazy" data-fb="${esc(localPosterSvg(it.title || 'Capa', 320, 180))}" class="ms-dossier-subitem-img" />` : ''}
               <div>
-                <div class="font-bold text-sm truncate" style="font-family:'Space Grotesk',sans-serif">${esc(it.title || '')}</div>
-                <div class="text-xs opacity-65 truncate">${esc([it.year, g].filter(Boolean).join(' · '))}</div>
+                <div class="font-semibold text-sm ms-text-ink truncate">${esc(it.title || '')}</div>
+                <div class="text-xs ms-text-muted truncate">${esc([it.year, g].filter(Boolean).join(' · '))}</div>
               </div>
-              <div class="font-mono text-[9px] uppercase tracking-widest opacity-65">▶ VER AGORA</div>`;
+              <div class="font-mono text-[9px] uppercase ms-text-muted" style="letter-spacing:0.12em;">▶ VER AGORA</div>`;
             sub.addEventListener('click', () => openDetailDrawer(it));
             sub.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetailDrawer(it); } });
             subgrid.appendChild(sub);
@@ -445,7 +445,7 @@
           <div class="flex items-center justify-between gap-3 flex-wrap">
             <div><p class="text-lg font-extrabold ms-text-ink">${greetingText()} 👋</p>
               <p class="text-[11px] ms-text-muted">${recs.length ? `Esta semana: ${eps} ${eps === 1 ? 'concluído' : 'concluídos'} • ${time} a ver${fav ? ' • género favorito: ' + esc(fav) : ''}` : 'Ainda não viste nada esta semana — que tal começar hoje?'}</p></div>
-            <button id="statsSurpriseBtn" type="button" class="px-3.5 py-2 text-xs font-mono uppercase tracking-wider font-semibold" style="background:var(--ms-accent);color:#FFFFFF">Surpreende-me</button>
+            <button id="statsSurpriseBtn" type="button" class="ms-btn ms-btn-primary">✦ Surpreende-me</button>
           </div>`;
         const statsSurprise = stats.querySelector('#statsSurpriseBtn');
         if (statsSurprise) statsSurprise.addEventListener('click', surpriseMe);

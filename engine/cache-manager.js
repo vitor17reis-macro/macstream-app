@@ -33,7 +33,8 @@ function createCacheHelpers({ dlDir, cacheStatePath, cacheManifest, fileHasConfl
       const st = fs.statSync(localPath);
       const minSize = Math.max(1024, (expectedLength || 1024) * 0.98);
       if (st.size < minSize) return false;
-      if (typeof st.blocks === 'number' && st.blocks > 0 && st.size > 2 * 1024 * 1024) {
+      const confirmedComplete = Boolean(prevCompleted === true || (torrentFile && typeof torrentFile.progress === 'number' && torrentFile.progress >= 0.995));
+      if (!confirmedComplete && typeof st.blocks === 'number' && st.blocks > 0 && st.size > 2 * 1024 * 1024) {
         const allocatedBytes = st.blocks * 512;
         if (allocatedBytes < st.size * 0.90) return false;
       }

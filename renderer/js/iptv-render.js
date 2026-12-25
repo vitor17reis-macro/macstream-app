@@ -29,7 +29,7 @@
         favBtn.type = 'button';
         favBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between text-xs font-semibold rounded-lg mb-1 transition ' +
           (state.iptvSelectedCategory === 'FAVS' ? 'ms-btn-warn' : 'ms-text-ink-2');
-        favBtn.innerHTML = `<span class="flex items-center gap-1.5"><span class="text-amber-400">★</span> Favoritos</span><span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300">${favCount}</span>`;
+        favBtn.innerHTML = `<span class="flex items-center gap-1.5"><span class="text-amber-400">★</span> Favoritos</span><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${favCount}</span>`;
         favBtn.addEventListener('click', () => {
           state.iptvSelectedCategory = 'FAVS';
           el.iptvCategorySelect.value = 'FAVS';
@@ -191,10 +191,9 @@
             const epgPct = computeChannelEpgPct(ch) || 35;
 
             const row = document.createElement('div');
-            row.className = 'p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 cursor-pointer hover:bg-white/5 mac-transition ' +
-              (isCur ? 'channel-active' : '');
+            row.className = 'ms-epg-row ' + (isCur ? 'channel-active' : '');
             row.innerHTML = `
-              <div class="flex items-center gap-3 w-full md:w-56 shrink-0">
+              <div class="ms-epg-channel-col">
                 ${renderChannelLogoHtml(ch)}
                 <div class="min-w-0">
                   <p class="text-xs font-bold ms-text-ink truncate">${esc(grp.displayName)}</p>
