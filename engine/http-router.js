@@ -64,7 +64,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         const hash = String(j.infoHash || '').toLowerCase();
         const buf = Buffer.from(String(j.torrentB64 || ''), 'base64');
         if (!HASH_RE.test(hash) || !isValidTorrentBuffer(buf)) return json(res, 400, { ok: false });
-        const ok = injectMetadataIntoTorrent(getClient(), hash, buf);
+        const ok = injectMetadataIntoTorrent(getClientIfAny(), hash, buf);
         return json(res, 200, { ok });
       } catch (e) { return json(res, 400, { ok: false }); }
     }

@@ -908,6 +908,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   function injectMetadataIntoTorrent(c, hash, buf) {
     if (!hash || !isValidTorrentBuffer(buf)) return false;
     notifyTorrentBufWaiters(hash, buf);
+    if (!c) return true;
     const t = findExistingTorrent(c, hash);
     if (!t || t.ready) return Boolean(t && t.ready);
     const savedPeers = [];
@@ -933,7 +934,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         const cur = findExistingTorrent(c, hash);
         if (cur && !cur.ready) {
           try { cur.destroy({ destroyStore: false }); } catch (e) {}
-          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 32 });
+          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
           attachWireMetadataHelper(nt, c, hash);
           savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) {} });
           nt.once('ready', () => kickTorrentWires(nt));

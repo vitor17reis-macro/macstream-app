@@ -331,8 +331,8 @@
           state.telemetryTimer = setInterval(pollTelemetry, 1500);
 
           // Dispara em paralelo no browser a recolha e injeção do .torrent da fonte principal e apenas de alternativas válidas do MESMO episódio!
-          if (stream.infoHash) fetchAndInjectBrowserTorrent(E, stream.infoHash).catch(() => {});
           const isCachedTarget = Boolean(stream.fromCache || findCacheEntryForItem(ctx.item && ctx.item.imdbId, ctx.season, ctx.episode, stream.infoHash)?.completed);
+          if (stream.infoHash && !isCachedTarget) fetchAndInjectBrowserTorrent(E, stream.infoHash).catch(() => {});
           const altPool = isCachedTarget ? [] : getValidAltStreams(ctx, stream).slice(0, 3);
           altPool.forEach(a => fetchAndInjectBrowserTorrent(E, a.infoHash).catch(() => {}));
 

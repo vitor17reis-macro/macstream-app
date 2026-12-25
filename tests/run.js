@@ -1394,7 +1394,7 @@ function get(port, p, headers) {
     assert.ok(engSrc.includes('if (Array.isArray(torrent._critical)) torrent._critical.fill(false);'), 'prioritizeFilePieces deve limpar _critical anterior');
     assert.ok(engSrc.includes('const effectiveWindow = Math.max(512 * 1024, Number(windowBytes)'), 'prioritizeFilePieces deve respeitar windowBytes pedido');
     assert.ok(lcSrc.includes('(!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)'), 'Corrida altMagnets não pode matar alternativas quando curPrimary tem 0 peers');
-    assert.ok(lcSrc.includes('uploads: 8, storeCacheSlots: 32'), 'torrent-lifecycle deve usar uploads: 8 e storeCacheSlots: 32 uniformes');
+    assert.ok(lcSrc.includes('uploads: 8, storeCacheSlots: 2'), 'torrent-lifecycle deve usar uploads: 8 e storeCacheSlots: 2 uniformes');
     assert.ok(streamsJs.includes('if (injectOk) _injectedHashes.add(h);'), '_injectedHashes só deve registar após /inject confirmar ok');
     assert.ok(engSrc.includes("args.push('-c:a', 'copy');"), 'Auto-remux deve usar -c:a copy quando o áudio já é AAC/MP3 compatível');
     assert.ok(engSrc.includes('_msStallTimer') && engSrc.includes('now - t._msStallSince >= 12000'), 'engine.js deve incluir stall watchdog P2P (>12s a 0 B/s com peers)');

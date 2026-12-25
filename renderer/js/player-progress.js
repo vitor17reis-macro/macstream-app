@@ -619,7 +619,7 @@
             tel.remuxReady ||
             (typeof tel.progress === 'number' && tel.progress >= 0.99)
           );
-          if (!ctx.preloadStarted && (!ctx.preloadRetryAfter || Date.now() >= ctx.preloadRetryAfter) && (primaryDiskComplete || (dur - cur) <= 1800)) {
+          if (!ctx.preloadStarted && !tel.remuxing && (!ctx.preloadRetryAfter || Date.now() >= ctx.preloadRetryAfter) && (primaryDiskComplete || (dur - cur) <= 1800)) {
             ctx.preloadStarted = true;
             ctx.preloadFull = true;
             preloadNextEpisode(ctx, { full: true });
