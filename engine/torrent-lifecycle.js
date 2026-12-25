@@ -329,6 +329,12 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
       }
       releaseDownloadThrottle(torrent);
+      if (cacheManifest.primaryHash && cacheManifest.primaryHash !== h) {
+        const prim = c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === cacheManifest.primaryHash);
+        if (prim && (prim.progress || 0) < 0.99 && typeof torrent.throttleDownload === 'function') {
+          try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
+        }
+      }
       selectOnlyFile(torrent, file, 0);
       registerCacheWatchers(torrent, file, idx, { ...meta, explicitCache: true, season, episode, magnet });
       enforceCachePolicy(cacheManifest.primaryHash || h, h, { asyncDisk: true });

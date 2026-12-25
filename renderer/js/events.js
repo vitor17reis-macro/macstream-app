@@ -109,12 +109,12 @@
           });
         });
         syncCinePills('discover');
-        const toggleCineSidebarQuickBtn = document.getElementById('toggleCineSidebarQuickBtn');
-        const cineSidebarEl = document.getElementById('cineSidebar');
-        if (toggleCineSidebarQuickBtn && cineSidebarEl) {
-          toggleCineSidebarQuickBtn.addEventListener('click', () => {
-            cineSidebarEl.classList.toggle('hidden');
-            toggleCineSidebarQuickBtn.classList.toggle('active', !cineSidebarEl.classList.contains('hidden'));
+        const iptvOpenConfigBtn = document.getElementById('iptvOpenConfigBtn');
+        if (iptvOpenConfigBtn && el.openXtreamModalBtn) {
+          iptvOpenConfigBtn.addEventListener('click', () => {
+            const pop = iptvOpenConfigBtn.closest('details');
+            if (pop) pop.removeAttribute('open');
+            el.openXtreamModalBtn.click();
           });
         }
         const toggleAdvFiltersBtn = document.getElementById('toggleAdvancedFiltersBtn');

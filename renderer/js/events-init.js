@@ -136,3 +136,17 @@
       } else {
         init();
       }
+
+      if (window.macstreamApp && typeof window.macstreamApp.onEngineStatus === 'function') {
+        window.macstreamApp.onEngineStatus((st) => {
+          if (!st) return;
+          if (st.status === 'restarting') showToast(`Motor P2P reiniciado automaticamente (tentativa ${st.attempt})...`);
+          else if (st.status === 'restarted') showToast('Motor P2P recuperado e pronto.');
+          else if (st.status === 'failed') showToast('Motor P2P parou após várias falhas — reinicia o MacStream.');
+        });
+      }
+      if (el && el.cineVideoPlayer && !el.cineVideoPlayer.dataset.progFlushBound) {
+        el.cineVideoPlayer.dataset.progFlushBound = '1';
+        el.cineVideoPlayer.addEventListener('pause', () => { if (typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress(); });
+        el.cineVideoPlayer.addEventListener('seeked', () => { if (typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress(); });
+      }

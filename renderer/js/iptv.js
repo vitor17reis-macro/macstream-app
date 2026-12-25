@@ -554,7 +554,7 @@
 
         // Watchdog de Arranque: 9.5s para Remux FFmpeg (probe + keyframe), 7.5s para TS/HLS/Direct
         if (isLive) {
-          const timeoutMs = engine === 'remux' ? 9500 : 7500;
+          const timeoutMs = engine === 'remux' ? 12000 : 9000;
           videoElem._startupTimer = setTimeout(() => {
             if (loadToken !== mon.loadToken || state.appMode !== 'iptv') return;
             const curCh = isPrimary ? getCurrentIptvChannel() : getSecondaryIptvChannel();
@@ -590,8 +590,8 @@
           if (!(window.mpegts && window.mpegts.isSupported())) { failOnce(); return; }
           try {
             const player = window.mpegts.createPlayer(
-              { type: 'mse', isLive, url: streamUrl },
-              { enableWorker: false, enableStashBuffer: false, stashInitialSize: 128 * 1024 }
+              { type: 'mpegts', isLive, url: streamUrl },
+              { enableWorker: false, enableStashBuffer: true, stashInitialSize: 256 * 1024, autoCleanupSourceBuffer: true }
             );
             player.attachMediaElement(videoElem);
             player.load();

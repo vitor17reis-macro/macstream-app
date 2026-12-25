@@ -68,6 +68,7 @@
 
       function clearSubtitleTracks() {
         if (state.subLateHashTimer) { clearTimeout(state.subLateHashTimer); state.subLateHashTimer = null; }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
         state.subToken++; state.calibRunId = (state.calibRunId || 0) + 1;
         state.activeSubCode = null; state.activeSubOffset = null; state.activeSubManual = false; state.actOneFollowUpDone = false;
         state.lastSubCands = [];
@@ -87,6 +88,8 @@
         clearTimeout(state.startTimer);
         clearTimeout(state.postSeekCalibTimer);
         clearTimeout(state.actOneCalibTimer);
+        if (state._playerAbortCtrl) { try { state._playerAbortCtrl.abort(); } catch (_) {} state._playerAbortCtrl = null; }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
         state.playToken++;
         state.seekEpoch = (state.seekEpoch || 0) + 1;
         state.engineTrackDuration = 0;

@@ -203,6 +203,7 @@
         const entry = state.subtitleTracks.find(t => t.code === code);
         if (!entry) { showPlayerOsd('💬 Escolhe primeiro uma legenda'); return; }
         entry.offset = Math.round((entry.offset + delta) * 100) / 100;
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
         state.calibRunId = (state.calibRunId || 0) + 1; state.activeSubCode = code; state.activeSubOffset = entry.offset; state.activeSubManual = true;
         mountSubtitleTrack(entry, true);
         saveSubPref({ offset: entry.offset });
@@ -313,6 +314,10 @@
         }
 
         const myToken = state.subToken;
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} }
+        const calibCtrl = new AbortController();
+        state._calibAbortCtrl = calibCtrl;
+        const calibSignal = calibCtrl.signal;
         // 2.º clique em Auto na mesma faixa dentro de 45s ativa Ultra-Precisão (Camada 2 Whisper 20s)
         const nowMs = Date.now();
         const ultraPrecision = Boolean(cfg.ultraPrecision || (!autoRun && state._lastAutoSyncCode === entry.code && (nowMs - (state._lastAutoSyncAt || 0)) < 45000));
@@ -357,11 +362,12 @@
           const offTag = mode === 'piecewise'
             ? `${map.length} segmentos`
             : (mode === 'drift' ? `${prefix}${newOff >= 0 ? '+' : ''}${newOff.toFixed(1)}s • FPS` : (newOff !== 0 ? `${prefix}${newOff > 0 ? '+' : ''}${newOff.toFixed(1)}s` : '0,0s'));
-          const badgePrefix = engineTag === 'whisper' ? '✓ Ultra' : (switched ? '✓ Melhor' : (engineTag === 'Silero VAD' ? '✓ VAD' : (engineTag === 'Ref' ? '✓ Ref' : '✓ Alinhada')));
-          setSubCalibBadge(`${badgePrefix} (${offTag})`, 'ok');
+          const layerLabel = engineTag === 'whisper' ? 'Whisper 20s' : (engineTag === 'Silero VAD' ? 'Silero VAD' : (engineTag === 'Ref' ? 'Embutida' : (engineTag || 'Áudio')));
+          const confLabel = tier === 'high' ? 'Alta' : (tier === 'medium' ? 'Média' : 'OK');
+          setSubCalibBadge(`✓ ${layerLabel} · ${offTag} · ${confLabel}`, 'ok');
           showPlayerOsd(switched
-            ? `🎯 Melhor legenda selecionada (${offTag}${engineTag ? ' • ' + engineTag : ''})`
-            : `🎯 Legenda alinhada: ${offTag}${engineTag ? ' • ' + engineTag : ''}`);
+            ? `🎯 Melhor legenda (${layerLabel} · ${offTag} · Confiança ${confLabel})`
+            : `🎯 Legenda alinhada (${layerLabel} · ${offTag} · Confiança ${confLabel})`);
         };
 
         try {

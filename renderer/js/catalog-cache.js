@@ -67,8 +67,25 @@
         const epTag = entry.season ? ` • S${pad2(entry.season)}E${pad2(entry.episode || 1)}` : '';
         const speedMB = ((entry.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
         const statusLabel = entry.remuxReady ? '⚡ 100% MP4 Pronto (0ms)' : (entry.remuxing ? '🔄 A otimizar MP4 (0ms)...' : (pct >= 100 ? '✓ 100% em Disco' : (entry.paused ? `⏸ Em Pausa (${pct}%)` : `⬇ ${pct}% (${speedMB} MB/s)`)));
-        const pMap = Array.isArray(entry.pieceMap) && entry.pieceMap.length ? entry.pieceMap.slice(0, 32) : new Array(32).fill(pct >= 100 ? 1 : (pct / 100));
-        const barsHtml = pMap.map(v => `<span style="flex:1;height:100%;background:${v >= 0.85 ? '#10b981' : (v > 0.1 ? '#f59e0b' : 'transparent')}"></span>`).join('');
+        const SEGS = 32;
+        let pMap;
+        if (Array.isArray(entry.pieceMap) && entry.pieceMap.length > 0) {
+          const raw = entry.pieceMap;
+          pMap = Array.from({ length: SEGS }, (_, i) => {
+            const s = Math.floor((i * raw.length) / SEGS);
+            const e = Math.max(s + 1, Math.floor(((i + 1) * raw.length) / SEGS));
+            let sum = 0;
+            for (let k = s; k < e && k < raw.length; k++) sum += Number(raw[k] || 0);
+            return sum / Math.max(1, Math.min(e, raw.length) - s);
+          });
+        } else {
+          const filled = Math.round((Math.max(0, Math.min(100, pct)) / 100) * SEGS);
+          pMap = Array.from({ length: SEGS }, (_, i) => (i < filled ? (pct >= 100 ? 1 : 0.9) : 0));
+        }
+        const barsHtml = pMap.map(v => {
+          const fill = v >= 0.85 ? '#10b981' : (v > 0.1 ? '#f59e0b' : 'transparent');
+          return `<span class="piece-seg" data-filled="${v > 0.1 ? '1' : '0'}" style="flex:1;height:100%;background:${fill}"></span>`;
+        }).join('');
 
         const row = document.createElement('div');
         row.className = 'p-2.5 rounded-xl bg-[#151d30] border border-indigo-500/30 space-y-2';
@@ -178,7 +195,7 @@
         const grid = document.getElementById('episodeCacheGrid');
         const sizeBadge = document.getElementById('episodeCacheSizeBadge');
         if (!grid) return;
-        if (!renderEpisodeCacheSection._expanded) renderEpisodeCacheSection._expanded = new Set();
+        if (!renderEpisodeCacheSection._collapsed) renderEpisodeCacheSection._collapsed = new Set();
 
         const items = state.episodeCacheItems || [];
         const mb = (state.episodeCacheBytes || 0) / (1024 * 1024);
@@ -238,17 +255,17 @@
           groups.get(key).push(entry);
         });
 
-        Array.from(groups.entries()).slice(0, 6).forEach(([groupKey, groupEntries]) => {
+        Array.from(groups.entries()).forEach(([groupKey, groupEntries]) => {
           if (groupEntries.length === 1) {
             grid.appendChild(buildCacheEntryRow(groupEntries[0]));
             return;
           }
 
           const first = groupEntries[0];
-          const isExpanded = renderEpisodeCacheSection._expanded.has(groupKey);
+          const isExpanded = !renderEpisodeCacheSection._collapsed.has(groupKey);
           const readyCount = groupEntries.filter(e => e.remuxReady || (e.progress || 0) >= 1).length;
           const wrapper = document.createElement('div');
-          wrapper.className = 'rounded-xl bg-[#151d30] border border-indigo-500/30 overflow-hidden';
+          wrapper.className = 'ms-cache-group rounded-xl bg-[#151d30] border border-indigo-500/30';
 
           const header = document.createElement('div');
           header.className = 'p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-white/[0.03] transition-colors';
@@ -267,8 +284,8 @@
 
           header.addEventListener('click', (e) => {
             if (e.target.closest('.cache-group-evict-btn')) return;
-            if (renderEpisodeCacheSection._expanded.has(groupKey)) renderEpisodeCacheSection._expanded.delete(groupKey);
-            else renderEpisodeCacheSection._expanded.add(groupKey);
+            if (renderEpisodeCacheSection._collapsed.has(groupKey)) renderEpisodeCacheSection._collapsed.delete(groupKey);
+            else renderEpisodeCacheSection._collapsed.add(groupKey);
             renderEpisodeCacheSection();
           });
 
@@ -298,7 +315,7 @@
 
           if (isExpanded) {
             const list = document.createElement('div');
-            list.className = 'px-2.5 pb-2.5 space-y-2 border-t border-white/5 pt-2';
+            list.className = 'ms-cache-group-episodes border-t border-white/5';
             groupEntries.forEach(entry => {
               list.appendChild(buildCacheEntryRow(entry));
             });

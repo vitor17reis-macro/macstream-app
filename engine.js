@@ -479,6 +479,18 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         cacheManifest.primaryKey = null;
       }
       if (cacheManifest.preloadHash === h) cacheManifest.preloadHash = null;
+    } else {
+      // Limpa também o .remux.mp4 específico deste fileIdx e remove pasta DL_DIR/<hash> se ficou vazia
+      try {
+        if (Number.isInteger(specificFileIdx)) {
+          const rPath = getRemuxMp4Path(h, specificFileIdx);
+          if (fs.existsSync(rPath)) removePath(rPath, false);
+        }
+        const tDir = path.join(DL_DIR, h);
+        if (fs.existsSync(tDir) && fs.readdirSync(tDir).length === 0) {
+          fs.rmdirSync(tDir);
+        }
+      } catch (_) {}
     }
     invalidateDirSizeCache();
     saveCacheManifest();
@@ -991,6 +1003,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (resolved !== dlBase && !resolved.startsWith(dlBase + path.sep)) return null;
         const st = fs.statSync(resolved);
         if (!st.isFile() || st.size <= 0) return null;
+        if (entry.completed && !isDiskFileTrulyComplete(resolved, entry.length || st.size, null, true)) return null;
         return {
           torrent: null,
           file: {

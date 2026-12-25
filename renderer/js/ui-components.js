@@ -64,6 +64,36 @@
         if (mainClear) mainClear.click();
       });
     }
+
+    const sPriv = document.getElementById('settingsPrivateModeBtn');
+    const origPriv = document.getElementById('privateModeBtn');
+    const syncPrivLabel = () => {
+      if (!sPriv) return;
+      const isOn = Boolean(typeof state !== 'undefined' && state.privateMode);
+      sPriv.textContent = isOn ? 'Ativo' : 'Desativado';
+      sPriv.classList.toggle('ms-btn-accent', isOn);
+    };
+    if (sPriv && origPriv && !sPriv.dataset.bound) {
+      sPriv.dataset.bound = '1';
+      syncPrivLabel();
+      sPriv.addEventListener('click', () => {
+        origPriv.click();
+        setTimeout(syncPrivLabel, 20);
+      });
+      origPriv.addEventListener('click', () => setTimeout(syncPrivLabel, 20));
+    }
+
+    const sPol = document.getElementById('settingsCacheExitPolicySelect');
+    const origPol = document.getElementById('cacheExitPolicySelect');
+    if (sPol && origPol && !sPol.dataset.bound) {
+      sPol.dataset.bound = '1';
+      sPol.value = origPol.value || 'continue';
+      sPol.addEventListener('change', () => {
+        origPol.value = sPol.value;
+        origPol.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      origPol.addEventListener('change', () => { sPol.value = origPol.value; });
+    }
   }
 
   window.applyEditorialTheme = applyEditorialTheme;

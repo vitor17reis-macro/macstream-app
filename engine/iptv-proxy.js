@@ -184,9 +184,11 @@ function createIptvHandler({
           '-rw_timeout', '12000000',
           '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4'
         ]),
+        '-err_detect', 'ignore_err',
         '-fflags', '+genpts+discardcorrupt+nobuffer',
         '-flags', 'low_delay',
-        '-probesize', '2M', '-analyzeduration', '2500000',
+        '-probesize', '4M', '-analyzeduration', '4000000',
+        ...(pipeFromStream ? ['-f', 'mpegts'] : []),
         '-i', sourceArg,
         '-map', '0:v:0', '-map', '0:a:0?',
         '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ac', '2',

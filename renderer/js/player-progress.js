@@ -172,10 +172,12 @@
       }
 
       async function jumpToEpisode(delta) {
+        const myJump = (state._jumpToken = (state._jumpToken || 0) + 1);
         clearInterval(state.upNextTimer);
         el.upNextEpisodeCard.classList.add('hidden');
         const ctx = state.playingContext;
         if (!ctx || ctx.item.type !== 'series') return;
+        saveCurrentPlaybackProgress();
 
         // Feedback visual imediato ao clicar (antes de qualquer pedido de rede)
         el.playerLoadingOverlay.classList.remove('hidden');
@@ -183,6 +185,7 @@
         el.playerLoadingSub.textContent = 'A consultar a lista de episódios';
 
         const map = await getSeriesEpisodesMap(ctx.item);
+        if (myJump !== state._jumpToken) return;
         const target = computeAdjacentEpisode(ctx, delta, map);
         if (!target) {
           el.playerLoadingOverlay.classList.add('hidden');
@@ -204,6 +207,7 @@
       }
 
       async function playEpisodeTarget(ctx, target) {
+        const myTargetTok = (state._jumpToken = (state._jumpToken || 0) + 1);
         clearInterval(state.upNextTimer);
         el.upNextEpisodeCard.classList.add('hidden');
         const epPanel = document.getElementById('playerEpisodesPanel');
@@ -223,6 +227,7 @@
           const otherTitles = ((sMap && sMap[target.season]) || []).filter(e => e.episode !== target.episode).map(e => e.title);
           pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl), target.title, otherTitles);
         }
+        if (myTargetTok !== state._jumpToken) return;
         if (!pick) {
           el.playerLoadingOverlay.classList.add('hidden');
           showToast(`Nenhuma fonte encontrada para ${label}.`);

@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld('macstreamApp', {
   icloudRestoreBackup: () => ipcRenderer.invoke('icloud-restore-backup'),
   encryptSecret: (s) => ipcRenderer.sendSync('secret-encrypt', String(s || '')),
   decryptSecret: (s) => ipcRenderer.sendSync('secret-decrypt', String(s || '')),
-  saveUserStateSync: (payloadStr) => ipcRenderer.sendSync('save-user-state-sync', String(payloadStr || ''))
+  saveUserStateSync: (payloadStr) => ipcRenderer.sendSync('save-user-state-sync', String(payloadStr || '')),
+  onEngineStatus: (cb) => { if (typeof cb === 'function') ipcRenderer.on('engine-status', (_, d) => cb(d)); }
 });

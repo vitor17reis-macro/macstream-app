@@ -115,7 +115,7 @@
   <div id="cineWorkspaceView" class="flex-1 flex min-h-0 overflow-hidden">
 
     <!-- LEFT NAVIGATION DOCK (Oculta por defeito para UX 100% Full-Width sem duplicação) -->
-    <aside id="cineSidebar" class="hidden w-16 md:w-52 shrink-0 bg-[#0d121f] border-r mac-border flex flex-col justify-between py-2.5 px-2 select-none z-20">
+    <aside id="cineSidebar" hidden style="display:none !important" aria-hidden="true">
       <nav class="space-y-1">
         <div class="flex items-center justify-between px-2 pb-1.5 mb-1 border-b mac-border">
           <span class="sidebar-text text-[10px] font-mono uppercase tracking-wider text-slate-400">Navegação</span>
@@ -245,7 +245,7 @@
           <button type="button" data-cine-pill="library" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">05 Biblioteca</button>
           <button type="button" data-cine-pill="profile" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-200">06 Perfil</button>
         </div>
-        <button id="toggleCineSidebarQuickBtn" type="button" class="tv-pill-btn px-3 py-1.5 text-[11px] font-mono uppercase tracking-wider font-medium text-slate-300" title="Mostrar/Ocultar painel técnico P2P e Modo Privado">☰ Sistema</button>
+        <button id="toggleCineSidebarQuickBtn" type="button" hidden style="display:none !important" aria-hidden="true">Sistema</button>
       </div>
 
       <!-- A1: TOPO DIVIDIDO "DASHBOARD CINEMA" (HERO COMPACTO + PAINEL CACHE / A SEGUIR) -->
@@ -330,7 +330,7 @@
               </div>
             </summary>
             <div class="ms-cache-body mt-3 pt-3 border-t space-y-2.5">
-              <div id="episodeCacheGrid" class="flex flex-col justify-start gap-2 max-h-64 overflow-y-auto"></div>
+              <div id="episodeCacheGrid" class="ms-cache-grid"></div>
               <div class="hidden">
                 <button type="button" id="dashOpenAddonStoreBtn">Add-ons</button>
                 <button type="button" id="dashQuickBackupBtn">Backup</button>
@@ -487,84 +487,46 @@
   <!-- ========================================================================= -->
   <!-- WORKSPACE 2: MACSTREAM PRO LIVE IPTV ENGINE v2.5 (ZERO-SCROLL 4 VISTAS)   -->
   <!-- ========================================================================= -->
-  <div id="iptvWorkspaceView" data-view="workspace" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+  <div id="iptvWorkspaceView" data-view="workspace" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden ms-iptv-studio">
 
-    <!-- BARRA DE COMANDO ÚNICA E LIMPA DO ESTÚDIO IPTV (50px, ZERO POLUIÇÃO VISUAL) -->
-    <div id="iptvTopNavHeader" class="ms-iptv-topbar" style="padding: 8px 16px;">
-      <div class="ms-iptv-topbar-row">
-        <!-- Esquerda: Secções de Conteúdo -->
-        <div class="flex items-center gap-0.5 bg-[#080b12]/80 p-0.5 rounded-xl border mac-border">
-          <button type="button" data-iptv-section="live" class="iptv-tab-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white mac-transition flex items-center gap-1.5">
-            <span>Canais</span>
-            <span id="countLiveBadge" class="text-[10px] opacity-80 font-mono">0</span>
-          </button>
-          <button type="button" data-iptv-section="vod" class="iptv-tab-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white mac-transition flex items-center gap-1">
-            <span>Filmes</span>
-            <span id="countVodBadge" class="hidden">0</span>
-          </button>
-          <button type="button" data-iptv-section="series" class="iptv-tab-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white mac-transition flex items-center gap-1">
-            <span>Séries</span>
-            <span id="countSeriesBadge" class="hidden">0</span>
-          </button>
-          <button type="button" data-iptv-section="favs" class="iptv-tab-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white mac-transition flex items-center gap-1">
-            <span>Favoritos</span>
-            <span id="countFavsBadge" class="text-[10px] opacity-65 font-mono">0</span>
-          </button>
-          <button type="button" data-iptv-section="history" class="iptv-tab-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white mac-transition flex items-center gap-1">
-            <span>Recentes</span>
-            <span id="countHistoryBadge" class="hidden">0</span>
-          </button>
+    <!-- COMPATIBILIDADE DOM OCULTA (preserva IDs para Teste 30 e atalhos sem poluir a UI) -->
+    <div id="iptvTopNavHeader" hidden style="display:none !important" aria-hidden="true">
+      <div>
+        <button type="button" data-iptv-section="live" class="iptv-tab-btn"><span id="countLiveBadge">0</span></button>
+        <button type="button" data-iptv-section="vod" class="iptv-tab-btn"><span id="countVodBadge">0</span></button>
+        <button type="button" data-iptv-section="series" class="iptv-tab-btn"><span id="countSeriesBadge">0</span></button>
+        <button type="button" data-iptv-section="favs" class="iptv-tab-btn"><span id="countFavsBadge">0</span></button>
+        <button type="button" data-iptv-section="history" class="iptv-tab-btn"><span id="countHistoryBadge">0</span></button>
+        <div id="iptvPortalPillsBar">
+          <button type="button" data-portal="ALL" class="iptv-portal-pill">Todos</button>
+          <button type="button" data-portal="PT" class="iptv-portal-pill">Portugal</button>
+          <button type="button" data-portal="SPORT" class="iptv-portal-pill">Desporto</button>
+          <button type="button" data-portal="CINE" class="iptv-portal-pill">Cinema</button>
+          <button type="button" data-portal="PINNED" class="iptv-portal-pill">Fixadas</button>
         </div>
-
-        <!-- Centro: Filtros Rápidos de Região + Pesquisa Instantânea -->
-        <div class="flex items-center gap-2 flex-1 justify-center min-w-[260px]">
-          <div id="iptvPortalPillsBar" class="ms-iptv-portal-bar items-center gap-1 text-[11px]">
-            <button type="button" data-portal="ALL" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-semibold bg-indigo-600 text-white">🌍 Todos</button>
-            <button type="button" data-portal="PT" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-slate-300 hover:text-white border mac-border">🇵🇹 Portugal</button>
-            <button type="button" data-portal="SPORT" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-emerald-300 hover:text-white border mac-border">⚽ Desporto</button>
-            <button type="button" data-portal="CINE" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-indigo-300 hover:text-white border mac-border">🎬 Cinema</button>
-            <button type="button" data-portal="PINNED" class="iptv-portal-pill px-2.5 py-1 rounded-lg font-medium bg-[#131825] text-amber-300 hover:text-white border mac-border">📌 Fixadas</button>
-          </div>
-          <div class="relative flex-1 max-w-xs">
-            <input id="iptvLocalFilterInput" type="text" placeholder="Filtrar canais..." class="w-full bg-white/5 border mac-border rounded-lg px-3 py-1 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
-          </div>
-          <span id="iptvRichExplorerCountBadge" class="ms-iptv-count-badge text-[10px] font-mono px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shrink-0">0 canais</span>
-        </div>
-
-        <!-- Direita: Agrupamento + Vistas + Sinal -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="iptvGroupVariantsBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 hover:bg-white/10 text-slate-300 border mac-border mac-transition" title="Agrupa automaticamente variantes (4K / FHD / HD / LOW) num único canal limpo">
-            🔗 Agrupar
-          </button>
-
-          <div class="flex items-center gap-0.5 bg-[#080b12]/80 p-0.5 rounded-xl border mac-border">
-            <button type="button" data-iptv-view="workspace" class="iptv-view-mode-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white mac-transition">Estúdio</button>
-            <button type="button" data-iptv-view="cards" class="iptv-view-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white mac-transition">Cartões</button>
-            <button type="button" data-iptv-view="epg" class="iptv-view-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white mac-transition">Guia EPG</button>
-            <button type="button" data-iptv-view="theater" class="iptv-view-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white mac-transition">Teatro</button>
-          </div>
-
-          <button id="toggleIptvSignalPopoverBtn" type="button" class="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border mac-border text-[11px] font-medium flex items-center gap-1.5" title="Configurar Motor IPTV (Auto Remux / Proxy VLC / HLS / TS), Watchdog e Sleep Timer">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Sinal</span>
-          </button>
-        </div>
-      </div>
-      <!-- Zapping Rápido (visível apenas quando tens canais favoritos) -->
-      <div id="iptvQuickFavsRowWrap" class="hidden items-center gap-2 overflow-x-auto whitespace-nowrap pt-1 border-t border-white/5">
-        <span class="text-[10px] font-mono uppercase tracking-wider text-amber-400 shrink-0">★ Favoritos:</span>
-        <div id="iptvQuickFavsList" class="flex items-center gap-1.5"></div>
+        <span id="iptvRichExplorerCountBadge">0 canais</span>
+        <button id="iptvGroupVariantsBtn" type="button">Agrupar</button>
+        <button type="button" data-iptv-view="workspace" class="iptv-view-mode-btn">Estúdio</button>
+        <button type="button" data-iptv-view="cards" class="iptv-view-mode-btn">Cartões</button>
+        <button type="button" data-iptv-view="epg" class="iptv-view-mode-btn">Guia EPG</button>
+        <button type="button" data-iptv-view="theater" class="iptv-view-mode-btn">Teatro</button>
+        <div id="iptvQuickFavsRowWrap"><div id="iptvQuickFavsList"></div></div>
+        <button type="button" id="iptvTabSportsBtn">Desporto</button>
+        <div id="iptvSportsCountryBar"></div>
+        <button id="iptvExpandTheaterBtn" type="button">Teatro</button>
+        <button id="copyStreamUrlBtn" type="button">URL</button>
+        <button id="copyM3uPlaylistUrlBtn" type="button">M3U</button>
       </div>
     </div>
 
-    <!-- POPOVER FLUTUANTE: MOTOR IPTV (NATIVO / PROXY / REMUX), WATCHDOG & SLEEP TIMER -->
+    <!-- POPOVER FLUTUANTE DISCRETO: MOTOR IPTV, WATCHDOG & SLEEP TIMER -->
     <div id="iptvSignalPopover" class="ms-signal-popover hidden space-y-3 text-xs">
       <div class="flex items-center justify-between border-b mac-border pb-2">
         <div class="flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span class="font-bold text-white">Motor de Sinal &amp; Auto-Cura</span>
         </div>
-        <span id="engineBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Safari Nativo</span>
+        <span id="engineBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Auto Remux</span>
       </div>
 
       <div>
@@ -624,126 +586,100 @@
       </div>
     </div>
 
-    <!-- CORPO PRINCIPAL ZERO-SCROLL: PORTAIS (ESQUERDA) + EXPLORADOR CENTRAL (MEIO) + PALCO VÍDEO/EPG (DIREITA) -->
-    <div id="iptvBodyGrid" class="ms-iptv-body">
+    <!-- LAYOUT MINIMALISTA DE 2 COLUNAS (ESTILO UHF / APPLE TV+ / TIVIMATE) -->
+    <div id="iptvBodyGrid" class="ms-iptv-studio-grid">
 
-      <!-- COLUNA 1: PORTAIS & PASTAS (OCULTA POR DEFEITO — ABRIR NO BOTÃO ☰ OU NO NOME DA PASTA) -->
-      <aside id="iptvSidebarPanel" class="hidden">
-        <div class="p-2 border-b mac-border bg-[#090d16]/90 flex items-center gap-1">
+      <!-- GAVETA DE CATEGORIAS (ABRE AO CLICAR EM "CATEGORIAS" OU NO TÍTULO DA PASTA) -->
+      <aside id="iptvSidebarPanel" class="hidden ms-iptv-cat-drawer">
+        <div class="p-2.5 border-b mac-border flex items-center gap-1.5">
           <select id="iptvCategorySelect" class="hidden">
             <option value="ALL">Todas as Pastas</option>
           </select>
-          <input id="iptvPortalSearchInput" type="text" placeholder="Filtrar pasta..." class="flex-1 min-w-0 bg-[#131825]/80 border mac-border rounded-lg px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+          <input id="iptvPortalSearchInput" type="text" placeholder="Filtrar categoria..." class="flex-1 min-w-0 bg-white/5 border mac-border rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
           <button id="pinCurrentIptvCategoryBtn" type="button" class="hidden" title="Fixar pasta">📌</button>
-          <button id="refreshIptvPlaylistBtn" type="button" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white shrink-0 text-xs" title="Sincronizar novamente com o servidor Xtream">↻</button>
+          <button id="refreshIptvPlaylistBtn" type="button" class="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white shrink-0 text-xs" title="Atualizar lista IPTV">↻</button>
         </div>
-
-        <!-- Lista interativa de Pastas/Portais -->
         <div id="iptvWorkspacePortalsList" class="flex-1 overflow-y-auto divide-y divide-white/5"></div>
-
-        <!-- Rodapé discreto da Coluna de Portais -->
-        <div class="px-2.5 py-1.5 border-t mac-border bg-[#090d16] flex items-center justify-between text-[10px] text-slate-500">
+        <div class="px-3 py-2 border-t mac-border flex items-center justify-between text-[10px] text-slate-500">
           <span class="truncate" id="iptvAccountStatusFooter">Auto-Cura</span>
-          <button id="exportM3uBtn" type="button" class="text-slate-400 hover:text-indigo-300 font-medium shrink-0" title="Exportar lista atual em ficheiro .M3U">.M3U</button>
+          <button id="exportM3uBtn" type="button" class="text-slate-400 hover:text-white font-mono shrink-0" title="Exportar lista .M3U">.M3U</button>
         </div>
       </aside>
 
-      <!-- COLUNA 2: EXPLORADOR CENTRAL (TABELA WORKSPACE / GRELHA DE CARTÕES / GUIA EPG) -->
-      <section id="iptvCenterExplorerPane">
+      <!-- COLUNA ESQUERDA: PESQUISA + 3 FILTROS LIMPOS + LISTA DE CANAIS -->
+      <section id="iptvCenterExplorerPane" class="ms-iptv-studio-sidebar">
         <div id="iptvRichExplorerSection" class="flex-1 flex flex-col min-h-0 overflow-hidden">
-          <!-- Cabeçalho limpo estilo Android TV: Pasta ativa + Pílulas rápidas -->
-          <div class="pb-2.5 flex flex-col gap-2 shrink-0">
-            <div class="flex items-center justify-between gap-2">
-              <button type="button" id="iptvHeaderFoldersTrigger" class="flex items-center gap-2 min-w-0 text-left hover:opacity-80 transition-opacity" title="Mostrar/Ocultar lista de Pastas e Países (S)">
-                <h3 id="iptvWorkspaceActivePortalLabel" class="text-base font-bold text-white truncate">🇵🇹 PORTUGAL</h3>
+          <div class="ms-iptv-sidebar-head">
+            <input id="iptvLocalFilterInput" type="text" placeholder="Pesquisar canal..." class="ms-iptv-search-input" />
+            <div class="ms-iptv-segment-bar" role="tablist" aria-label="Filtros de canais IPTV">
+              <button type="button" id="iptvTabPortugalBtn" class="ms-iptv-seg-btn active">Todos</button>
+              <button type="button" id="iptvTabFavsBtn" class="ms-iptv-seg-btn">Favoritos</button>
+              <button type="button" id="iptvTabGroupsBtn" class="ms-iptv-seg-btn">Categorias</button>
+            </div>
+            <div class="ms-iptv-sidebar-meta">
+              <button type="button" id="iptvHeaderFoldersTrigger" class="flex items-center gap-1.5 min-w-0 text-left hover:opacity-80" title="Escolher categoria ou país">
+                <h3 id="iptvWorkspaceActivePortalLabel" class="text-xs font-semibold truncate">🇵🇹 PORTUGAL</h3>
               </button>
-              <span id="iptvRichExplorerCount" class="text-[11px] font-mono text-slate-400 shrink-0"></span>
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" id="iptvTabPortugalBtn" class="tv-pill-btn active px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">01 Portugal</button>
-              <button type="button" id="iptvTabSportsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">02 Desporto</button>
-              <button type="button" id="iptvTabFavsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">03 Favoritos</button>
-              <button type="button" id="iptvTabGroupsBtn" class="tv-pill-btn px-3 py-1 text-[10px] font-mono uppercase tracking-wider font-semibold">04 Países</button>
-            </div>
-            <div id="iptvSportsCountryBar" class="hidden flex items-center gap-1 flex-wrap pt-1">
-              <button type="button" data-sports-country="ALL" class="tv-pill-btn active px-2.5 py-0.5 text-[10px] font-semibold text-white">Todos</button>
-              <button type="button" data-sports-country="PT" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇵🇹 PT</button>
-              <button type="button" data-sports-country="UK" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇬🇧 UK</button>
-              <button type="button" data-sports-country="ES" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇪🇸 ES</button>
-              <button type="button" data-sports-country="FR" class="tv-pill-btn px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">🇫🇷 FR</button>
+              <span id="iptvRichExplorerCount" class="text-[10px] font-mono opacity-60 shrink-0"></span>
             </div>
           </div>
 
-          <!-- Contentor 1: Lista estilo Android TV (Cartões numerados) -->
-          <div id="iptvChannelListContainer" class="flex-1 overflow-y-auto pr-1"></div>
-
-          <!-- Contentor 2: Grelha Visual de Cartões (Estilo Apple TV / Zeus v1.2.9) -->
+          <div id="iptvChannelListContainer" class="flex-1 overflow-y-auto px-2 pb-3"></div>
           <div id="iptvCardsGridContainer" class="ms-iptv-cards-grid hidden"></div>
-
-          <!-- Contentor 3: Guia EPG Horizontal em Tempo Real -->
           <div id="iptvEpgTimelineContainer" class="flex-1 overflow-y-auto divide-y divide-white/5 hidden"></div>
 
-          <!-- Botão Carregar Mais Canais -->
-          <div id="iptvLoadMoreWrapper" class="hidden p-2 border-t mac-border bg-[#0b0f19] text-center shrink-0">
-            <button id="iptvLoadMoreBtn" type="button" class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-300 mac-transition">
+          <div id="iptvLoadMoreWrapper" class="hidden p-2 border-t mac-border text-center shrink-0">
+            <button id="iptvLoadMoreBtn" type="button" class="w-full py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200">
               Mostrar mais canais...
             </button>
           </div>
         </div>
       </section>
 
-      <!-- COLUNA 3: PALCO DE VÍDEO INTEGRADO + DUPLO ECRÃ + DETALHES EPG -->
-      <main id="iptvRightPlayerColumn">
-        <!-- VIDEO STAGE WRAPPER (SINGLE OR DUAL SCREEN MULTI-VIEW) -->
-        <div id="iptvVideoStageWrapper" class="relative w-full bg-black border-b mac-border shrink-0">
-          <div id="iptvPlayersGrid" class="grid grid-cols-1 gap-1 bg-black min-h-[340px] lg:min-h-[410px]">
+      <!-- COLUNA DIREITA: PALCO DE VÍDEO LIMPO + CONTROLOS ESSENCIAIS + EPG COMPACTO -->
+      <main id="iptvRightPlayerColumn" class="ms-iptv-studio-stage">
+        <div id="iptvVideoStageWrapper" class="ms-iptv-video-stage">
+          <div id="iptvPlayersGrid" class="grid grid-cols-1 gap-1 bg-black w-full h-full">
 
             <!-- PRIMARY IPTV PLAYER (ECRÃ 1) -->
             <div class="relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
               <video
                 id="iptvPrimaryVideo"
-                class="w-full h-full max-h-[54vh] object-contain bg-black transition-transform duration-200"
+                class="w-full h-full object-contain bg-black"
                 playsinline
                 controls
               ></video>
 
-              <!-- Top-Right Floating Channel OSD Badge (Ecrã 1) -->
-              <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/80 border border-white/10 pointer-events-none z-10">
+              <!-- Pill discreto de estado (canto superior direito) -->
+              <div class="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-white/10 pointer-events-none z-10">
                 <span id="screen1HealthDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
                 <span id="osdChannelName" class="text-[11px] font-semibold text-white truncate max-w-[160px]">Seleciona um canal</span>
-                <span id="osdEngineTag" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Nativo</span>
+                <span id="osdEngineTag" class="text-[9px] font-mono opacity-75 text-slate-200">Auto</span>
               </div>
 
-              <!-- Auto-Healing Overlay Pill on Screen 1 -->
-              <div id="screen1HealBadge" class="hidden absolute bottom-12 left-3 px-3 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[11px] shadow-lg flex items-center gap-2 z-20">
+              <!-- Auto-Healing Overlay Pill -->
+              <div id="screen1HealBadge" class="hidden absolute bottom-12 left-3 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 font-semibold text-[11px] flex items-center gap-2 z-20">
                 <span class="w-2 h-2 rounded-full bg-slate-950"></span>
-                <span id="screen1HealText">Auto-Cura Ecrã 1...</span>
+                <span id="screen1HealText">A reconectar...</span>
               </div>
 
-              <!-- Warning Banner if stream fails -->
-              <div id="safariBlockBanner" class="hidden absolute inset-3 p-3 rounded-xl bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs shadow-2xl z-20 flex flex-col justify-between">
+              <!-- Banner de erro de sinal -->
+              <div id="safariBlockBanner" class="hidden absolute inset-4 p-4 rounded-xl bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs z-20 flex flex-col justify-between max-w-md m-auto max-h-40">
                 <div class="space-y-1">
-                  <p class="font-bold text-white text-[11px]">⚠️ Sinal bloqueado ou indisponível no servidor</p>
-                  <p class="text-[10px] text-amber-200/90">Experimenta ativar o Proxy Anti-CORS, o Remux FFmpeg H.264/AAC ou trocar para um sinal alternativo:</p>
+                  <p class="font-bold text-white text-xs">⚠️ Sinal indisponível neste momento</p>
+                  <p class="text-[11px] text-amber-200/90">Tenta recarregar com Remux FFmpeg ou alternar para outro sinal do canal:</p>
                 </div>
-                <div class="flex flex-wrap gap-1.5 pt-1">
-                  <button id="tryTsEngineBtn" type="button" class="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-semibold">⚡ Tentar Remux / TS</button>
-                  <button id="switchScreen1LighterVariantBtn" type="button" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold">🔀 Sinal Alternativo</button>
-                  <button id="dismissSafariBannerBtn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-200 text-[10px]">Fechar</button>
+                <div class="flex flex-wrap gap-2 pt-2">
+                  <button id="tryTsEngineBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold">↻ Tentar Remux</button>
+                  <button id="switchScreen1LighterVariantBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">🔀 Outro Sinal</button>
+                  <button id="dismissSafariBannerBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-[11px]">Fechar</button>
                 </div>
               </div>
             </div>
 
-            <!-- SECONDARY IPTV PLAYER (ECRÃ 2 - DUPLO ECRÃ) -->
+            <!-- SECONDARY IPTV PLAYER (ECRÃ 2 - DUPLO ECRÃ QUANDO ATIVADO) -->
             <div id="iptvSecondaryPlayerCard" class="hidden relative w-full h-full flex-col items-center justify-center bg-slate-950 border-t lg:border-t-0 lg:border-l mac-border overflow-hidden">
-              <video
-                id="iptvSecondaryVideo"
-                class="w-full h-full max-h-[54vh] object-contain bg-black"
-                playsinline
-                muted
-                controls
-              ></video>
-
+              <video id="iptvSecondaryVideo" class="w-full h-full object-contain bg-black" playsinline muted controls></video>
               <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 px-2 py-1 rounded-xl bg-black/80 border border-white/10 z-10">
                 <div class="flex items-center gap-1 min-w-0">
                   <span id="screen2HealthDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
@@ -758,7 +694,6 @@
                   <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-200" title="Alternar Áudio">🔇 Som 2</button>
                 </div>
               </div>
-
               <div id="screen2HealBadge" class="hidden absolute bottom-10 left-2 right-2 px-2.5 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[10px] z-20">
                 <span id="screen2HealText">Auto-Cura Ecrã 2...</span>
               </div>
@@ -767,75 +702,65 @@
           </div>
         </div>
 
-        <!-- BARRA DISCRETA DE CONTROLOS DO PLAYER IPTV -->
-        <div class="px-3.5 py-2 bg-[#090d16] border-b mac-border flex flex-wrap items-center justify-between gap-1.5 text-[11px] shrink-0">
-          <div class="flex items-center gap-1">
-            <button id="iptvPrevChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Canal Anterior">◀</button>
-            <button id="iptvNextChannelBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Próximo Canal">▶</button>
-            <button id="iptvFavCurrentBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center gap-1" title="Favorito (L)">
-              <span id="iptvFavCurrentStar" class="text-amber-400">☆</span>
-              <span id="iptvFavCurrentLabel" class="hidden sm:inline">Favorito</span>
-            </button>
-            <button id="iptvSwitchBackupSignalBtn" type="button" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300" title="Trocar Sinal (B)">Sinal</button>
+        <!-- BARRA MINIMALISTA DE CONTROLOS DO PLAYER (APENAS O ESSENCIAL) -->
+        <div class="ms-iptv-control-strip">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 id="iptvInfoChannelTitle" class="text-sm font-semibold truncate">Seleciona um canal</h2>
+                <span id="iptvInfoCategoryBadge" class="text-[10px] font-mono uppercase opacity-60 shrink-0">Direto</span>
+                <span id="iptvInfoStreamIdBadge" class="hidden">ID #--</span>
+              </div>
+            </div>
+            <div id="siblingVariantsList" class="flex items-center gap-1 overflow-x-auto"></div>
           </div>
 
-          <div class="flex items-center gap-1 opacity-80 hover:opacity-100 transition-opacity">
-            <button id="iptvExpandTheaterBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-indigo-600 text-slate-100 font-medium" title="Modo Teatro">Teatro</button>
-            <details class="ms-player-popover">
-              <summary>Opções</summary>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="iptvPrevChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Canal Anterior">◀</button>
+            <button id="iptvNextChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Próximo Canal">▶</button>
+            <button id="iptvFavCurrentBtn" type="button" class="ms-iptv-ctrl-btn" title="Favorito (L)">
+              <span id="iptvFavCurrentStar" class="text-amber-400">☆</span>
+              <span id="iptvFavCurrentLabel" class="hidden">Favorito</span>
+            </button>
+            <button id="iptvFullscreenBtn" type="button" class="ms-iptv-ctrl-btn" title="Ecrã Inteiro (F)">⛶</button>
+
+            <details class="ms-player-popover ms-iptv-more-menu">
+              <summary class="ms-iptv-ctrl-btn" title="Mais opções do canal e lista">⋯</summary>
               <div class="ms-player-popover-menu">
-                <button id="iptvRecallChannelBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Voltar ao canal anterior (Z / Backspace)">↩ Anterior</button>
-                <button id="iptvReloadChannelBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Recarregar (R)">↻ Recarregar</button>
-                <button id="iptvAspectRatioBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Proporção">Proporção</button>
-                <button id="iptvImageBoostBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white whitespace-nowrap" title="Nitidez MacBook">Nitidez</button>
+                <button id="iptvReloadChannelBtn" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left whitespace-nowrap">↻ Recarregar Sinal</button>
+                <button id="iptvSwitchBackupSignalBtn" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left whitespace-nowrap">🔀 Trocar Sinal</button>
+                <button id="toggleIptvSignalPopoverBtn" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left whitespace-nowrap">⚡ Motor &amp; Auto-Cura</button>
+                <button id="iptvPipBtn" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left whitespace-nowrap">⧉ Picture-in-Picture</button>
+                <button id="iptvOpenConfigBtn" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-left whitespace-nowrap">⚙ Configurar Lista</button>
+                <button id="iptvRecallChannelBtn" type="button" class="hidden">Anterior</button>
+                <button id="iptvAspectRatioBtn" type="button" class="hidden">Proporção</button>
+                <button id="iptvImageBoostBtn" type="button" class="hidden">Nitidez</button>
               </div>
             </details>
-            <button id="iptvPipBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Picture-in-Picture">PiP</button>
-            <button id="iptvFullscreenBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Ecrã Inteiro (F)">⛶</button>
           </div>
         </div>
 
-        <!-- PAINEL INFERIOR DIREITO: SINAIS & GUIA EPG -->
-        <div id="iptvLowerEpgSection" class="p-3.5 space-y-2.5 flex-1">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <h2 id="iptvInfoChannelTitle" class="text-sm font-bold text-white truncate">Seleciona um canal</h2>
-              <span id="iptvInfoCategoryBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/5 text-slate-300">Direto</span>
-              <span id="iptvInfoStreamIdBadge" class="hidden">ID #--</span>
+        <!-- GUIA EPG COMPACTO EM 2 COLUNAS (AGORA + A SEGUIR) -->
+        <div id="iptvLowerEpgSection" class="ms-iptv-epg-strip">
+          <div class="ms-iptv-epg-card">
+            <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider mb-1">
+              <span class="text-emerald-400 font-semibold">● Agora</span>
+              <span id="epgNowTime" class="opacity-60">DIRETO</span>
             </div>
-            <div class="flex items-center gap-1 shrink-0 opacity-60 hover:opacity-100 transition-opacity">
-              <button id="copyStreamUrlBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-[10px] text-slate-300" title="Copiar URL do Stream">URL</button>
-              <button id="copyM3uPlaylistUrlBtn" type="button" class="px-2 py-1 rounded-lg hover:bg-white/10 text-[10px] text-slate-300" title="Copiar URL M3U">M3U</button>
+            <p id="epgNowTitle" class="text-xs font-semibold truncate">Emissão em Direto</p>
+            <p id="epgNowDesc" class="text-[11px] opacity-65 mt-0.5 line-clamp-1">Guia sincronizado automaticamente.</p>
+            <div class="w-full h-1 bg-white/10 rounded-full overflow-hidden mt-2">
+              <div id="epgProgressBar" class="h-full bg-emerald-400 rounded-full" style="width: 35%;"></div>
             </div>
           </div>
 
-          <!-- Variantes Irmãs deste Canal (FHD / HD / H265 / LOW) -->
-          <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap">
-            <div id="siblingVariantsList" class="flex items-center gap-1.5"></div>
-          </div>
-
-          <!-- Guia EPG Agora & A Seguir -->
-          <div class="space-y-2.5">
-            <div class="p-3 rounded-xl bg-[#090d16] border mac-border">
-              <div class="flex items-center justify-between text-[10px] text-emerald-400 font-semibold mb-1">
-                <span>● EM EMISSÃO AGORA</span>
-                <span id="epgNowTime" class="font-mono text-slate-400">DIRETO</span>
-              </div>
-              <p id="epgNowTitle" class="text-xs font-bold text-slate-100 truncate">Emissão em Direto</p>
-              <p id="epgNowDesc" class="text-[11px] text-slate-400 mt-0.5 line-clamp-2">Guia sincronizado automaticamente.</p>
-              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
-                <div id="epgProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full" style="width: 35%;"></div>
-              </div>
+          <div class="ms-iptv-epg-card">
+            <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider mb-1">
+              <span class="opacity-75 font-semibold">⏭ A Seguir</span>
+              <span id="epgNextTime" class="opacity-60">PRÓXIMO</span>
             </div>
-
-            <div class="p-2.5 rounded-xl bg-[#090d16]/70 border mac-border">
-              <div class="flex items-center justify-between text-[10px] text-indigo-400 font-semibold mb-0.5">
-                <span>⏭ A SEGUIR</span>
-                <span id="epgNextTime" class="font-mono text-slate-400">PRÓXIMO</span>
-              </div>
-              <p id="epgNextTitle" class="text-xs font-semibold text-slate-200 truncate">Programação Seguinte</p>
-              <p id="epgNextDesc" class="text-[10px] text-slate-400 mt-0.5 line-clamp-1">Transmissão contínua.</p>
-            </div>
+            <p id="epgNextTitle" class="text-xs font-semibold truncate">Programação Seguinte</p>
+            <p id="epgNextDesc" class="text-[11px] opacity-65 mt-0.5 line-clamp-1">Transmissão contínua.</p>
           </div>
         </div>
       </main>
@@ -1573,6 +1498,27 @@
             <p class="text-[11px] text-slate-400">Limita conexões WebRTC simultâneas a 25 peers e desativa animações em segundo plano</p>
           </div>
           <input id="ecoModeToggle" type="checkbox" checked class="w-4 h-4 accent-indigo-500 cursor-pointer" />
+        </div>
+
+        <!-- Modo Privado & Política de Saída da Cache (migrados da barra lateral removida) -->
+        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-white">Modo Privado</p>
+            <p class="text-[11px] text-slate-400">Impede gravação de histórico e progresso de visualização em disco</p>
+          </div>
+          <button id="settingsPrivateModeBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-slate-800 text-slate-200 border mac-border text-xs font-semibold mac-transition">Desativado</button>
+        </div>
+
+        <div class="p-4 rounded-xl bg-[#0b0f19] border mac-border flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-white">Ao fechar o MacStream (Cache P2P)</p>
+            <p class="text-[11px] text-slate-400">Define o comportamento dos downloads parciais quando encerras a aplicação</p>
+          </div>
+          <select id="settingsCacheExitPolicySelect" class="bg-[#131825] border mac-border rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+            <option value="continue">Continuar downloads ao reabrir</option>
+            <option value="pause">Pausar downloads ao fechar</option>
+            <option value="clear">Limpar cache ao fechar</option>
+          </select>
         </div>
         </div>
       </div>

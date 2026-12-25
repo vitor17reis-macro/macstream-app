@@ -36,17 +36,20 @@ async function runSettingsShortcutsSuite({ page, assertNoRuntimeErrors }) {
   await themeBtn.click();
   await expect(htmlEl).toHaveAttribute('data-theme', initialTheme);
 
-  // 2. Modo Privado (ON <-> OFF) na barra lateral ☰ Sistema
-  await page.locator('#toggleCineSidebarQuickBtn').click();
-  await expect(page.locator('#cineSidebar')).toBeVisible();
-  const privBtn = page.locator('#privateModeBtn');
+  // 2. Confirmar que a barra lateral e o botão ☰ SISTEMA foram removidos e testar Modo Privado em Definições -> Sistema
+  await expect(page.locator('#cineSidebar')).toBeHidden();
+  await expect(page.locator('#toggleCineSidebarQuickBtn')).toBeHidden();
+  await page.locator('#openSettingsModalBtn').click();
+  await expect(page.locator('#settingsModal')).toBeVisible();
+  await page.locator('#settingsTabsBar button[data-settings-tab="system"]').click();
+  const privBtn = page.locator('#settingsPrivateModeBtn');
   await expect(privBtn).toBeVisible();
   await privBtn.click();
-  await expect(privBtn).toContainText('ON');
+  await expect(privBtn).toHaveText('Ativo');
   await privBtn.click();
-  await expect(privBtn).toContainText('OFF');
-  await page.locator('#toggleCineSidebarQuickBtn').click();
-  await expect(page.locator('#cineSidebar')).toBeHidden();
+  await expect(privBtn).toHaveText('Desativado');
+  await page.locator('#closeSettingsModalBtn').click();
+  await expect(page.locator('#settingsModal')).toBeHidden();
 
   // 3. Modal de Definições: editar chave SubDL fictícia + alternar Modo Eco + validar persistência após mudar de aba
   const settingsModal = page.locator('#settingsModal');

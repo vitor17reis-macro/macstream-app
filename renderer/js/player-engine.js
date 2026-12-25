@@ -9,7 +9,12 @@
           }
         } catch (e) {}
         document.getElementById('skipIntroBtn').classList.add('hidden');
+        const hadCompat = Boolean(state.compat);
         cleanupActivePlayerSession();
+        state._playerAbortCtrl = new AbortController();
+        if (hadCompat && window.macstreamApp && window.macstreamApp.engineUrl) {
+          fetch(`${window.macstreamApp.engineUrl}/stop`).catch(() => {});
+        }
         clearInterval(state.home.heroTimer);
         if (document.pictureInPictureElement === el.iptvPrimaryVideo) {
           document.exitPictureInPicture().catch(() => {});
@@ -277,16 +282,21 @@
               // acaba a conversão em tempo real e os engasgos de "a converter áudio".
               {
                 const vNow = el.cineVideoPlayer;
-                if (state.compat && !(state.compat.audio > 0) && d.remuxReady && d.mp4Url && vNow && !vNow.seeking && vNow.readyState >= 2 && !state._mp4SwitchDone) {
+                if (token === state.playToken && state.compat && !(state.compat.audio > 0) && d.remuxReady && d.mp4Url && vNow && !vNow.seeking && vNow.readyState >= 2 && !state._mp4SwitchDone) {
                   state._mp4SwitchDone = true;
+                  const switchTok = state.playToken;
                   const at = typeof pbCur === 'function' ? pbCur() : ((state.compat.offset || 0) + (vNow.currentTime || 0));
                   const wasPaused = vNow.paused;
+                  const prevSubCode = state.activeSubCode;
+                  const prevSubOffset = state.activeSubOffset;
+                  if (typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
                   state.compat = null;
                   updatePlayModePillsUI('engine');
                   el.p2pEngineModeBadge.textContent = '⚡ Cache MP4 (0ms)';
+                  if (prevSubCode) { state.activeSubCode = prevSubCode; state.activeSubOffset = prevSubOffset; }
                   remountAllSubtitles();
-                  attachMediaSource(d.mp4Url, at, state.playToken);
-                  if (wasPaused) setTimeout(() => { try { el.cineVideoPlayer.pause(); } catch (e) {} }, 300);
+                  attachMediaSource(d.mp4Url, at, switchTok);
+                  if (wasPaused) setTimeout(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) {} } }, 300);
                 }
               }
               if (state.compat && d.muxStartResolved && typeof d.muxStartSec === 'number' && isFinite(d.muxStartSec)) {

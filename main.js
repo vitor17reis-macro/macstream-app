@@ -425,8 +425,19 @@ app.whenReady().then(() => {
     }
   });
 
+  let engineCrashCount = 0;
+  let engineStartedAt = 0;
+  const ENGINE_BACKOFF_MS = [600, 1500, 3000, 6000];
+  const notifyEngineStatus = (payload) => {
+    try {
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+        mainWindow.webContents.send('engine-status', payload);
+      }
+    } catch (_) {}
+  };
   const spawnEngine = () => {
     if (isQuitting) return;
+    engineStartedAt = Date.now();
     engine = utilityProcess.fork(path.join(__dirname, 'engine-process.js'), [], {
       env: {
         ...process.env,
@@ -437,17 +448,28 @@ app.whenReady().then(() => {
       },
       serviceName: 'MacStream Engine'
     });
+    if (engineCrashCount > 0) {
+      notifyEngineStatus({ status: 'restarted', attempt: engineCrashCount });
+    }
     engine.on('message', (msg) => {
       const d = msg && msg.data ? msg.data : msg;
       if (d && d.type === 'fetch-torrent' && d.hash) {
         triggerNetTorrentInject(d.hash);
       }
     });
-    engine.on('exit', () => {
-      if (!isQuitting) {
-        engine = null;
-        setTimeout(spawnEngine, 600);
+    engine.on('exit', (code) => {
+      if (isQuitting) return;
+      engine = null;
+      const uptime = Date.now() - engineStartedAt;
+      if (uptime > 30000) engineCrashCount = 0;
+      engineCrashCount += 1;
+      if (engineCrashCount > 8) {
+        notifyEngineStatus({ status: 'failed', code, attempt: engineCrashCount });
+        return;
       }
+      const delayMs = ENGINE_BACKOFF_MS[Math.min(engineCrashCount - 1, ENGINE_BACKOFF_MS.length - 1)];
+      notifyEngineStatus({ status: 'restarting', code, attempt: engineCrashCount, delayMs });
+      setTimeout(spawnEngine, delayMs);
     });
   };
   spawnEngine();

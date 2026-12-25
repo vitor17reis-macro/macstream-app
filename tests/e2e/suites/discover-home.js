@@ -31,11 +31,11 @@ async function runDiscoverHomeSuite({ page, assertNoRuntimeErrors }) {
   await expect(heroTitle).toHaveText(initialHero);
 
   // 2. Ação real CRUD: adicionar/remover o item do Hero na Biblioteca e validar persistência após mudar de aba
-  // Abrir barra lateral ☰ Sistema para validar o contador da Biblioteca
-  await page.locator('#toggleCineSidebarQuickBtn').click();
-  await expect(page.locator('#cineSidebar')).toBeVisible();
+  // Confirmar remoção visual da barra lateral e do botão ☰ SISTEMA (Prints 2 e 3)
+  await expect(page.locator('#cineSidebar')).toBeHidden();
+  await expect(page.locator('#toggleCineSidebarQuickBtn')).toBeHidden();
   const libBadge = page.locator('#dockLibraryBadge');
-  await expect(libBadge).toBeVisible();
+  await expect(libBadge).toBeAttached();
   const initialLibCount = parseInt((await libBadge.textContent()).trim(), 10);
   expect(initialLibCount).toBeGreaterThanOrEqual(2);
 
@@ -60,11 +60,9 @@ async function runDiscoverHomeSuite({ page, assertNoRuntimeErrors }) {
   await expect(page.locator('#homeTopDashboard')).toBeVisible();
   await expect(libBadge).toHaveText(String(expectedAfterToggle));
 
-  // Reverter e fechar barra lateral ☰ Sistema
+  // Reverter Biblioteca
   await heroLibBtn.click();
   await expect(libBadge).toHaveText(String(initialLibCount));
-  await page.locator('#toggleCineSidebarQuickBtn').click();
-  await expect(page.locator('#cineSidebar')).toBeHidden();
 
   // 3. Secção "Continuar a ver" hidratada a partir de user-state.json da fixture
   await expect(page.locator('#continueWatchingSection')).toBeVisible();
