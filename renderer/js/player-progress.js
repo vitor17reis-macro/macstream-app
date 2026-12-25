@@ -556,6 +556,11 @@
 
       function onPlayerTimeUpdate() {
         const v = el.cineVideoPlayer;
+        if (v && !v.paused && !v.seeking && v.readyState >= 3) {
+          clearTimeout(state.bufferStatusTimer);
+          const fBadge = document.getElementById('playerFastSeekBadge');
+          if (fBadge && !fBadge.classList.contains('hidden')) fBadge.classList.add('hidden');
+        }
         const rawCur = (state.compat ? state.compat.offset : 0) + (v.currentTime || 0);
         if (state.seekLockUntil && state.seekTarget != null) {
           if (Math.abs(rawCur - state.seekTarget) < 2.2 || Date.now() >= state.seekLockUntil) {

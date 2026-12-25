@@ -334,10 +334,13 @@
         };
         clearTimeout(state._fastSeekFallbackTimer);
         const onSeekPlaying = () => {
+          if (token !== state.playToken) return;
           clearTimeout(state._fastSeekFallbackTimer);
+          clearTimeout(state.bufferStatusTimer);
           hideBadge();
         };
-        v.addEventListener('playing', onSeekPlaying, { once: true });
+        v.oncanplay = onSeekPlaying;
+        v.onplaying = onSeekPlaying;
         v.src = newUrl;
         v.load();
         if (reqAt > 0) {

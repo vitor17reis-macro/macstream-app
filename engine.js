@@ -592,13 +592,22 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         for (const fp of set) allKeepRemux.add(fp);
       }
       for (const dirEnt of fs.readdirSync(DL_DIR, { withFileTypes: true })) {
-        if (dirEnt.isFile() && /^([a-f0-9]{40})_\d+\.remux\.mp4(\.tmp)?$/i.test(dirEnt.name)) {
-          const m = dirEnt.name.match(/^([a-f0-9]{40})_/i);
+        if (dirEnt.isFile() && /^([a-f0-9]{40})_(\d+)\.remux\.mp4(\.tmp)?$/i.test(dirEnt.name)) {
+          const m = dirEnt.name.match(/^([a-f0-9]{40})_(\d+)\.remux\.mp4(\.tmp)?$/i);
           const fh = m ? m[1].toLowerCase() : '';
+          const fIdx = m ? parseInt(m[2], 10) : 0;
+          const mKey = makeCacheKey(fh, fIdx);
+          const isTmp = Boolean(m && m[3]);
           const full = path.resolve(path.join(DL_DIR, dirEnt.name));
-          if (!allKeepRemux.has(full) && !activeHashes.has(fh)) {
-            try { fs.rmSync(full, { force: true }); removed++; } catch (e) {}
+          if (remuxProcs.has(mKey) || cacheManifest.items[mKey] || allKeepRemux.has(full) || activeHashes.has(fh)) {
+            continue;
           }
+          if (isTmp) {
+            try {
+              if ((Date.now() - fs.statSync(full).mtimeMs) < 30 * 60 * 1000) continue;
+            } catch (_) {}
+          }
+          try { fs.rmSync(full, { force: true }); removed++; } catch (e) {}
           continue;
         }
         if (!dirEnt.isDirectory() || !/^[a-f0-9]{40}$/i.test(dirEnt.name)) continue;

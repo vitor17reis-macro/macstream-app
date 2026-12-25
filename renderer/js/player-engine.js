@@ -382,6 +382,10 @@
             info.imdbId = ctx.item && ctx.item.imdbId;
             info.season = ctx.season || 1;
             info.episode = ctx.episode || 1;
+            if (!info.remuxReady && state.lastTel && state.lastTel.remuxReady && state.lastTel.mp4Url && E && state.lastTel.mp4Url.includes(`/${info.infoHash}/`)) {
+              info.remuxReady = true;
+              info.mp4Url = state.lastTel.mp4Url;
+            }
           }
           state.engineInfo = info;
           if (info && info.infoHash) {
