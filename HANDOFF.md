@@ -1,3 +1,15 @@
+# HANDOFF — MacStream v4.5.1 Otimização Auto-Remux AudioToolbox, Blindagem de RAM V8 & Polimento Visual Fino (2026-12-26)
+
+## Resumo Atual (v4.5.1 — `5ecc590`, `b9137a9`, `1b7e164` + Polimento Visual Detalhado)
+- **Proteção de `.remux.mp4.tmp` & Wait Badge (`5ecc590`):** `pruneOrphanPackFiles` protege `.remux.mp4.tmp` ativos em `remuxProcs` ou com `< 30m`, evitando apagar remuxes em curso; `#playerFastSeekBadge` oculta-se automaticamente em `timeupdate` quando o vídeo está em reprodução ativa.
+- **Blindagem de RAM V8 em *Season Packs* (`b9137a9`):** `storeCacheSlots` reduzido de `32` → `2` (baixa teto de memória em packs BluRay de ~1 GB para ~64 MB, eliminando *GC death spiral*); cache-hit `100%` não acorda o WebTorrent; preload diferido até `!tel.remuxing`.
+- **Auto-Remux Acelerado (`1b7e164`):** `aac_at` (Apple AudioToolbox nativo em macOS) em `engine.js` e `audio-probe.js`, `-moov_size 6291456` com `+faststart` numa única passagem, threads/prioridade adaptativas (`-threads 2` + `nice 10` em reprodução; `-threads 0` em *idle*) e sondagem prévia de `.mkv` para `-c:a copy` quando o áudio já é AAC/MP3.
+- **Polimento Visual Detalhado:**
+  - Corrigidos Hero (`#heroTitle` sem corte no topo), semáforos macOS nativos sem duplicação (`.ms-macos-traffic-spacer`), bolinha P2P (`#headerP2pStatusDot`), utilitários em falta (`.items-baseline`, `.font-normal`, `.opacity-*`), contraste WCAG >8:1 em badges/botões vermelhos (`--ms-accent-text`, `--ms-danger-text`), cards `Continuar a Ver` (`.ms-cw-cache-pill`, `.ms-cw-progress-track`), chevrons SVG na Cache (`.ms-cache-chevron`, `.ms-cache-group-chevron`), HUD do Player estável sem saltos nem roxo legado e `::cue` legível sobre cenas claras.
+- **Validação:** `188/188` testes OK (`72/72` `npm test`, `50/50` `test:suite50`, `58/58` `test:extra`, `8/8` `npx playwright test`), `/Applications/MacStream.app` e `dist/MacStream-4.0.0.dmg` atualizados.
+
+---
+
 # HANDOFF — MacStream v4.5.0 Uniformização Visual Total & Auditoria/Correção do Motor P2P (2026-12-25)
 
 ## Resumo Atual (v4.5.0 — Acabamento Visual 8px + 6 Blocos de Correção do Motor de Downloads)

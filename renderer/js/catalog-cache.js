@@ -289,7 +289,9 @@
           header.className = 'ms-cache-group-header';
           header.innerHTML = `
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs ms-text-accent font-mono">${isExpanded ? '▾' : '▸'}</span>
+              <span class="ms-cache-group-chevron ${isExpanded ? 'is-open' : ''}" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </span>
               <div class="min-w-0">
                 <p class="text-xs font-bold ms-text-ink truncate">${esc(first.title || first.name || 'Série em Cache')} <span class="ms-text-muted font-normal">(${groupEntries.length} eps)</span></p>
                 <p class="text-[10px] font-mono ms-text-ok truncate">${readyCount}/${groupEntries.length} prontos em disco</p>
@@ -464,27 +466,27 @@
         let list = Array.from(poolMap.values());
 
         const hub = state.activeHub || 'foryou';
-        let hubTitle = '✨ Escolhas em Destaque para Ti';
+        let hubTitle = 'Escolhas em Destaque para Ti';
         let hubSub = 'Filmes e séries adaptados ao teu perfil e tempo disponível';
 
         if (hub === 'crime') {
-          hubTitle = '🕵️ Crime, Máfia & Investigação';
+          hubTitle = 'Crime, Máfia & Investigação';
           hubSub = 'Impérios criminosos, thrillers policiais e conspirações (estilo Tulsa King & The Wire)';
           list = list.filter(i => (i.genres || []).some(g => /Crime|Thriller|Mystery/i.test(g)));
         } else if (hub === 'prestige') {
-          hubTitle = '👑 Séries & Dramas de Prestígio (HBO / Apple TV+)';
+          hubTitle = 'Séries & Dramas de Prestígio';
           hubSub = 'As produções mais aclamadas com nota IMDb superior a 8.0';
           list = list.filter(i => (i.genres || []).some(g => /Drama|History|Biography/i.test(g)) && (parseFloat(i.rating) || 0) >= 7.8);
         } else if (hub === 'scifi') {
-          hubTitle = '🚀 Ficção Científica, Espaço & Mistério';
+          hubTitle = 'Ficção Científica, Espaço & Mistério';
           hubSub = 'Futuros distópicos, viagens espaciais e thrillers mentais';
           list = list.filter(i => (i.genres || []).some(g => /Sci-Fi|Science Fiction|Fantasy|Mystery/i.test(g)));
         } else if (hub === 'comedy') {
-          hubTitle = '😂 Sitcoms & Comédias para Descontrair';
+          hubTitle = 'Sitcoms & Comédias para Descontrair';
           hubSub = 'Episódios leves e rápidos para rir';
           list = list.filter(i => (i.genres || []).some(g => /Comedy|Animation|Family/i.test(g)));
         } else if (hub === 'action') {
-          hubTitle = '🔥 Ação, Adrenalina & Aventura';
+          hubTitle = 'Ação, Adrenalina & Aventura';
           hubSub = 'Ritmo intenso do primeiro ao último minuto';
           list = list.filter(i => (i.genres || []).some(g => /Action|Adventure|War/i.test(g)));
         }
@@ -492,23 +494,23 @@
         const tp = state.activeTimePill || 'all';
         if (tp === '25') {
           list = list.filter(i => i.type === 'series' && (parseRuntimeMinutes(i) <= 35 || (i.genres || []).includes('Comedy')));
-          hubSub += ' • ⏱ Episódios curtos (~25 min)';
+          hubSub += ' • Episódios curtos (~25 min)';
         } else if (tp === '50') {
           list = list.filter(i => i.type === 'series' && parseRuntimeMinutes(i) > 35);
-          hubSub += ' • ⏱ Episódios de série (~50 min)';
+          hubSub += ' • Episódios de série (~50 min)';
         } else if (tp === '95') {
           list = list.filter(i => i.type === 'movie' && parseRuntimeMinutes(i) <= 112);
-          hubSub += ' • ⏱ Filmes rápidos (até 1h50)';
+          hubSub += ' • Filmes rápidos (até 1h50)';
         } else if (tp === '120') {
           list = list.filter(i => i.type === 'movie' && parseRuntimeMinutes(i) > 112);
-          hubSub += ' • ⏱ Sessão Cinema (+2h)';
+          hubSub += ' • Sessão Cinema (+2h)';
         }
 
         if (!list.length) list = Array.from(poolMap.values()).slice(0, 14);
         list.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
 
         box.innerHTML = '';
-        const row = mkRow(hubTitle, hubSub, list.slice(0, 16).map(it => ({ item: it, badge: it.runtime ? `⏱ ${it.runtime}` : '' })));
+        const row = mkRow(hubTitle, hubSub, list.slice(0, 16).map(it => ({ item: it, badge: it.runtime || '' })));
         if (row) box.appendChild(row);
       }
 

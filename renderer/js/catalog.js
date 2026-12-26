@@ -315,14 +315,14 @@
               <div class="absolute inset-0 bg-gradient-to-t from-[#0e1322] via-transparent to-black/40"></div>
               
               <!-- Play Icon Glow on Hover -->
-              <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+              <div class="ms-cw-play-overlay absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div class="w-10 h-10 rounded-full bg-black/75 border border-white/30 flex items-center justify-center text-white text-base shadow-xl transform scale-90 group-hover:scale-100 transition-transform">
                   ▶
                 </div>
               </div>
 
               <div class="absolute top-2 left-2.5 flex items-center gap-1.5">
-                ${cInfo ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 font-mono font-bold text-[10px] shadow-sm">⚡ ${cachePct}%</span>` : ''}
+                ${cInfo ? `<span class="ms-cw-cache-pill">⚡ ${cachePct}%</span>` : ''}
               </div>
               <div class="absolute top-2 right-2 flex items-center gap-1 opacity-85 hover:opacity-100 transition-opacity">
                 <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 text-emerald-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto">✓</button>
@@ -330,8 +330,8 @@
               </div>
 
               <!-- Barra de Progresso colada à base do thumbnail -->
-              <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/50 overflow-hidden">
-                <div class="h-full bg-indigo-500 shadow-sm" style="width: ${prog.isNext ? 8 : pct}%"></div>
+              <div class="ms-cw-progress-track">
+                <div class="ms-cw-progress-fill" style="width: ${prog.isNext ? 8 : pct}%"></div>
               </div>
             </div>
             <div class="ms-cw-body space-y-1.5">

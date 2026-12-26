@@ -237,7 +237,7 @@
 .ms-badge-accent {
   background: var(--ms-accent-soft);
   border-color: var(--ms-accent-border);
-  color: var(--ms-accent);
+  color: var(--ms-accent-text);
 }
 .ms-badge-ok {
   background: var(--ms-ok-soft);

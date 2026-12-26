@@ -31,6 +31,8 @@
   --ms-accent-soft: rgba(224, 49, 34, 0.16);
   --ms-accent-border: rgba(224, 49, 34, 0.40);
   --ms-accent-ink: #ffffff;
+  --ms-accent-text: #ff8f85;
+  --ms-danger-text: #fca5a5;
 
   /* Semantic Status */
   --ms-ok: #22c55e;
@@ -99,6 +101,8 @@
   --ms-accent-soft: rgba(201, 36, 22, 0.10);
   --ms-accent-border: rgba(201, 36, 22, 0.32);
   --ms-accent-ink: #ffffff;
+  --ms-accent-text: #b91c1c;
+  --ms-danger-text: #b91c1c;
 
   /* High-Contrast Light Status */
   --ms-ok: #15803d;

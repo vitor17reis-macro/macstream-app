@@ -28,11 +28,7 @@
   <header class="h-14 shrink-0 border-b px-4 sm:px-6 flex items-center justify-between gap-4 z-30">
     <!-- Esquerda: Traffic Lights + Wordmark Editorial MacStream. + Navegação 01/02 -->
     <div class="flex items-center ms-topbar-inner min-w-0">
-      <div class="hidden sm:flex items-center gap-1.5" title="Controlos de Janela macOS">
-        <span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-[#e0443e] inline-block"></span>
-        <span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-[#dea123] inline-block"></span>
-        <span class="w-3 h-3 rounded-full bg-[#27c93f] border border-[#1aab29] inline-block"></span>
-      </div>
+      <div class="ms-macos-traffic-spacer" aria-hidden="true"></div>
 
       <button id="toggleIptvSidebarBtn" type="button" hidden style="display:none !important" aria-hidden="true">☰</button>
 
@@ -958,7 +954,7 @@
             <h3 id="playerTitle" class="text-xs sm:text-sm font-bold text-white truncate">A reproduzir...</h3>
             <span id="playerWatchedPill" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">✓ Visto</span>
           </div>
-          <p id="playerStreamSubtitle" class="text-[10px] font-mono text-indigo-300 truncate">⚡ P2P Sequencial • Download em Tempo Real enquanto assistes</p>
+          <p id="playerStreamSubtitle" class="text-[10px] font-mono ms-player-subline truncate">⚡ P2P Sequencial • Download em Tempo Real enquanto assistes</p>
         </div>
       </div>
 
@@ -981,7 +977,7 @@
           <button id="playerPrevEpBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-200 text-[11px] font-semibold mac-transition" title="Episódio Anterior">
             ⏮ Ant.
           </button>
-          <button id="playerNextEpBtn" type="button" class="px-2 py-0.5 rounded-lg bg-indigo-600/40 hover:bg-indigo-600 text-indigo-200 hover:text-white text-[11px] font-semibold mac-transition" title="Saltar para o Próximo Episódio">
+          <button id="playerNextEpBtn" type="button" class="ms-player-next-ep-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold mac-transition" title="Saltar para o Próximo Episódio">
             Próx. Ep ⏭
           </button>
           <button id="playerEpisodesBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-semibold mac-transition" title="Escolher outro episódio (E)">
@@ -993,7 +989,7 @@
         <!-- 100% REAL P2P Telemetry Pill -->
         <div class="px-2.5 py-1 rounded-xl bg-slate-900/90 border mac-border flex items-center gap-2 font-mono text-[11px]">
           <span id="p2pStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="p2pEngineModeBadge" class="text-indigo-300 font-semibold">P2P Sequencial</span>
+          <span id="p2pEngineModeBadge" class="ms-player-mode-txt font-semibold">P2P Sequencial</span>
           <span class="text-slate-600">|</span>
           <span id="p2pDownSpeed" class="text-emerald-400">↓ 0.00 MB/s</span>
           <span class="text-slate-600">|</span>
@@ -1020,7 +1016,7 @@
 
       <!-- P2P Sequential Buffering & Local Micro-Backend Helper Overlay -->
       <div id="playerLoadingOverlay" class="hidden absolute inset-0 bg-black/85 flex flex-col items-center justify-center gap-4 z-20 p-5 text-center">
-        <div class="w-10 h-10 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin"></div>
+        <div class="ms-player-spinner w-10 h-10 rounded-full border-2 animate-spin"></div>
         <div class="space-y-2 max-w-lg">
           <p id="playerLoadingText" class="text-sm sm:text-base font-bold text-white">A iniciar download P2P sequencial do episódio...</p>
           <p id="playerLoadingSub" class="text-xs font-mono text-slate-400">A ligar aos seeders e a preparar os primeiros pedaços do vídeo para reprodução imediata</p>
@@ -1180,15 +1176,15 @@
               </details>
             </div>
 
-            <button id="playerFitBtn" aria-label="Ajustar proporção do vídeo" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Tamanho da imagem (Tecla Z)">
+            <button id="playerFitBtn" aria-label="Ajustar proporção do vídeo" type="button" class="ms-player-ctrl-btn px-2.5 h-8 text-xs font-medium flex items-center justify-center" title="Tamanho da imagem (Tecla Z)">
               ⤢
             </button>
 
-            <button id="playerPipBtn" aria-label="Picture-in-Picture" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-medium mac-transition" title="Picture-in-Picture (Tecla P)">
+            <button id="playerPipBtn" aria-label="Picture-in-Picture" type="button" class="ms-player-ctrl-btn px-2.5 h-8 text-xs font-medium flex items-center justify-center" title="Picture-in-Picture (Tecla P)">
               ⧉
             </button>
 
-            <button id="playerFullscreenBtn" type="button" class="px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold mac-transition" title="Ecrã Inteiro (Tecla F)">
+            <button id="playerFullscreenBtn" type="button" class="ms-player-ctrl-btn px-3 h-8 text-xs font-semibold flex items-center justify-center" title="Ecrã Inteiro (Tecla F)">
               ⛶ Ecrã Inteiro
             </button>
           </div>
