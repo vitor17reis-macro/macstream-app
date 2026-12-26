@@ -414,7 +414,13 @@
           if (!isUpgrade) {
             map = await getSeriesEpisodesMap(ctx.item);
             next = computeAdjacentEpisode(ctx, 1, map);
-            if (!next) return;
+            if (!next) {
+              if (!map || !Object.keys(map).length) {
+                ctx.preloadStarted = false;
+                ctx.preloadRetryAfter = Date.now() + 30000;
+              }
+              return;
+            }
             const nextCode = `S${pad2(next.season)}E${pad2(next.episode)}`;
             if (badge) {
               badge.textContent = `⏳ A preparar ${nextCode}…`;
