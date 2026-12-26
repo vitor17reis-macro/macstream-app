@@ -359,7 +359,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           const cur = findExistingTorrent(c, h) || torrent;
           if (cur && cur.ready) { torrent = cur; clearInterval(check); clearTimeout(to); resolve(); }
         }, 150);
-        const to = setTimeout(() => { clearInterval(check); reject(new Error('timeout')); }, 15000);
+        const to = setTimeout(() => { clearInterval(check); reject(new Error('timeout')); }, 35000);
         torrent.once('ready', () => { clearInterval(check); clearTimeout(to); resolve(); });
         torrent.once('error', (e) => { clearInterval(check); clearTimeout(to); reject(e); });
       });
@@ -381,7 +381,15 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
         }
       }
-      selectOnlyFile(torrent, file, 0);
+      if (alreadyActive && cacheManifest.primaryHash === h && getPrimaryFileProgress(torrent) < 0.99) {
+        if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
+          try { torrent.select(file._startPiece, file._endPiece, 0, false); } catch (e) {}
+        } else if (typeof file.select === 'function') {
+          try { file.select(0); } catch (e) {}
+        }
+      } else {
+        selectOnlyFile(torrent, file, 0);
+      }
       registerCacheWatchers(torrent, file, idx, { ...meta, explicitCache: true, season, episode, magnet });
       enforceCachePolicy(cacheManifest.primaryHash || h, h, { asyncDisk: true });
       kickTorrentWires(torrent);

@@ -623,6 +623,32 @@
             ctx.preloadStarted = true;
             ctx.preloadFull = true;
             preloadNextEpisode(ctx, { full: true });
+          } else if (ctx.preloadStarted && !ctx.preloadVerified && !ctx._preloadCheckInFlight && ctx.nextPick && ctx.nextPick.target && ctx.preloadStartedAt && (now - ctx.preloadStartedAt) >= 45000) {
+            const E = window.macstreamApp && window.macstreamApp.engineUrl;
+            if (E) {
+              ctx._preloadCheckInFlight = true;
+              const nt = ctx.nextPick.target;
+              const ns = ctx.nextPick.stream || {};
+              const nh = ns.infoHash ? String(ns.infoHash).toLowerCase() : '';
+              fetch(`${E}/cache-info`).then(r => r.ok ? r.json() : null).then((d) => {
+                ctx._preloadCheckInFlight = false;
+                if (!d || !d.ok || !Array.isArray(d.items) || ctx !== state.playingContext) return;
+                const found = d.items.some(it => it && (
+                  (it.imdbId === ctx.item.imdbId && Number(it.season) === Number(nt.season) && Number(it.episode) === Number(nt.episode)) ||
+                  (nh && it.infoHash && it.infoHash.toLowerCase() === nh && (!Number.isInteger(ns.fileIdx) || Number(it.fileIdx) === Number(ns.fileIdx)))
+                ) && (it.completed || it.activeInSwarm || Number(it.progress || 0) > 0.005));
+                if (found) {
+                  ctx.preloadVerified = true;
+                } else if ((ctx.preloadRetryCount || 0) < 3) {
+                  ctx.preloadRetryCount = (ctx.preloadRetryCount || 0) + 1;
+                  ctx.preloadStarted = false;
+                  ctx.preloadStartedAt = 0;
+                  ctx.preloadRetryAfter = Date.now() + 10000;
+                } else {
+                  ctx.preloadVerified = true;
+                }
+              }).catch(() => { ctx._preloadCheckInFlight = false; });
+            }
           }
         }
       }

@@ -436,6 +436,11 @@
           const magnet = (typeof pick.magnetUri === 'string' && pick.magnetUri) || (pick.infoHash ? buildMagnet(pick.infoHash, ctx.item.title, []) : '');
           let preloadResp = null;
           if (E && magnet && !pick.directUrl) {
+            if (pick.infoHash && typeof fetchAndInjectBrowserTorrent === 'function') {
+              fetchAndInjectBrowserTorrent(E, pick.infoHash).catch(() => {});
+            }
+            ctx.preloadStartedAt = Date.now();
+            ctx.preloadVerified = false;
             const q = new URLSearchParams({
               magnet,
               full: wantFull ? '1' : '0',
