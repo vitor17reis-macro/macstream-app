@@ -379,7 +379,7 @@
             <span class="font-mono text-[11px] ms-text-muted w-7 shrink-0">E${pad2(ep.episode)}</span>
             <span class="flex-1 min-w-0">
               <span class="block text-xs font-semibold text-white truncate">${esc(ep.title)}</span>
-              ${pct ? `<span class="block h-1 mt-1 bg-slate-800 rounded"><span class="block h-full bg-amber-400 rounded" style="width:${pct}%"></span></span>` : ''}
+              ${pct ? `<span class="block mt-1 ms-progress-track"><span class="block h-full ms-dot-warn rounded" style="width:${pct}%"></span></span>` : ''}
             </span>
             ${isCur ? '<span class="text-[10px] ms-text-accent font-bold">▶ A ver</span>' : (isEpisodeWatched(ctx.item.imdbId, ep.season, ep.episode) ? '<span class="text-[10px] ms-text-ok font-bold">✓</span>' : '')}`;
           row.addEventListener('click', () => { if (!isCur) playEpisodeTarget(ctx, ep); });
@@ -457,7 +457,24 @@
           const bindOptionKeyboard = (row) => {
             if (!row) return;
             row.addEventListener('keydown', (ev) => {
-              if (!ev || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+              if (!ev) return;
+              if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                if (typeof ev.preventDefault === 'function') ev.preventDefault();
+                const opts = Array.from(box.querySelectorAll('[role="option"]') || []);
+                if (!opts.length) return;
+                const curIdx = opts.indexOf(row);
+                const nextIdx = ev.key === 'ArrowDown'
+                  ? (curIdx + 1) % opts.length
+                  : (curIdx <= 0 ? opts.length - 1 : curIdx - 1);
+                if (opts[nextIdx] && typeof opts[nextIdx].focus === 'function') opts[nextIdx].focus();
+                return;
+              }
+              if (ev.key === 'Escape') {
+                box.classList.add('hidden');
+                if (typeof input.focus === 'function') input.focus();
+                return;
+              }
+              if (ev.key !== 'Enter' && ev.key !== ' ') return;
               const target = ev.target;
               if (target && target !== row) {
                 const isChildCtrl = (typeof target.closest === 'function' && target.closest('[data-splay],button,input,select,textarea,a'))
@@ -541,8 +558,20 @@
         };
         input.addEventListener('focus', render);
         input.addEventListener('input', renderDebounced);
-        input.addEventListener('blur', () => setTimeout(() => box.classList.add('hidden'), 120));
+        input.addEventListener('blur', () => setTimeout(() => {
+          if (typeof box.contains === 'function' && document.activeElement && box.contains(document.activeElement)) return;
+          box.classList.add('hidden');
+        }, 120));
         input.addEventListener('keydown', (ev) => {
+          if (ev.key === 'ArrowDown' && !box.classList.contains('hidden')) {
+            const firstOpt = (typeof box.querySelector === 'function' && box.querySelector('[role="option"]'))
+              || (Array.from(box.querySelectorAll('[role="option"]') || [])[0]);
+            if (firstOpt) {
+              if (typeof ev.preventDefault === 'function') ev.preventDefault();
+              if (typeof firstOpt.focus === 'function') firstOpt.focus();
+              return;
+            }
+          }
           if (ev.key === 'Escape') box.classList.add('hidden');
           if (ev.key === 'Enter' && input.value.trim().length >= 2 && !input.value.startsWith('magnet:')) {
             if (!state.privateMode) {

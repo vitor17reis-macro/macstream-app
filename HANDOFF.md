@@ -1,3 +1,29 @@
+# HANDOFF — MacStream v6.0 Zero Tailwind Hardcoded em JS, Navegação ⌘K por Setas & Curto-Circuito Offline no Catálogo (2026-12-30)
+
+## Resumo Atual (v6.0 — Pós-`30c00ee`)
+- **Fase 1 — Zero Classes Tailwind de Cor Hardcoded em `renderer/js/` (`19 → 0`, Dim 6 — P1):**
+  - `renderer/js/catalog-cache.js` (`2 → 0`): `bg-emerald-400 → ms-dot-ok`, `text-slate-400 → ms-text-muted`.
+  - `renderer/js/catalog-home.js` (`2 → 0`): `text-slate-100` / `group-hover:text-indigo-300` → `ms-text-ink`.
+  - `renderer/js/catalog.js` (`3 → 0`): `bg-slate-900 → ms-skeleton-block`, botões de cartão → `ms-btn-ok` / `ms-btn-danger`.
+  - `renderer/js/core.js` (`4 → 0`): `showToast` usa `ms-badge-danger` (suportando `'error'`/`'err'` e `'success'`/`'ok'`) com limpeza completa de classes anteriores.
+  - `renderer/js/events-init.js` (`1 → 0`): `text-slate-300 → ms-text-ink-2`.
+  - `renderer/js/iptv-render.js` (`3 → 0`): `text-amber-400 → ms-text-warn`, `text-indigo-400 → ms-text-accent`, `bg-red-600 → ms-badge-danger`.
+  - `renderer/js/player-progress.js` (`2 → 0`): barra de progresso de episódio → `ms-progress-track` + `ms-dot-warn`.
+  - `renderer/js/player.js` (`1 → 0`) e `renderer/js/subtitles.js` (`1 → 0`): removida classe `bg-slate-900` das `<option>` de legendas.
+  - Total final em `renderer/js/`: **`19 → 0`** (**-100%**, verificado automaticamente pelo teste `[147]`).
+- **Fase 2 — Navegação por Setas (`ArrowDown`/`ArrowUp`) na Pesquisa `⌘K` (Dim 9 — P1):**
+  - `renderer/js/player-progress.js`: `ArrowDown` no input foca a 1.ª opção `role="option"` (protegendo `blur` quando o foco entra no popover); `ArrowDown`/`ArrowUp` nas opções navegam circularmente com `preventDefault()`; `Escape` fecha e devolve foco ao input.
+- **Fase 3 — Curto-Circuito Offline no Catálogo (Dim 7 — P2):**
+  - `renderer/js/catalog-grid.js`: `catFetchPage` em `state.isOffline === true` serve diretamente da `CineDB` (`catalog_cache`) se disponível ou devolve `null` imediatamente (incluindo `s.special === 'imdb'`) com `0` chamadas a `fetch()`.
+- **Fase 4 — Testes Comportamentais `[144]`–`[148]` & Validação:**
+  - `node tests/run.js`: **`148/148`** (`0` falhas — novos `[144]`–`[148]` 100% comportamentais, cobertura comportamental >80%).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.9 Resiliência Offline, Teclado ⌘K, Telemetria de Rede & Cauda Final de Tokens (2026-12-30)
 
 ## Resumo Atual (v5.9 — Pós-`8673e96`)

@@ -77,7 +77,7 @@
           const enginePill = document.createElement('button');
           enginePill.type = 'button';
           enginePill.setAttribute('data-playmode', 'engine');
-          enginePill.className = 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0';
+          enginePill.className = 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:text-white mac-transition shrink-0';
           enginePill.title = 'Motor P2P interno da app (TCP/UDP/DHT) — não precisa do Stremio';
           enginePill.textContent = '⚡ Motor da App';
           pills.insertBefore(enginePill, pills.firstChild);

@@ -48,6 +48,7 @@
       }
       async function catFetchPage(s) {
         if (s.special === 'imdb') {
+          if (state.isOffline) return null;
           try {
             const r = await fetch(`https://v3-cinemeta.strem.io/meta/${s.type}/${s.id}.json`);
             const d = r.ok ? await r.json() : null;
@@ -57,8 +58,9 @@
         const url = catUrl(s), key = 'cat:' + url;
         try {
           const c = await CineDB.get('catalog_cache', key);
-          if (c && c.items && Date.now() - c.timestamp < 6 * 3600e3) return { items: c.items, raw: c.raw || c.items.length };
+          if (c && c.items && (state.isOffline || Date.now() - c.timestamp < 6 * 3600e3)) return { items: c.items, raw: c.raw || c.items.length };
         } catch (e) {}
+        if (state.isOffline) return null;
         try {
           const r = await fetch(url);
           if (!r.ok) return null;

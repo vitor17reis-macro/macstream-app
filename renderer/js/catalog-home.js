@@ -120,7 +120,7 @@
                 <button type="button" data-qa="seen" class="ms-qa-ico ${isSeen ? 'active-seen' : ''}" title="Marcar como Visto">✓</button>
               </div>
             </div>
-            <p class="mt-1.5 text-xs font-bold text-slate-100 truncate group-hover:text-indigo-300">${esc(item.title)}</p>
+            <p class="mt-1.5 text-xs font-bold ms-text-ink truncate">${esc(item.title)}</p>
             <p class="text-[10px] ms-text-muted truncate">${esc(item.year || '')}${item.genres && item.genres[0] ? ' • ' + esc(ptG(item.genres[0])) : ''}</p>
           </div>`;
         bindCardQuickActions(c, item, o.ep || null);

@@ -82,7 +82,6 @@
 
         const opt = document.createElement('option');
         opt.value = code;
-        opt.className = 'bg-slate-900';
         opt.textContent = label;
         el.subtitleTrackSelect.appendChild(opt);
         return entry;

@@ -105,7 +105,7 @@
         state.subtitleUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
         state.subtitleUrls = [];
         state.subtitleTracks = [];
-        el.subtitleTrackSelect.innerHTML = '<option value="off" class="bg-slate-900">Sem legendas</option>';
+        el.subtitleTrackSelect.innerHTML = '<option value="off">Sem legendas</option>';
         el.subtitleTrackSelect.value = 'off';
       }
 

@@ -558,9 +558,9 @@
           btn.className = 'ms-iptv-chip';
           const isFav = state.iptvFavorites.includes(String(ch.id));
           btn.innerHTML = `
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span class="w-2 h-2 rounded-full ms-dot-ok"></span>
             <span>${isFav ? '★ ' : ''}${esc(ch.name)}</span>
-            <span class="text-[10px] text-slate-400 font-normal">${esc(cleanCategoryDisplayName(ch.category || 'Direto'))}</span>
+            <span class="text-[10px] ms-text-muted font-normal">${esc(cleanCategoryDisplayName(ch.category || 'Direto'))}</span>
           `;
           btn.addEventListener('click', () => {
             setAppMode('iptv');

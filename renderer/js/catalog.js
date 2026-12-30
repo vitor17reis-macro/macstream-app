@@ -310,7 +310,7 @@
           card.className = 'ms-cw-card group relative flex flex-col justify-between';
 
           card.innerHTML = `
-            <div class="ms-cw-thumb relative overflow-hidden aspect-video bg-slate-900">
+            <div class="ms-cw-thumb relative overflow-hidden aspect-video ms-skeleton-block">
               <img src="${esc(prog.backdrop || prog.poster)}" alt="${esc(prog.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" data-fb="${esc(localPosterSvg('Retomar', 480, 270))}" />
               <div class="absolute inset-0 bg-gradient-to-t from-[#0e1322] via-transparent to-black/40"></div>
               
@@ -325,8 +325,8 @@
                 ${cInfo ? `<span class="ms-cw-cache-pill">⚡ ${cachePct}%</span>` : ''}
               </div>
               <div class="absolute top-2 right-2 flex items-center gap-1 opacity-85 hover:opacity-100 transition-opacity">
-                <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 ms-text-ok hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto" aria-label="Marcar como visto">✓</button>
-                <button type="button" class="remove-progress-btn w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 ms-text-ink-2 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Remover de Continuar a Ver" aria-label="Remover de Continuar a Ver">✕</button>
+                <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full ms-btn-ok text-xs flex items-center justify-center border shadow-sm mac-transition" title="Marcar como Visto" aria-label="Marcar como visto">✓</button>
+                <button type="button" class="remove-progress-btn w-6 h-6 rounded-full ms-btn-danger text-xs flex items-center justify-center border shadow-sm mac-transition" title="Remover de Continuar a Ver" aria-label="Remover de Continuar a Ver">✕</button>
               </div>
 
               <!-- Barra de Progresso colada à base do thumbnail -->

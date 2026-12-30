@@ -300,7 +300,7 @@
             (isCur
               ? 'ms-btn-primary'
               : 'ms-btn');
-          const starSpan = document.createElement('span'); starSpan.className = 'text-amber-400'; starSpan.textContent = '★';
+          const starSpan = document.createElement('span'); starSpan.className = 'ms-text-warn'; starSpan.textContent = '★';
           const nameSpan = document.createElement('span'); nameSpan.textContent = stripQualitySuffixFromName(ch.name);
           btn.appendChild(starSpan); btn.appendChild(nameSpan);
           btn.addEventListener('click', () => playIptvChannelById(ch.id));
@@ -356,7 +356,7 @@
             card.className = 'tv-category-card flex items-center justify-between cursor-pointer';
             card.innerHTML = `
               <span class="text-sm font-bold ms-text-ink truncate">${esc(cleanCategoryDisplayName(cat))}</span>
-              <span class="text-xs font-bold text-indigo-400 shrink-0">${countsByCat[cat]}</span>
+              <span class="text-xs font-bold ms-text-accent shrink-0">${countsByCat[cat]}</span>
             `;
             card.addEventListener('click', () => {
               state.iptvNavTab = 'cat';
@@ -415,7 +415,7 @@
                 <p class="text-[14px] font-bold truncate ${isCurrent ? 'ms-text-accent' : 'ms-text-ink'}">${esc(grp.displayName)}</p>
               </div>
               <div class="flex items-center gap-1.5 mt-0.5">
-                <span class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold shrink-0">AO VIVO</span>
+                <span class="px-1.5 py-0.5 rounded ms-badge-danger border text-[9px] font-bold shrink-0">AO VIVO</span>
                 <p class="text-[11px] ${ch.epgNow ? 'ms-text-accent' : 'ms-text-muted'} truncate flex-1">${esc(epgSubText)}</p>
               </div>
             </div>

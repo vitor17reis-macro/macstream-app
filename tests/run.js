@@ -4921,6 +4921,248 @@ function get(port, p, headers) {
     assert.strictEqual(toasts.length, 2, 'Online duplicado após recuperação não deve duplicar toast');
   });
 
+
+  await test('[144] Navegação por setas (ArrowDown/ArrowUp) entre opções ⌘K com wrap circular e preventDefault', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('function initSearchSuggest(');
+    assert.ok(startIdx > 0, 'initSearchSuggest deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    let focusedIdx = -1;
+    const makeOpt = (id, attrName, attrVal) => {
+      const evs = {};
+      const row = {
+        id,
+        focusCount: 0,
+        getAttribute: (k) => (k === attrName ? String(attrVal) : null),
+        addEventListener: (k, fn) => { evs[k] = fn; },
+        focus() { this.focusCount++; focusedIdx = id; },
+        click() {},
+        dispatchKey(key) {
+          let prevented = false;
+          if (evs.keydown) evs.keydown({ key, target: row, preventDefault: () => { prevented = true; } });
+          return prevented;
+        }
+      };
+      return row;
+    };
+
+    const opt0 = makeOpt(0, 'data-qcmd', 0);
+    const opt1 = makeOpt(1, 'data-cacheidx', 0);
+    const opt2 = makeOpt(2, 'data-cidx', 0);
+    const allOpts = [opt0, opt1, opt2];
+
+    const inputEvs = {};
+    const input = {
+      value: 'workspace',
+      addEventListener: (k, fn) => { inputEvs[k] = fn; },
+      focus() {}
+    };
+    const hiddenSet = new Set(['hidden']);
+    const box = {
+      innerHTML: '',
+      classList: {
+        add: (c) => hiddenSet.add(c),
+        remove: (c) => hiddenSet.delete(c),
+        contains: (c) => hiddenSet.has(c)
+      },
+      querySelector: (sel) => (sel === '[role="option"]' ? allOpts[0] : null),
+      querySelectorAll: (sel) => {
+        if (sel === '[role="option"]') return allOpts;
+        if (sel === '[data-qcmd]') return [opt0];
+        if (sel === '[data-cacheidx]') return [opt1];
+        if (sel === '[data-cidx]') return [opt2];
+        return [];
+      }
+    };
+    const mockDoc = { getElementById: (id) => (id === 'searchSuggest' ? box : null) };
+    const mockState = {
+      appMode: 'cine',
+      catalog: [{ title: 'Workspace Movie', type: 'movie', year: 2024, rating: 8.5, cast: '' }],
+      episodeCacheItems: [{ imdbId: 'tt9', title: 'Workspace Ep', name: 'Workspace.mkv', season: 1, episode: 2, progress: 0.75 }]
+    };
+
+    const initFn = new Function(
+      'el', 'document', 'state', 'lsGet', 'lsSet', 'esc', 'pad2', 'searchIptvIndex', 'setAppMode', 'setIptvViewMode',
+      'openDetailDrawer', 'quickPlayItemDirect', 'playIptvChannelById',
+      `${fnSrc}\nreturn initSearchSuggest;`
+    )(
+      { globalSearchInput: input, headerMultiViewBtn: { click() {} }, openSettingsModalBtn: { click() {} } },
+      mockDoc, mockState, () => [], () => {}, (s) => String(s || ''), (n) => String(n).padStart(2, '0'),
+      () => [], () => {}, () => {}, () => {}, () => {}, () => {}
+    );
+
+    initFn();
+    inputEvs.focus();
+
+    // ArrowDown no input foca 1.ª opção (0)
+    let inputPrev = false;
+    inputEvs.keydown({ key: 'ArrowDown', preventDefault: () => { inputPrev = true; } });
+    assert.strictEqual(inputPrev, true, 'ArrowDown no input deve chamar preventDefault()');
+    assert.strictEqual(focusedIdx, 0, 'ArrowDown no input deve focar opção 0');
+
+    // Ciclo ArrowDown: 0 -> 1 -> 2 -> 0
+    assert.strictEqual(opt0.dispatchKey('ArrowDown'), true, 'ArrowDown em opt0 deve chamar preventDefault()');
+    assert.strictEqual(focusedIdx, 1);
+    assert.strictEqual(opt1.dispatchKey('ArrowDown'), true, 'ArrowDown em opt1 deve chamar preventDefault()');
+    assert.strictEqual(focusedIdx, 2);
+    assert.strictEqual(opt2.dispatchKey('ArrowDown'), true, 'ArrowDown em opt2 deve fazer wrap para 0');
+    assert.strictEqual(focusedIdx, 0);
+
+    // ArrowUp: 0 -> 2
+    assert.strictEqual(opt0.dispatchKey('ArrowUp'), true, 'ArrowUp em opt0 deve fazer wrap para 2');
+    assert.strictEqual(focusedIdx, 2);
+    assert.ok(opt0.focusCount >= 2 && opt1.focusCount >= 1 && opt2.focusCount >= 2, 'Todas as opções devem receber foco via teclado');
+  });
+
+  await test('[145] catFetchPage em modo offline usa CineDB e evita fetch()', async () => {
+    const cgSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-grid.js'), 'utf8');
+    const extract = (sig) => {
+      const idx = cgSrc.indexOf(sig);
+      assert.ok(idx >= 0, `${sig} deve existir em catalog-grid.js`);
+      let depth = 0, started = false, end = idx;
+      for (let i = idx; i < cgSrc.length; i++) {
+        if (cgSrc[i] === '{') { depth++; started = true; }
+        else if (cgSrc[i] === '}') { depth--; if (started && depth === 0) { end = i + 1; break; } }
+      }
+      return cgSrc.slice(idx, end);
+    };
+    const catUrlSrc = extract('function catUrl(');
+    const catFetchSrc = extract('async function catFetchPage(');
+
+    let fetchCalls = 0;
+    const dbStore = new Map();
+    const mockCineDB = {
+      get: async (_store, key) => dbStore.get(key) || null,
+      put: async () => {}
+    };
+    const mockState = { isOffline: true };
+    const { catUrl, catFetchPage } = new Function(
+      'state', 'CineDB', 'fetch', 'metaToItem',
+      `${catUrlSrc}\n${catFetchSrc}\nreturn { catUrl, catFetchPage };`
+    )(mockState, mockCineDB, async () => { fetchCalls++; return { ok: true, json: async () => ({ metas: [] }) }; }, (m) => m);
+
+    const srcHit = { type: 'movie', kind: 'top', skip: 0 };
+    const hitKey = 'cat:' + catUrl(srcHit);
+    dbStore.set(hitKey, { timestamp: Date.now() - 10 * 3600e3, items: [{ imdbId: 'tt111', title: 'Offline Cached' }], raw: 1 });
+
+    // (a) Hit no CineDB em offline devolve itens com 0 fetch
+    const rHit = await catFetchPage(srcHit);
+    assert.ok(rHit && rHit.items && rHit.items.length === 1 && rHit.items[0].imdbId === 'tt111', 'Hit no CineDB deve devolver itens em modo offline');
+    assert.strictEqual(fetchCalls, 0, 'Hit em modo offline não deve chamar fetch()');
+
+    // (b) Miss no CineDB em offline devolve null com 0 fetch
+    const rMiss = await catFetchPage({ type: 'series', kind: 'top', skip: 20 });
+    assert.strictEqual(rMiss, null, 'Miss no CineDB em modo offline deve devolver null');
+    assert.strictEqual(fetchCalls, 0, 'Miss em modo offline não deve chamar fetch()');
+
+    // (c) special === 'imdb' em offline devolve null com 0 fetch
+    const rImdb = await catFetchPage({ special: 'imdb', type: 'movie', id: 'tt0133093' });
+    assert.strictEqual(rImdb, null, 'special=imdb em modo offline deve devolver null');
+    assert.strictEqual(fetchCalls, 0, 'special=imdb em modo offline não deve chamar fetch()');
+  });
+
+  await test('[146] showToast em core.js alterna classes de erro e sucesso sem deixar classes antigas', async () => {
+    const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'core.js'), 'utf8');
+    const startIdx = coreSrc.indexOf('function showToast(');
+    assert.ok(startIdx > 0, 'showToast deve existir em core.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < coreSrc.length; i++) {
+      if (coreSrc[i] === '{') { depth++; started = true; }
+      else if (coreSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = coreSrc.slice(startIdx, endIdx);
+
+    const cls = new Set(['hidden']);
+    const mockEl = {
+      toastMessage: { textContent: '' },
+      toastBanner: {
+        classList: {
+          add: (...a) => a.forEach(x => cls.add(x)),
+          remove: (...a) => a.forEach(x => cls.delete(x)),
+          contains: (x) => cls.has(x)
+        }
+      }
+    };
+    const showToast = new Function('el', 'clearTimeout', 'setTimeout', `${fnSrc}\nreturn showToast;`)
+      (mockEl, () => {}, () => 1);
+
+    showToast('Erro de ligação', 'err');
+    assert.strictEqual(mockEl.toastMessage.textContent, 'Erro de ligação');
+    assert.strictEqual(cls.has('hidden'), false);
+    assert.strictEqual(cls.has('ms-badge-danger'), true, 'Toast de erro deve aplicar ms-badge-danger');
+    assert.strictEqual(cls.has('border-rose-500/50'), false, 'Toast de erro não deve usar Tailwind hardcoded');
+
+    showToast('Ligação restaurada', 'ok');
+    assert.strictEqual(cls.has('ms-badge-ok'), true, 'Toast de sucesso deve aplicar ms-badge-ok');
+    assert.strictEqual(cls.has('ms-badge-danger'), false, 'Transição para sucesso deve remover ms-badge-danger anterior');
+  });
+
+  await test('[147] Auditoria de zero classes Tailwind de cor hardcoded em renderer/js/', async () => {
+    const jsDir = path.join(__dirname, '..', 'renderer', 'js');
+    const re = /\b(?:text|bg|border|from|to|via)-(?:amber|emerald|indigo|slate|rose|red|green|blue|purple|cyan|yellow|zinc|gray|neutral)-\d{2,3}(?:\/\d{1,3})?\b/g;
+    const violations = [];
+    for (const f of fs.readdirSync(jsDir).sort()) {
+      if (!f.endsWith('.js')) continue;
+      const content = fs.readFileSync(path.join(jsDir, f), 'utf8');
+      const m = content.match(re);
+      if (m && m.length) violations.push(`${f}: ${m.join(', ')}`);
+    }
+    assert.deepStrictEqual(violations, [], `Encontradas classes Tailwind de cor hardcoded em renderer/js/: ${violations.join(' | ')}`);
+  });
+
+  await test('[148] player.js e subtitles.js criam <option> de legendas sem bg-slate-900 e com texto correto', async () => {
+    const playerSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player.js'), 'utf8');
+    const startP = playerSrc.indexOf('function clearSubtitleTracks(');
+    assert.ok(startP > 0, 'clearSubtitleTracks deve existir em player.js');
+    let depth = 0, started = false, endP = startP;
+    for (let i = startP; i < playerSrc.length; i++) {
+      if (playerSrc[i] === '{') { depth++; started = true; }
+      else if (playerSrc[i] === '}') { depth--; if (started && depth === 0) { endP = i + 1; break; } }
+    }
+    const clearFnSrc = playerSrc.slice(startP, endP);
+
+    const selMock = { innerHTML: '', value: 'pt', children: [], appendChild(c) { this.children.push(c); } };
+    const mockState = { subToken: 0, subtitleUrls: [], subtitleTracks: [], lastSubCands: [] };
+    const clearFn = new Function('state', 'el', 'setSubCalibBadge', 'URL', 'clearTimeout', `${clearFnSrc}\nreturn clearSubtitleTracks;`)
+      (mockState, { cineVideoPlayer: { querySelectorAll: () => [] }, subtitleTrackSelect: selMock }, () => {}, { revokeObjectURL() {} }, () => {});
+
+    clearFn();
+    assert.strictEqual(selMock.value, 'off');
+    assert.ok(selMock.innerHTML.includes('value="off"') && selMock.innerHTML.includes('Sem legendas'), 'clearSubtitleTracks deve criar opção Sem legendas com value="off"');
+    assert.strictEqual(selMock.innerHTML.includes('bg-slate-900'), false, 'clearSubtitleTracks não deve incluir bg-slate-900');
+
+    const subSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const startS = subSrc.indexOf('function appendSubtitleTrack(');
+    assert.ok(startS > 0, 'appendSubtitleTrack deve existir em subtitles.js');
+    depth = 0; started = false; let endS = startS;
+    for (let i = startS; i < subSrc.length; i++) {
+      if (subSrc[i] === '{') { depth++; started = true; }
+      else if (subSrc[i] === '}') { depth--; if (started && depth === 0) { endS = i + 1; break; } }
+    }
+    const regFnSrc = subSrc.slice(startS, endS);
+    const createdOpts = [];
+    const mockDoc = {
+      createElement: (tag) => {
+        const node = { tag, value: '', className: '', textContent: '' };
+        if (tag === 'option') createdOpts.push(node);
+        return node;
+      }
+    };
+    const regFn = new Function('state', 'document', 'el', 'mountSubtitleTrack', 'normSubLang', `${regFnSrc}\nreturn appendSubtitleTrack;`)
+      (mockState, mockDoc, { subtitleTrackSelect: selMock }, () => {}, (x) => x || 'und');
+    regFn('Português (PT-PT)', 'pt-1', 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOlá', 'pt', {});
+    assert.strictEqual(createdOpts.length, 1);
+    assert.strictEqual(createdOpts[0].value, 'pt-1');
+    assert.strictEqual(createdOpts[0].textContent, 'Português (PT-PT)');
+    assert.strictEqual(createdOpts[0].className, '', 'Option criada em subtitles.js não deve ter bg-slate-900');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
