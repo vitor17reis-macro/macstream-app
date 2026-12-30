@@ -177,7 +177,8 @@
           cardsBox.appendChild(cardsFrag);
         } else if (state.iptvViewMode === 'epg' && epgBox) {
           epgBox.innerHTML = '';
-          const slice = groups.slice(0, 120);
+          const epgLimit = (Number.isInteger(state.iptvEpgLimit) && state.iptvEpgLimit > 0) ? state.iptvEpgLimit : 60;
+          const slice = groups.slice(0, epgLimit);
           if (!slice.length) {
             epgBox.innerHTML = '<div class="p-8 text-center text-xs ms-text-muted">Nenhum canal encontrado no Guia EPG.</div>';
             return;
@@ -202,17 +203,17 @@
               </div>
               <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div class="ms-epg-box">
-                  <div class="flex items-center justify-between text-[10px] text-emerald-400 font-mono">
+                  <div class="flex items-center justify-between text-[10px] font-mono" style="color:var(--ms-ok)">
                     <span>● ${esc(epgNow.time || 'AGORA')}</span>
                     <span>${epgPct}%</span>
                   </div>
                   <p class="text-xs font-semibold ms-text-ink truncate mt-0.5">${esc(epgNow.title)}</p>
                   <div class="ms-progress-track mt-1.5">
-                    <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400" style="width:${epgPct}%"></div>
+                    <div class="h-full" style="width:${epgPct}%;background:var(--ms-accent)"></div>
                   </div>
                 </div>
                 <div class="ms-epg-box">
-                  <span class="text-[10px] text-indigo-300 font-mono block">⏭ ${esc(epgNext.time || 'A SEGUIR')}</span>
+                  <span class="text-[10px] font-mono block" style="color:var(--ms-accent-text)">⏭ ${esc(epgNext.time || 'A SEGUIR')}</span>
                   <p class="text-xs font-medium ms-text-muted truncate mt-0.5">${esc(epgNext.title)}</p>
                 </div>
               </div>
@@ -232,6 +233,22 @@
             });
             epgFrag.appendChild(row);
           });
+          if (groups.length > epgLimit) {
+            const moreWrap = document.createElement('div');
+            moreWrap.className = 'flex justify-center py-3';
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.dataset.epgLoadMore = '1';
+            moreBtn.className = 'ms-btn text-xs font-mono px-4 py-2';
+            const rem = groups.length - epgLimit;
+            moreBtn.textContent = `Mostrar mais canais (+${Math.min(60, rem)} de ${rem} restantes)`;
+            moreBtn.addEventListener('click', () => {
+              state.iptvEpgLimit = epgLimit + 60;
+              renderIptvRichExplorer(pre);
+            });
+            moreWrap.appendChild(moreBtn);
+            epgFrag.appendChild(moreWrap);
+          }
           epgBox.appendChild(epgFrag);
         }
       }

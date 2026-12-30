@@ -554,7 +554,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-threads', playbackActive ? '2' : '0',
+      '-threads', batteryMode ? (playbackActive ? '1' : '2') : (playbackActive ? '2' : '0'),
       '-fflags', '+genpts+discardcorrupt',
       '-i', localPath,
       '-map', '0:v:0', '-map', '0:a:0?',
@@ -1542,7 +1542,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     });
   }
 
-  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
+  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getReportTelemetry: () => { const mem = process.memoryUsage(); return { memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed }, streams: { activeStreamRefs: activeStreamRefs.size, activePumps: activePumps.size, deferredRemux: deferredRemuxQueue.size }, ffmpegProcs: { remux: remuxProcs.size, transcode: transcodeProcs.size, iptv: iptvProcs.size, intro: introProcs.size, envelope: envelopeProcs.size, probe: probeProcs.size } }; }, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
 
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');
@@ -1553,7 +1553,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     injectTorrent(hash, buf) {
       return injectMetadataIntoTorrent(getClient(), hash, buf);
     },
-    setBattery(on) { batteryMode = !!on; },
+    setBattery(on) { batteryMode = !!on; if (client) { try { client.maxConns = batteryMode ? 60 : 120; } catch (_) {} } },
     stop() {
       console.error = origErr;
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }

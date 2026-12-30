@@ -3213,6 +3213,228 @@ function get(port, p, headers) {
     }
   });
 
+
+  await test('[109] setBattery(true/false) reflete em tempo real em GET /report', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v53-bat-'));
+    const p109 = 30100 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p109, token: 'tok109', cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+      const r0 = await get(p109, '/tok109/report', { Origin: 'null' });
+      assert.strictEqual(r0.status, 200);
+      assert.strictEqual(JSON.parse(r0.body).battery, false, 'Estado inicial de battery deve ser false');
+
+      eng.setBattery(true);
+      const r1 = await get(p109, '/tok109/report', { Origin: 'null' });
+      assert.strictEqual(r1.status, 200);
+      assert.strictEqual(JSON.parse(r1.body).battery, true, 'Após setBattery(true), /report deve devolver battery: true');
+
+      eng.setBattery(false);
+      const r2 = await get(p109, '/tok109/report', { Origin: 'null' });
+      assert.strictEqual(JSON.parse(r2.body).battery, false, 'Após setBattery(false), /report deve voltar a battery: false');
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[110] Telemetria local de GET /report expõe memory, streams e ffmpegProcs com valores numéricos finitos', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v53-tel-'));
+    const p110 = 30200 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p110, token: 'tok110', cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+      const r = await get(p110, '/tok110/report', { Origin: 'null' });
+      assert.strictEqual(r.status, 200);
+      const j = JSON.parse(r.body);
+      assert.strictEqual(j.ok, true);
+      assert.ok(j.memory && Number.isFinite(j.memory.rssBytes) && j.memory.rssBytes > 0, 'memory.rssBytes deve ser número finito > 0');
+      assert.ok(Number.isFinite(j.memory.heapUsedBytes) && j.memory.heapUsedBytes > 0, 'memory.heapUsedBytes deve ser número finito > 0');
+      assert.ok(j.streams && Number.isFinite(j.streams.activeStreamRefs) && j.streams.activeStreamRefs >= 0);
+      assert.ok(Number.isFinite(j.streams.activePumps) && j.streams.activePumps >= 0);
+      assert.ok(Number.isFinite(j.streams.deferredRemux) && j.streams.deferredRemux >= 0);
+      for (const k of ['remux', 'transcode', 'iptv', 'intro', 'envelope', 'probe']) {
+        assert.ok(j.ffmpegProcs && Number.isFinite(j.ffmpegProcs[k]) && j.ffmpegProcs[k] >= 0, `ffmpegProcs.${k} deve ser número finito >= 0`);
+      }
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[111] setupModalFocusTrap circula Tab/Shift+Tab dentro do modal e restaura foco ao fechar', async () => {
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'ui-components.js'), 'utf8');
+    const startIdx = uiSrc.indexOf('function setupModalFocusTrap(');
+    assert.ok(startIdx > 0, 'setupModalFocusTrap deve existir em ui-components.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < uiSrc.length; i++) {
+      if (uiSrc[i] === '{') { depth++; started = true; }
+      else if (uiSrc[i] === '}') {
+        depth--;
+        if (started && depth === 0) { endIdx = i + 1; break; }
+      }
+    }
+    const fnSrc = uiSrc.slice(startIdx, endIdx);
+    const mockDoc = { activeElement: null };
+    const mkBtn = (name) => ({
+      name,
+      hidden: false,
+      isConnected: true,
+      classList: { contains: () => false },
+      closest: () => null,
+      focus() { mockDoc.activeElement = this; }
+    });
+    const triggerBtn = mkBtn('trigger');
+    const b1 = mkBtn('first');
+    const b2 = mkBtn('middle');
+    const b3 = mkBtn('last');
+    mockDoc.activeElement = triggerBtn;
+
+    const listeners = {};
+    const modalEl = {
+      hidden: true,
+      classList: { contains: (c) => c === 'hidden' && modalEl.hidden },
+      querySelectorAll: () => [b1, b2, b3],
+      addEventListener(ev, fn) { listeners[ev] = fn; },
+      removeEventListener(ev) { delete listeners[ev]; }
+    };
+    const setupModalFocusTrap = new Function('document', `${fnSrc}\nreturn setupModalFocusTrap;`)(mockDoc);
+    const trap = setupModalFocusTrap(modalEl);
+
+    // Abrir modal -> foca b1
+    modalEl.hidden = false;
+    trap.activate();
+    assert.strictEqual(mockDoc.activeElement, b1, 'Abrir modal deve focar o 1.º elemento focável');
+
+    // Tab no último elemento -> volta para b1
+    b3.focus();
+    let prevented = false;
+    listeners.keydown({ key: 'Tab', shiftKey: false, preventDefault() { prevented = true; } });
+    assert.strictEqual(prevented, true, 'Tab no último elemento deve chamar preventDefault()');
+    assert.strictEqual(mockDoc.activeElement, b1, 'Tab no último elemento deve voltar ao primeiro');
+
+    // Shift+Tab no primeiro elemento -> vai para b3
+    prevented = false;
+    listeners.keydown({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true; } });
+    assert.strictEqual(prevented, true, 'Shift+Tab no primeiro elemento deve chamar preventDefault()');
+    assert.strictEqual(mockDoc.activeElement, b3, 'Shift+Tab no primeiro elemento deve ir para o último');
+
+    // Fechar modal -> restaura foco no triggerBtn
+    modalEl.hidden = true;
+    trap.deactivate();
+    assert.strictEqual(mockDoc.activeElement, triggerBtn, 'Fechar modal deve restaurar foco no elemento disparador');
+  });
+
+  await test('[112] Paginação incremental do EPG em iptv-render.js renderiza 60 linhas iniciais e expande para 120 ao clicar', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv-render.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('function renderIptvRichExplorer(');
+    assert.ok(startIdx > 0, 'renderIptvRichExplorer deve existir em iptv-render.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') {
+        depth--;
+        if (started && depth === 0) { endIdx = i + 1; break; }
+      }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+
+    const mkNode = (tag) => ({
+      tag,
+      className: '',
+      innerHTML: '',
+      textContent: '',
+      dataset: {},
+      children: [],
+      listeners: {},
+      classList: {
+        _set: new Set(),
+        toggle(c, on) { if (on) this._set.add(c); else this._set.delete(c); },
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); }
+      },
+      appendChild(ch) {
+        if (ch && ch.isFrag) { this.children.push(...ch.children); }
+        else this.children.push(ch);
+        return ch;
+      },
+      addEventListener(ev, fn) { this.listeners[ev] = fn; }
+    });
+
+    const epgBox = mkNode('div');
+    const mockDoc = {
+      getElementById(id) { return id === 'iptvEpgTimelineContainer' ? epgBox : null; },
+      createElement: (tag) => mkNode(tag),
+      createDocumentFragment: () => ({ isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; } })
+    };
+    const mockState = { iptvViewMode: 'epg', iptvCurrentChannelId: null, iptvEpgLimit: 60 };
+    const groups150 = Array.from({ length: 150 }, (_, i) => ({
+      displayName: `Canal ${i + 1}`,
+      primary: { id: `ch_${i + 1}`, name: `Canal ${i + 1}`, category: 'PT' },
+      variants: [{ ch: { id: `ch_${i + 1}` } }]
+    }));
+
+    const renderFn = new Function(
+      'document', 'state', 'esc', 'renderChannelLogoHtml', 'cleanCategoryDisplayName', 'computeChannelEpgPct',
+      'playIptvChannelById', 'playSecondaryIptvChannelById', 'el',
+      `${fnSrc}\nreturn renderIptvRichExplorer;`
+    )(mockDoc, mockState, (s) => String(s || ''), () => '', (s) => String(s || ''), () => 50, () => {}, () => {}, {});
+
+    // Limpa filhos ao atribuir innerHTML = ''
+    Object.defineProperty(epgBox, 'innerHTML', {
+      get() { return ''; },
+      set(v) { if (v === '') epgBox.children = []; }
+    });
+
+    renderFn({ groups: groups150, filtered: groups150.map(g => g.primary) });
+    const rows1 = epgBox.children.filter(c => String(c.className).includes('ms-epg-row'));
+    const moreWrap1 = epgBox.children.find(c => c.children && c.children.some(b => b.dataset && b.dataset.epgLoadMore === '1'));
+    assert.strictEqual(rows1.length, 60, '1.º render EPG deve limitar a 60 linhas');
+    assert.ok(moreWrap1, '1.º render com 150 canais deve incluir botão Mostrar mais');
+
+    // Simular clique no botão "Mostrar mais"
+    const moreBtn = moreWrap1.children.find(b => b.dataset && b.dataset.epgLoadMore === '1');
+    moreBtn.listeners.click();
+    assert.strictEqual(mockState.iptvEpgLimit, 120, 'Clique em Mostrar mais deve incrementar iptvEpgLimit para 120');
+    const rows2 = epgBox.children.filter(c => String(c.className).includes('ms-epg-row'));
+    assert.strictEqual(rows2.length, 120, '2.º render EPG deve mostrar 120 linhas');
+  });
+
+  await test('[113] batteryMode ativo mantém /cache-info e /user-state operacionais e sanitizeUserStateObject filtra chaves perigosas', async () => {
+    const { createUserStateStore } = require('../engine/user-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v53-cons-'));
+    const p113 = 30300 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p113, token: 'tok113', cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+      eng.setBattery(true);
+      const cRes = await get(p113, '/tok113/cache-info', { Origin: 'null' });
+      assert.strictEqual(cRes.status, 200, '/cache-info deve responder 200 mesmo com batteryMode ativo');
+      const uRes = await new Promise((resolve, reject) => {
+        const body = JSON.stringify({ libraryMap: { tt0137523: { id: 'tt0137523', title: 'Fight Club' } } });
+        const rq = http.request({ host: '127.0.0.1', port: p113, path: '/tok113/user-state', method: 'POST', headers: { Origin: 'null', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (rs) => {
+          let d = ''; rs.on('data', c => d += c); rs.on('end', () => resolve({ status: rs.statusCode, body: d }));
+        });
+        rq.on('error', reject); rq.end(body);
+      });
+      assert.strictEqual(uRes.status, 200, 'POST /user-state deve responder 200 mesmo com batteryMode ativo');
+
+      const store = createUserStateStore({ dlDir: tmpDir });
+      const dirty = JSON.parse('{"watchProgressMap":{"tt1":{"pos":120},"__proto__":{"bad":1}},"libraryMap":{"tt2":{"title":"Dune"},"constructor":"x"},"iptvFavorites":["10"],"addons":[{"name":"T","__proto__":{"p":1},"constructor":"y"}]}');
+      const clean = store.sanitizeUserStateObject(dirty);
+      assert.strictEqual(clean.watchProgressMap.tt1.pos, 120);
+      assert.strictEqual(clean.libraryMap.tt2.title, 'Dune');
+      assert.deepStrictEqual(clean.iptvFavorites, ['10']);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.libraryMap, 'constructor'), false);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.addons[0], 'constructor'), false);
+      assert.strictEqual(({}).bad, undefined);
+      assert.strictEqual(({}).p, undefined);
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

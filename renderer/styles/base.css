@@ -123,7 +123,7 @@ input[type="range"] {
 /* Video Subtitles — Always crisp white over black cinema stage */
 video::cue {
   background: transparent;
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   font-family: var(--ms-font-sans);
   font-weight: 600;
   font-size: calc(2.7vmin * var(--ms-sub-scale, 1));

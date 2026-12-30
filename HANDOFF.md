@@ -1,3 +1,24 @@
+# HANDOFF — MacStream v5.3 Gestão Térmica/Bateria, Telemetria Local `/report`, Focus Trap em Modais & Paginação EPG (2026-12-30)
+
+## Resumo Atual (v5.3 — Pós-`93eb9cf`)
+- **Fase 1 — Poupança Térmica & Bateria Real no Intel 2019 (P1):**
+  - `main.js` & `engine-process.js`: integrado `powerMonitor.isOnBatteryPower()` no arranque/restart do `utilityProcess` e eventos `on-battery`/`on-ac` enviando `{ type: 'battery', on: Boolean }` para `engine.setBattery(...)`.
+  - `engine.js`: `triggerAutoRemuxIfNeeded` passa a usar `-threads 1` quando `batteryMode && playbackActive` (ou `2` em bateria inativa), e `setBattery(on)` ajusta suavemente `client.maxConns` (`60` em bateria vs `120` em AC) sem interromper reprodução ou downloads primários.
+- **Fase 2 — Telemetria Local de Custo Zero em `/report` (P2):**
+  - `engine.js` & `engine/http-router.js`: `/report` expõe agora `memory: { rssBytes, heapUsedBytes }`, `streams: { activeStreamRefs, activePumps, deferredRemux }` e `ffmpegProcs: { remux, transcode, iptv, intro, envelope, probe }`, preservando todos os campos existentes.
+- **Fase 3 — Acessibilidade por Teclado: Focus Trap & Restauro de Foco (P2):**
+  - `renderer/js/ui-components.js`: adicionado helper reutilizável `setupModalFocusTrap(modalEl)` (`window.setupModalFocusTrap`), com `MutationObserver`, circulação de `Tab`/`Shift+Tab` dentro de elementos focáveis visíveis e restauro automático de `document.activeElement` ao fechar; ligado a `#settingsModal`, `#shortcutsModal`, `#magnetModal`, `#xtreamModal` e `#trailerModal`.
+- **Fase 4 — Paginação EPG & Polimento de Tokens CSS (P2/P3):**
+  - `renderer/js/iptv-render.js`: limite incremental `state.iptvEpgLimit` (início `60`, botão "Mostrar mais canais (+60)" quando há mais canais) e substituição das classes `text-emerald-400`/`from-indigo-500`/`text-indigo-300` por tokens semânticos (`--ms-ok`, `--ms-accent`, `--ms-accent-text`).
+  - `renderer/styles/base.css`: migrado `color: #ffffff` em `video::cue` para `var(--ms-accent-ink)` (`48` hexes totais fora de `tokens.css`/`tailwind.css`, mantendo `#000000` cinema-scope, `0 !important`, `0 backdrop-filter: blur` e `0 animate-ping/animate-pulse`).
+- **Fase 5 — Testes Comportamentais `[109]`–`[113]` & Validação:**
+  - `node tests/run.js`: **`113/113`** (`0` falhas — novos `[109]`–`[113]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.2 I/O Assíncrono Coalescido, Cache TTL de `stat`, IPC Assíncrono, `0o600` em Backups & Tokens CSS (2026-12-30)
 
 ## Resumo Atual (v5.2 — Pós-`1df23a6`)

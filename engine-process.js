@@ -20,8 +20,10 @@ if (process.parentPort) {
     if (d === 'stop') shutdown();
     else if (d && d.type === 'torrent-buf' && d.hash && d.b64) {
       try { engine.injectTorrent(d.hash, Buffer.from(d.b64, 'base64')); } catch (x) {}
+    } else if (d && d.type === 'battery' && d.on !== undefined) {
+      engine.setBattery(Boolean(d.on));
     } else if (d && d.battery !== undefined) {
-      engine.setBattery(d.battery);
+      engine.setBattery(Boolean(d.battery));
     }
   });
 }

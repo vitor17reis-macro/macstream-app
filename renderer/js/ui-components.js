@@ -95,11 +95,91 @@
       });
       origPol.addEventListener('change', () => { sPol.value = origPol.value; });
     }
+
+    ['settingsModal', 'shortcutsModal', 'magnetModal', 'xtreamModal', 'trailerModal'].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) setupModalFocusTrap(m);
+    });
+  }
+
+  function setupModalFocusTrap(modalEl) {
+    if (!modalEl) return null;
+    if (modalEl._msFocusTrap) return modalEl._msFocusTrap;
+    const FOCUSABLE_SEL = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    let previousActiveEl = null;
+    let active = false;
+
+    const getFocusable = () => {
+      const list = Array.from(modalEl.querySelectorAll(FOCUSABLE_SEL));
+      return list.filter((el) => {
+        if (!el || el.hidden) return false;
+        if (el.classList && el.classList.contains('hidden')) return false;
+        if (typeof el.closest === 'function' && el.closest('.hidden')) return false;
+        return true;
+      });
+    };
+
+    const onKeyDown = (ev) => {
+      if (!active || ev.key !== 'Tab') return;
+      const items = getFocusable();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const cur = document.activeElement;
+      if (ev.shiftKey) {
+        if (cur === first || !items.includes(cur)) {
+          ev.preventDefault();
+          last.focus();
+        }
+      } else if (cur === last || !items.includes(cur)) {
+        ev.preventDefault();
+        first.focus();
+      }
+    };
+
+    const activate = () => {
+      if (active) return;
+      active = true;
+      previousActiveEl = document.activeElement || null;
+      modalEl.addEventListener('keydown', onKeyDown);
+      const items = getFocusable();
+      if (items.length && !items.includes(document.activeElement)) {
+        try { items[0].focus(); } catch (_) {}
+      }
+    };
+
+    const deactivate = () => {
+      if (!active) return;
+      active = false;
+      modalEl.removeEventListener('keydown', onKeyDown);
+      const prev = previousActiveEl;
+      previousActiveEl = null;
+      if (prev && typeof prev.focus === 'function' && (prev.isConnected === undefined || prev.isConnected)) {
+        try { prev.focus(); } catch (_) {}
+      }
+    };
+
+    const isVisible = () => !(modalEl.classList && modalEl.classList.contains('hidden')) && !modalEl.hidden;
+
+    let observer = null;
+    if (typeof MutationObserver === 'function') {
+      observer = new MutationObserver(() => {
+        if (isVisible()) activate();
+        else deactivate();
+      });
+      observer.observe(modalEl, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    }
+    if (isVisible()) activate();
+
+    const api = { activate, deactivate, getFocusable, disconnect: () => { deactivate(); if (observer) observer.disconnect(); } };
+    modalEl._msFocusTrap = api;
+    return api;
   }
 
   window.applyEditorialTheme = applyEditorialTheme;
   window.toggleEditorialTheme = toggleEditorialTheme;
   window.switchSettingsTab = switchSettingsTab;
+  window.setupModalFocusTrap = setupModalFocusTrap;
 
   // Aplica imediatamente o tema guardado no arranque (padrão: dark editorial)
   try {

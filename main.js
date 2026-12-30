@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { app, BrowserWindow, session, shell, utilityProcess, screen, ipcMain, powerSaveBlocker, nativeImage, net, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, session, shell, utilityProcess, screen, ipcMain, powerSaveBlocker, powerMonitor, nativeImage, net, safeStorage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -494,6 +494,13 @@ app.whenReady().then(() => {
       }
     } catch (_) {}
   };
+  const sendBatteryState = (on) => {
+    try {
+      if (engine && typeof engine.postMessage === 'function') {
+        engine.postMessage({ type: 'battery', on: Boolean(on) });
+      }
+    } catch (_) {}
+  };
   const spawnEngine = () => {
     if (isQuitting) return;
     engineStartedAt = Date.now();
@@ -507,6 +514,11 @@ app.whenReady().then(() => {
       },
       serviceName: 'MacStream Engine'
     });
+    try {
+      if (powerMonitor && typeof powerMonitor.isOnBatteryPower === 'function') {
+        sendBatteryState(powerMonitor.isOnBatteryPower());
+      }
+    } catch (_) {}
     if (engineCrashCount > 0) {
       notifyEngineStatus({ status: 'restarted', attempt: engineCrashCount });
     }
@@ -532,6 +544,12 @@ app.whenReady().then(() => {
     });
   };
   spawnEngine();
+  try {
+    if (powerMonitor && typeof powerMonitor.on === 'function') {
+      powerMonitor.on('on-battery', () => sendBatteryState(true));
+      powerMonitor.on('on-ac', () => sendBatteryState(false));
+    }
+  } catch (_) {}
 
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const h = details.requestHeaders || {};
