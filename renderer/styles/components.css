@@ -139,7 +139,7 @@
 .ms-btn-ok:hover {
   background: var(--ms-ok);
   border-color: var(--ms-ok);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
 }
 
 .ms-btn-warn {
@@ -150,7 +150,7 @@
 .ms-btn-warn:hover {
   background: var(--ms-warn);
   border-color: var(--ms-warn);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
 }
 
 .ms-btn-danger {
@@ -161,7 +161,7 @@
 .ms-btn-danger:hover {
   background: var(--ms-danger);
   border-color: var(--ms-danger);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
 }
 
 .ms-btn-ghost {
@@ -518,7 +518,7 @@
 .ms-qa-ico.active-cache,
 .ms-qa-ico.active-seen {
   background: rgba(34, 197, 94, 0.28);
-  border-color: #22c55e;
+  border-color: var(--ms-ok);
   color: #bbf7d0;
 }
 

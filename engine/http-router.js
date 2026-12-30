@@ -175,15 +175,42 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       if (!directDiskPath) args.push('-seekable', '0');
       args.push('-i', directDiskPath || `${SELF}/stream/${h}/${idx}?bg=1`, '-t', '195', '-vn', '-map', '0:a:0?', '-af', 'silencedetect=n=-30dB:d=0.35', '-f', 'null', '-');
       killGroup(introProcs);
+      const INTRO_STDERR_MAX = 256 * 1024;
       const stderrLog = await new Promise((resolve) => {
         const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, introProcs);
         let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 18000);
-        ff.stderr.on('data', d => { err += String(d); });
-        ff.on('error', () => { clearTimeout(to); resolve(''); });
-        ff.on('close', () => { clearTimeout(to); resolve(err); });
-        res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
+        let settled = false;
+        let to = null;
+        const finish = (out) => {
+          if (settled) return;
+          settled = true;
+          if (to) { clearTimeout(to); to = null; }
+          try { res.removeListener('close', killIntro); } catch (_) {}
+          try { res.removeListener('error', killIntro); } catch (_) {}
+          resolve(out);
+        };
+        const killIntro = () => {
+          if (to) { clearTimeout(to); to = null; }
+          try { ff.kill('SIGKILL'); } catch (_) {}
+          finish('');
+        };
+        to = setTimeout(killIntro, 18000);
+        if (ff.stderr) {
+          ff.stderr.on('data', d => {
+            if (err.length < INTRO_STDERR_MAX) {
+              err += String(d).slice(0, INTRO_STDERR_MAX - err.length);
+            }
+          });
+        }
+        ff.on('error', (e) => {
+          console.warn('[detect-intro] erro ao executar FFmpeg:', e && e.message ? e.message : e);
+          finish('');
+        });
+        ff.on('close', () => finish(err));
+        res.on('close', killIntro);
+        res.on('error', killIntro);
       });
+      if (res.destroyed || res.headersSent) return;
       const det = detectIntroFromSilenceLog(stderrLog, 0, 195);
       if (det && det.ok && tr) tr.intro = det;
       return json(res, 200, det);
@@ -276,27 +303,45 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         const fetchSubdlBuf = (urlStr, hops = 3) => new Promise((resolve) => {
           if (hops < 0 || !isAllowedSubdlUrl(urlStr)) return resolve(null);
           let done = false;
-          const fin = (b) => { if (!done) { done = true; resolve(b); } };
           let dlReq = null;
-          const to = setTimeout(() => { try { if (dlReq) dlReq.destroy(); } catch (e) {} fin(null); }, 6500);
+          let activeRes = null;
+          let to = null;
+          const fin = (b) => {
+            if (done) return;
+            done = true;
+            if (to) { clearTimeout(to); to = null; }
+            resolve(b);
+          };
+          const abort = () => {
+            try { if (activeRes) activeRes.destroy(); } catch (_) {}
+            try { if (dlReq) dlReq.destroy(); } catch (_) {}
+            fin(null);
+          };
+          to = setTimeout(abort, 6500);
           dlReq = https.get(urlStr, { headers: { 'User-Agent': 'MacStream/4.0' }, lookup: createSafeDnsLookup(false), timeout: 6500 }, (r) => {
+            activeRes = r;
+            r.on('error', abort);
+            if (done) return abort();
             if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
               r.resume();
-              clearTimeout(to);
+              if (to) { clearTimeout(to); to = null; }
               let nextUrl = '';
               try { nextUrl = new URL(r.headers.location, urlStr).toString(); } catch (e) { return fin(null); }
               return fetchSubdlBuf(nextUrl, hops - 1).then(fin);
             }
-            if (r.statusCode !== 200) { r.resume(); clearTimeout(to); return fin(null); }
+            if (r.statusCode !== 200) { r.resume(); return fin(null); }
             const ch = [];
             let len = 0;
             r.on('data', d => {
+              if (done) return;
               len += d.length;
-              if (len > 4 * 1024 * 1024) { r.destroy(); clearTimeout(to); return fin(null); }
+              if (len > 4 * 1024 * 1024) return abort();
               ch.push(d);
             });
-            r.on('end', () => { clearTimeout(to); fin(Buffer.concat(ch)); });
-          }).on('error', () => { clearTimeout(to); fin(null); });
+            r.on('end', () => fin(Buffer.concat(ch)));
+          });
+          dlReq.on('timeout', abort);
+          dlReq.on('error', () => fin(null));
         });
         const buf = await fetchSubdlBuf(targetUrl, 3);
         if (!buf || !buf.length) return json(res, 502, { ok: false });
@@ -309,33 +354,36 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           }
           if (eocd >= 0) {
             const cdOffset = buf.readUInt32LE(eocd + 16);
-            const cdCount = buf.readUInt16LE(eocd + 10);
+            const cdCount = Math.min(buf.readUInt16LE(eocd + 10), 256);
             const entries = [];
-            let p = cdOffset;
-            for (let k = 0; k < cdCount && p + 46 <= buf.length; k++) {
-              if (buf.readUInt32LE(p) !== 0x02014b50) break;
-              const flags = buf.readUInt16LE(p + 8);
-              const method = buf.readUInt16LE(p + 10);
-              const compSize = buf.readUInt32LE(p + 20);
-              const uncompSize = buf.readUInt32LE(p + 24);
-              const nameLen = buf.readUInt16LE(p + 28);
-              const extraLen = buf.readUInt16LE(p + 30);
-              const commentLen = buf.readUInt16LE(p + 32);
-              const lfhOffset = buf.readUInt32LE(p + 42);
-              const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-              p += 46 + nameLen + extraLen + commentLen;
-              if ((flags & 0x09) === 0 && /\.(srt|vtt)$/i.test(name) && compSize > 0 && uncompSize > 0 && uncompSize < 5 * 1024 * 1024 && (method === 0 || method === 8)) {
-                entries.push({ name, method, compSize, lfhOffset });
+            if (cdOffset >= 0 && cdOffset < eocd) {
+              let p = cdOffset;
+              for (let k = 0; k < cdCount && p + 46 <= buf.length; k++) {
+                if (buf.readUInt32LE(p) !== 0x02014b50) break;
+                const flags = buf.readUInt16LE(p + 8);
+                const method = buf.readUInt16LE(p + 10);
+                const compSize = buf.readUInt32LE(p + 20);
+                const uncompSize = buf.readUInt32LE(p + 24);
+                const nameLen = buf.readUInt16LE(p + 28);
+                const extraLen = buf.readUInt16LE(p + 30);
+                const commentLen = buf.readUInt16LE(p + 32);
+                const lfhOffset = buf.readUInt32LE(p + 42);
+                if (p + 46 + nameLen > buf.length) break;
+                const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
+                p += 46 + nameLen + extraLen + commentLen;
+                if ((flags & 0x09) === 0 && /\.(srt|vtt)$/i.test(name) && compSize > 0 && uncompSize > 0 && uncompSize < 5 * 1024 * 1024 && (method === 0 || method === 8)) {
+                  entries.push({ name, method, compSize, lfhOffset });
+                }
               }
-            }
-            const pick = (season > 0 && episode > 0 ? entries.find(e => !fileHasConflictingEpisode(e.name, season, episode)) : null) || entries[0];
-            if (pick && pick.lfhOffset + 30 <= buf.length) {
-              const lNameLen = buf.readUInt16LE(pick.lfhOffset + 26);
-              const lExtraLen = buf.readUInt16LE(pick.lfhOffset + 28);
-              const dataStart = pick.lfhOffset + 30 + lNameLen + lExtraLen;
-              if (dataStart + pick.compSize <= buf.length) {
-                const slice = buf.subarray(dataStart, dataStart + pick.compSize);
-                extracted = pick.method === 8 ? zlib.inflateRawSync(slice, { maxOutputLength: 5 * 1024 * 1024 }) : slice;
+              const pick = (season > 0 && episode > 0 ? entries.find(e => !fileHasConflictingEpisode(e.name, season, episode)) : null) || entries[0];
+              if (pick && pick.lfhOffset >= 0 && pick.lfhOffset + 30 <= buf.length) {
+                const lNameLen = buf.readUInt16LE(pick.lfhOffset + 26);
+                const lExtraLen = buf.readUInt16LE(pick.lfhOffset + 28);
+                const dataStart = pick.lfhOffset + 30 + lNameLen + lExtraLen;
+                if (dataStart >= 0 && dataStart + pick.compSize <= buf.length) {
+                  const slice = buf.subarray(dataStart, dataStart + pick.compSize);
+                  extracted = pick.method === 8 ? zlib.inflateRawSync(slice, { maxOutputLength: 5 * 1024 * 1024 }) : slice;
+                }
               }
             }
           }
@@ -346,6 +394,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'max-age=3600' });
         return res.end(outBuf);
       } catch (e) {
+        console.warn('[subdl-dl] falha ao processar legenda SubDL:', e && e.message ? e.message : e);
         return json(res, 502, { ok: false });
       }
     }
@@ -434,19 +483,38 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       try {
         const buf = await new Promise((resolve) => {
           let done = false;
-          const fin = (b) => { if (!done) { done = true; resolve(b); } };
-          const to = setTimeout(() => fin(null), 6000);
-          https.get(targetUrl, { headers: { 'User-Agent': 'TemporaryUserAgent' }, lookup: createSafeDnsLookup(false), timeout: 6000 }, (r) => {
-            if (r.statusCode !== 200) { r.resume(); clearTimeout(to); return fin(null); }
+          let dlReq = null;
+          let activeRes = null;
+          let to = null;
+          const fin = (b) => {
+            if (done) return;
+            done = true;
+            if (to) { clearTimeout(to); to = null; }
+            resolve(b);
+          };
+          const abort = () => {
+            try { if (activeRes) activeRes.destroy(); } catch (_) {}
+            try { if (dlReq) dlReq.destroy(); } catch (_) {}
+            fin(null);
+          };
+          to = setTimeout(abort, 6000);
+          dlReq = https.get(targetUrl, { headers: { 'User-Agent': 'TemporaryUserAgent' }, lookup: createSafeDnsLookup(false), timeout: 6000 }, (r) => {
+            activeRes = r;
+            r.on('error', abort);
+            if (done) return abort();
+            if (r.statusCode !== 200) { r.resume(); return fin(null); }
             const ch = [];
             let len = 0;
             r.on('data', d => {
+              if (done) return;
               len += d.length;
-              if (len > 2 * 1024 * 1024) { r.destroy(); clearTimeout(to); return fin(null); }
+              if (len > 2 * 1024 * 1024) return abort();
               ch.push(d);
             });
-            r.on('end', () => { clearTimeout(to); fin(Buffer.concat(ch)); });
-          }).on('error', () => { clearTimeout(to); fin(null); });
+            r.on('end', () => fin(Buffer.concat(ch)));
+          });
+          dlReq.on('timeout', abort);
+          dlReq.on('error', () => fin(null));
         });
         if (!buf || !buf.length) return json(res, 502, { ok: false });
         const outBuf = (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) ? zlib.gunzipSync(buf, { maxOutputLength: 5 * 1024 * 1024 }) : buf;
@@ -454,6 +522,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'max-age=3600' });
         return res.end(outBuf);
       } catch (e) {
+        console.warn('[opensubs-dl] falha ao descarregar/descomprimir legenda:', e && e.message ? e.message : e);
         return json(res, 502, { ok: false });
       }
     }
@@ -618,7 +687,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       killPlaybackProcs();
       cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
       activePumps.clear();
       const pauseSwarm = u.searchParams.get('pauseSwarm') !== '0';
       if (getClientIfAny() && pauseSwarm) {
@@ -667,7 +736,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       killAllProcs();
       cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
       activePumps.clear();
       const _cClr = getClientIfAny();
       if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
@@ -754,7 +823,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
     if (parts[0] === 'clear') {
       clearDeferredRemuxQueue();
       killAllProcs();
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
       activePumps.clear();
       const _cClr = getClientIfAny();
       if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }

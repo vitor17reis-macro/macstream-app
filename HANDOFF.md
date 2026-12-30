@@ -1,3 +1,25 @@
+# HANDOFF — MacStream v5.1 Hardening Legendas/FFmpeg, Timers/LRU, Persistência `0o600`+.bak, Tokens CSS & Acessibilidade (2026-12-30)
+
+## Resumo Atual (v5.1 — Pós-`a63db5b`)
+- **Fase 1 — Estabilidade de Rede de Legendas & FFmpeg `/detect-intro` (P1):**
+  - `engine/http-router.js` (`fetchSubdlBuf` em `/subdl-dl` e `/opensubs-dl`): guarda única `fin`/`abort`, `r.on('error', abort)`, `dlReq.on('timeout', abort)`, `setTimeout` explícito (`6500ms` / `6000ms`), aborto com `dlReq.destroy()` acima dos limites (`4 MB` / `2 MB`) e validação de fronteiras ZIP (`cdOffset >= 0 && cdOffset < eocd`, `cdCount <= 256`, `p + 46 + nameLen <= buf.length`).
+  - `engine/http-router.js` (`/detect-intro`): teto de `256 KB` no acumulador `stderr`, `killIntro()` idempotente em `res.close`/`res.error` com `clearTimeout(to)` e remoção de `introProcs`, além de `console.warn` contextual nos blocos críticos.
+- **Fase 2 — Timers/Streams de Read-Ahead & Cache LRU de Trailers (P2):**
+  - `engine.js` (`startReadAheadPump`) e `engine/http-router.js` (`/stop`, `/pause`, `/clear`): cleanup idempotente `_msCleanup` (limpa `clearTimeout(to)`, remove de `activePumps` e destrói stream anterior), `to.unref()` para não prender o event loop, e limpeza explícita no `stop()` e rotas de paragem.
+  - `renderer/js/catalog-trailer.js`: `trailerCache` migrado para política LRU com teto `TRAILER_CACHE_MAX = 100` (promoção em leituras hit e eviction da entrada mais antiga).
+- **Fase 3 — Segurança & Persistência de Dados do Utilizador (P2):**
+  - `engine/user-state.js`: escrita atómica com permissão `0o600` em `user-state.json` e cópia de segurança atómica `user-state.json.bak` (`0o600`) quando há estado significativo; recuperação automática via `.bak` em `loadUserStateFromDisk()` antes de recorrer aos backups diários; sanitização anti-prototype-pollution (`sanitizeBackupObject`) aplicada a cada item de `r.addons`; `console.warn` em falhas de leitura/escrita.
+- **Fase 4 — Design System, Acessibilidade & Diagnóstico I/O (P3):**
+  - `renderer/styles/views.css` & `renderer/styles/components.css`: migrados **18** hexes hardcoded para tokens semânticos (`--ms-accent`, `--ms-accent-hover`, `--ms-accent-ink`, `--ms-ok`), reduzindo hexes custom de **66 → 48** (preservando `#000000` cinema-scope, `#f5f4f0` em overlays escuros e `0 !important` / `0 backdrop-filter: blur` / `0 animate-ping|animate-pulse`).
+  - `renderer/index.html`: adicionados `aria-label` descritivos em `pt-PT` a **14** botões só-ícone sem alterar nenhum `id` DOM.
+- **Fase 5 — Testes Comportamentais `[99]`–`[103]` & Validação:**
+  - `node tests/run.js`: **`103/103`** (`0` falhas — novos `[99]`–`[103]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.0 Hardening IPTV/HTTP, Encapsulamento `_testHooks`, LRU Suave & Tokens CSS (2026-12-30)
 
 ## Resumo Atual (v5.0 — Pós-`864b9b5`)

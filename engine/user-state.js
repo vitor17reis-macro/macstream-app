@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { sanitizeBackupObject } = require('./backup-sanitize');
 
 /**
  * Gestor de persistência local e backups automáticos de user-state.json.
@@ -66,7 +67,7 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
       introMap: sanitizeStateMap(r.introMap),
       updatedAt: Number(r.updatedAt) || Date.now()
     };
-    if (Array.isArray(r.addons)) out.addons = r.addons.slice(0, 500);
+    if (Array.isArray(r.addons)) out.addons = r.addons.slice(0, 500).map(a => sanitizeBackupObject(a));
     if (typeof r.debridProvider === 'string') out.debridProvider = r.debridProvider;
     if (typeof r.tmdbApiKey === 'string') out.tmdbApiKey = r.tmdbApiKey;
     return out;
@@ -74,9 +75,19 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
 
   function writeUserStateAtomically(stateObj) {
     try {
+      const serialized = JSON.stringify(stateObj, null, 2);
       const tmp = USER_STATE_PATH + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(stateObj, null, 2));
+      fs.writeFileSync(tmp, serialized, { mode: 0o600 });
       fs.renameSync(tmp, USER_STATE_PATH);
+      if (hasMeaningfulUserState(stateObj)) {
+        try {
+          const bakTmp = USER_STATE_PATH + '.bak.tmp';
+          fs.writeFileSync(bakTmp, serialized, { mode: 0o600 });
+          fs.renameSync(bakTmp, USER_STATE_PATH + '.bak');
+        } catch (bakErr) {
+          console.warn('[user-state] falha ao gravar user-state.json.bak:', bakErr && bakErr.message ? bakErr.message : bakErr);
+        }
+      }
     } catch (e) {
       console.warn('[user-state] falha ao gravar user-state.json:', e && e.message ? e.message : e);
     }
@@ -123,6 +134,19 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
       }
     }
     if (brokenOrMissing) {
+      const bakPath = USER_STATE_PATH + '.bak';
+      if (fs.existsSync(bakPath)) {
+        try {
+          const rawBak = JSON.parse(fs.readFileSync(bakPath, 'utf8'));
+          if (rawBak && typeof rawBak === 'object' && hasMeaningfulUserState(rawBak)) {
+            const recovered = sanitizeUserStateObject(rawBak);
+            writeUserStateAtomically(recovered);
+            return recovered;
+          }
+        } catch (e) {
+          console.warn('[user-state] user-state.json.bak ilegível:', e && e.message ? e.message : e);
+        }
+      }
       for (const b of listAutoBackups()) {
         try {
           const raw = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, b.name), 'utf8'));

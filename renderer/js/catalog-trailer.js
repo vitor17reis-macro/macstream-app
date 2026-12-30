@@ -2,6 +2,7 @@
   'use strict';
 
   const YT_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+  const TRAILER_CACHE_MAX = 100;
   const trailerCache = new Map();
 
   function pickYouTubeId(list) {
@@ -16,7 +17,10 @@
     if (!item) return null;
     const cacheKey = item.imdbId || (item.tmdbId ? `tmdb-${item.type}-${item.tmdbId}` : null);
     if (cacheKey && trailerCache.has(cacheKey)) {
-      return trailerCache.get(cacheKey);
+      const hit = trailerCache.get(cacheKey);
+      trailerCache.delete(cacheKey);
+      trailerCache.set(cacheKey, hit);
+      return hit;
     }
 
     let ytId = pickYouTubeId(item.trailers) || pickYouTubeId(item.trailerStreams);
@@ -50,7 +54,13 @@
       } catch (e) {}
     }
 
-    if (cacheKey) trailerCache.set(cacheKey, ytId || null);
+    if (cacheKey) {
+      if (trailerCache.has(cacheKey)) trailerCache.delete(cacheKey);
+      while (trailerCache.size >= TRAILER_CACHE_MAX) {
+        trailerCache.delete(trailerCache.keys().next().value);
+      }
+      trailerCache.set(cacheKey, ytId || null);
+    }
     return ytId || null;
   }
 

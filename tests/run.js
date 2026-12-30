@@ -2603,6 +2603,413 @@ function get(port, p, headers) {
     assert.strictEqual(tracksCache[`${h1}:0`], undefined, 'Chave mais antiga não tocada (h1) deve ser descartada');
   });
 
+
+  await test('[99] /subdl-dl em erro de stream upstream (r.error) e timeout destrói dlReq, responde 502 e mantém motor saudável', async () => {
+    const { EventEmitter } = require('events');
+    const { createHttpRouter } = require('../engine/http-router');
+    let mode = 'resError';
+    let destroyedReqs = 0;
+    const fakeHttps = {
+      get(_url, _opts, cb) {
+        const req = new EventEmitter();
+        req.destroy = () => { destroyedReqs++; };
+        setImmediate(() => {
+          if (mode === 'resError') {
+            const r = new EventEmitter();
+            r.statusCode = 200;
+            r.headers = {};
+            r.resume = () => {};
+            r.destroy = () => {};
+            cb(r);
+            r.emit('data', Buffer.from('PK\x03\x04partial'));
+            r.emit('error', new Error('ECONNRESET'));
+          } else if (mode === 'timeout') {
+            req.emit('timeout');
+          }
+        });
+        return req;
+      }
+    };
+    const router = createHttpRouter({
+      fs, path, http, https: fakeHttps, zlib: require('zlib'),
+      LOG: () => {}, introProcs: new Set(), killGroup: () => {}, killPlaybackProcs: () => {},
+      BACKUP_DIR: os.tmpdir(), MIN_FREE_DISK_BYTES: 0, activeAltMap: new Map(),
+      extractInfoHash: () => null, fileHasConflictingEpisode: () => false,
+      httpsJsonGet: async () => null, isValidTorrentBuffer: () => false,
+      listAutoBackups: () => [], sanitizeUserStateObject: (x) => x, writeUserStateAtomically: () => {},
+      getDiskFreeBytes: () => 0, prioritizeFilePieces: () => {}, startReadAheadPump: () => {},
+      kickTorrentWires: () => {}, token: 'tok99', DL_DIR: os.tmpdir(), SELF: 'http://127.0.0.1:0',
+      port: 0, ffmpegPath: '/fake/ffmpeg', cors: () => {},
+      json: (res, code, obj) => { res.statusCode = code; res.body = obj; res.headersSent = true; res.writableEnded = true; res.emit('done'); },
+      readBodyWithLimit: async () => Buffer.alloc(0), iptvHandler: {},
+      loadUserStateFromDisk: () => ({}), saveUserStateToDisk: () => {},
+      startTorrent: async () => null, preloadTorrent: async () => null, findFile: () => null,
+      getClient: () => null, getClientIfAny: () => null, getBatteryMode: () => false,
+      getCacheEntry: () => null, makeCacheKey: (h, i) => `${h}:${i}`, cacheManifest: {},
+      saveCacheManifest: () => {}, evictCacheEntry: () => {}, evictCacheBySeries: () => {},
+      pruneOrphanPackFiles: () => {}, dirSize: () => 0, invalidateDirSizeCache: () => {},
+      getRemuxMp4Path: () => '', serveDiskFileRange: () => {}, serveFile: () => {},
+      serveTranscode: () => {}, serveEmbeddedSub: () => {}, serveEnvelope: () => {},
+      serveSilencedetect: () => {}, serveVad: () => {}, serveWhisperAnchor: () => {},
+      probeTracks: async () => ({}), probeKeyframe: async () => 0,
+      computeFileVideoHash: async () => null, computePieceMap: () => [],
+      isFileRangeOnDisk: () => null, isDiskFileTrulyComplete: () => false,
+      triggerAutoRemuxIfNeeded: () => {}, clearDeferredRemuxQueue: () => {},
+      releaseDownloadThrottle: () => {}, injectMetadataIntoTorrent: () => {},
+      collectMatchingExternalSubs: () => [], detectIntroFromSilenceLog: () => null,
+      runFF: () => {}, activeMuxStart: {}, isSafeIptvUrl: () => true,
+      createSafeDnsLookup: () => () => {}, isPrivateOrLoopbackIp: () => false,
+      killAllProcs: () => {}, activePumps: new Map()
+    });
+    const callSubdl = () => new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), {
+        method: 'GET',
+        url: '/tok99/subdl-dl?url=' + encodeURIComponent('https://dl.subdl.com/subtitle/123.zip'),
+        headers: { origin: 'null' },
+        socket: { remoteAddress: '127.0.0.1' }
+      });
+      const res = Object.assign(new EventEmitter(), {
+        statusCode: 0, headersSent: false, writableEnded: false, destroyed: false,
+        setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; },
+        end() { this.writableEnded = true; this.emit('done'); }
+      });
+      res.once('done', () => resolve(res));
+      router(req, res);
+    });
+
+    mode = 'resError';
+    const r1 = await callSubdl();
+    assert.strictEqual(r1.statusCode, 502, '/subdl-dl em r.error deve responder 502');
+    assert.ok(destroyedReqs >= 1, '/subdl-dl em r.error deve destruir dlReq');
+
+    const prevDestroyed = destroyedReqs;
+    mode = 'timeout';
+    const r2 = await callSubdl();
+    assert.strictEqual(r2.statusCode, 502, '/subdl-dl em timeout deve responder 502');
+    assert.ok(destroyedReqs > prevDestroyed, '/subdl-dl em timeout deve destruir dlReq');
+
+    const stRes = await new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), { method: 'GET', url: '/tok99/status', headers: { origin: 'null' }, socket: { remoteAddress: '127.0.0.1' } });
+      const res = Object.assign(new EventEmitter(), { statusCode: 0, headersSent: false, writableEnded: false, destroyed: false, setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; }, end() { this.writableEnded = true; this.emit('done'); } });
+      res.once('done', () => resolve(res));
+      router(req, res);
+    });
+    assert.strictEqual(stRes.statusCode, 200, 'Router deve permanecer saudável (200 em /status)');
+  });
+
+  await test('[100] /opensubs-dl em erro de stream upstream (r.error) e timeout destrói dlReq e devolve 502', async () => {
+    const { EventEmitter } = require('events');
+    const { createHttpRouter } = require('../engine/http-router');
+    let mode = 'resError';
+    let destroyedReqs = 0;
+    const fakeHttps = {
+      get(_url, _opts, cb) {
+        const req = new EventEmitter();
+        req.destroy = () => { destroyedReqs++; };
+        setImmediate(() => {
+          if (mode === 'resError') {
+            const r = new EventEmitter();
+            r.statusCode = 200;
+            r.headers = {};
+            r.destroy = () => {};
+            cb(r);
+            r.emit('data', Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nOla'));
+            r.emit('error', new Error('ECONNRESET'));
+          } else if (mode === 'timeout') {
+            req.emit('timeout');
+          }
+        });
+        return req;
+      }
+    };
+    const router = createHttpRouter({
+      fs, path, http, https: fakeHttps, zlib: require('zlib'),
+      LOG: () => {}, introProcs: new Set(), killGroup: () => {}, killPlaybackProcs: () => {},
+      BACKUP_DIR: os.tmpdir(), MIN_FREE_DISK_BYTES: 0, activeAltMap: new Map(),
+      extractInfoHash: () => null, fileHasConflictingEpisode: () => false,
+      httpsJsonGet: async () => null, isValidTorrentBuffer: () => false,
+      listAutoBackups: () => [], sanitizeUserStateObject: (x) => x, writeUserStateAtomically: () => {},
+      getDiskFreeBytes: () => 0, prioritizeFilePieces: () => {}, startReadAheadPump: () => {},
+      kickTorrentWires: () => {}, token: 'tok100', DL_DIR: os.tmpdir(), SELF: 'http://127.0.0.1:0',
+      port: 0, ffmpegPath: '/fake/ffmpeg', cors: () => {},
+      json: (res, code, obj) => { res.statusCode = code; res.body = obj; res.headersSent = true; res.writableEnded = true; res.emit('done'); },
+      readBodyWithLimit: async () => Buffer.alloc(0), iptvHandler: {},
+      loadUserStateFromDisk: () => ({}), saveUserStateToDisk: () => {},
+      startTorrent: async () => null, preloadTorrent: async () => null, findFile: () => null,
+      getClient: () => null, getClientIfAny: () => null, getBatteryMode: () => false,
+      getCacheEntry: () => null, makeCacheKey: (h, i) => `${h}:${i}`, cacheManifest: {},
+      saveCacheManifest: () => {}, evictCacheEntry: () => {}, evictCacheBySeries: () => {},
+      pruneOrphanPackFiles: () => {}, dirSize: () => 0, invalidateDirSizeCache: () => {},
+      getRemuxMp4Path: () => '', serveDiskFileRange: () => {}, serveFile: () => {},
+      serveTranscode: () => {}, serveEmbeddedSub: () => {}, serveEnvelope: () => {},
+      serveSilencedetect: () => {}, serveVad: () => {}, serveWhisperAnchor: () => {},
+      probeTracks: async () => ({}), probeKeyframe: async () => 0,
+      computeFileVideoHash: async () => null, computePieceMap: () => [],
+      isFileRangeOnDisk: () => null, isDiskFileTrulyComplete: () => false,
+      triggerAutoRemuxIfNeeded: () => {}, clearDeferredRemuxQueue: () => {},
+      releaseDownloadThrottle: () => {}, injectMetadataIntoTorrent: () => {},
+      collectMatchingExternalSubs: () => [], detectIntroFromSilenceLog: () => null,
+      runFF: () => {}, activeMuxStart: {}, isSafeIptvUrl: () => true,
+      createSafeDnsLookup: () => () => {}, isPrivateOrLoopbackIp: () => false,
+      killAllProcs: () => {}, activePumps: new Map()
+    });
+    const callOpensubs = () => new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), {
+        method: 'GET',
+        url: '/tok100/opensubs-dl?url=' + encodeURIComponent('https://dl.opensubtitles.org/en/download/subad/123.gz'),
+        headers: { origin: 'null' },
+        socket: { remoteAddress: '127.0.0.1' }
+      });
+      const res = Object.assign(new EventEmitter(), {
+        statusCode: 0, headersSent: false, writableEnded: false, destroyed: false,
+        setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; },
+        end() { this.writableEnded = true; this.emit('done'); }
+      });
+      res.once('done', () => resolve(res));
+      router(req, res);
+    });
+
+    mode = 'resError';
+    const r1 = await callOpensubs();
+    assert.strictEqual(r1.statusCode, 502, '/opensubs-dl em r.error deve responder 502');
+    assert.ok(destroyedReqs >= 1, '/opensubs-dl em r.error deve destruir dlReq');
+
+    const prevDestroyed = destroyedReqs;
+    mode = 'timeout';
+    const r2 = await callOpensubs();
+    assert.strictEqual(r2.statusCode, 502, '/opensubs-dl em timeout deve responder 502');
+    assert.ok(destroyedReqs > prevDestroyed, '/opensubs-dl em timeout deve destruir dlReq');
+
+    const stRes = await new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), { method: 'GET', url: '/tok100/status', headers: { origin: 'null' }, socket: { remoteAddress: '127.0.0.1' } });
+      const res = Object.assign(new EventEmitter(), { statusCode: 0, headersSent: false, writableEnded: false, destroyed: false, setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; }, end() { this.writableEnded = true; this.emit('done'); } });
+      res.once('done', () => resolve(res));
+      router(req, res);
+    });
+    assert.strictEqual(stRes.statusCode, 200, 'Router deve permanecer saudável (200 em /status)');
+  });
+
+  await test('[101] /subdl-dl rejeita ZIP malformado (cdOffset fora de limites e nameLen truncado) com 502 JSON sem crash', async () => {
+    const { EventEmitter } = require('events');
+    const { createHttpRouter } = require('../engine/http-router');
+    let payloadBuf = Buffer.alloc(0);
+    const fakeHttps = {
+      get(_url, _opts, cb) {
+        const req = new EventEmitter();
+        req.destroy = () => {};
+        setImmediate(() => {
+          const r = new EventEmitter();
+          r.statusCode = 200;
+          r.headers = {};
+          cb(r);
+          r.emit('data', payloadBuf);
+          r.emit('end');
+        });
+        return req;
+      }
+    };
+    const router = createHttpRouter({
+      fs, path, http, https: fakeHttps, zlib: require('zlib'),
+      LOG: () => {}, introProcs: new Set(), killGroup: () => {}, killPlaybackProcs: () => {},
+      BACKUP_DIR: os.tmpdir(), MIN_FREE_DISK_BYTES: 0, activeAltMap: new Map(),
+      extractInfoHash: () => null, fileHasConflictingEpisode: () => false,
+      httpsJsonGet: async () => null, isValidTorrentBuffer: () => false,
+      listAutoBackups: () => [], sanitizeUserStateObject: (x) => x, writeUserStateAtomically: () => {},
+      getDiskFreeBytes: () => 0, prioritizeFilePieces: () => {}, startReadAheadPump: () => {},
+      kickTorrentWires: () => {}, token: 'tok101', DL_DIR: os.tmpdir(), SELF: 'http://127.0.0.1:0',
+      port: 0, ffmpegPath: '/fake/ffmpeg', cors: () => {},
+      json: (res, code, obj) => { res.statusCode = code; res.body = obj; res.headersSent = true; res.writableEnded = true; res.emit('done'); },
+      readBodyWithLimit: async () => Buffer.alloc(0), iptvHandler: {},
+      loadUserStateFromDisk: () => ({}), saveUserStateToDisk: () => {},
+      startTorrent: async () => null, preloadTorrent: async () => null, findFile: () => null,
+      getClient: () => null, getClientIfAny: () => null, getBatteryMode: () => false,
+      getCacheEntry: () => null, makeCacheKey: (h, i) => `${h}:${i}`, cacheManifest: {},
+      saveCacheManifest: () => {}, evictCacheEntry: () => {}, evictCacheBySeries: () => {},
+      pruneOrphanPackFiles: () => {}, dirSize: () => 0, invalidateDirSizeCache: () => {},
+      getRemuxMp4Path: () => '', serveDiskFileRange: () => {}, serveFile: () => {},
+      serveTranscode: () => {}, serveEmbeddedSub: () => {}, serveEnvelope: () => {},
+      serveSilencedetect: () => {}, serveVad: () => {}, serveWhisperAnchor: () => {},
+      probeTracks: async () => ({}), probeKeyframe: async () => 0,
+      computeFileVideoHash: async () => null, computePieceMap: () => [],
+      isFileRangeOnDisk: () => null, isDiskFileTrulyComplete: () => false,
+      triggerAutoRemuxIfNeeded: () => {}, clearDeferredRemuxQueue: () => {},
+      releaseDownloadThrottle: () => {}, injectMetadataIntoTorrent: () => {},
+      collectMatchingExternalSubs: () => [], detectIntroFromSilenceLog: () => null,
+      runFF: () => {}, activeMuxStart: {}, isSafeIptvUrl: () => true,
+      createSafeDnsLookup: () => () => {}, isPrivateOrLoopbackIp: () => false,
+      killAllProcs: () => {}, activePumps: new Map()
+    });
+    const callSubdl = () => new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), {
+        method: 'GET',
+        url: '/tok101/subdl-dl?url=' + encodeURIComponent('https://dl.subdl.com/subtitle/bad.zip'),
+        headers: { origin: 'null' },
+        socket: { remoteAddress: '127.0.0.1' }
+      });
+      const res = Object.assign(new EventEmitter(), {
+        statusCode: 0, headersSent: false, writableEnded: false, destroyed: false,
+        setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; },
+        end() { this.writableEnded = true; this.emit('done'); }
+      });
+      res.once('done', () => resolve(res));
+      router(req, res);
+    });
+
+    // Caso A: EOCD com cdOffset fora dos limites do buffer
+    const badZipA = Buffer.alloc(64, 0);
+    badZipA.writeUInt32LE(0x04034b50, 0);  // LFH magic PK\x03\x04
+    badZipA.writeUInt32LE(0x06054b50, 42); // EOCD signature
+    badZipA.writeUInt16LE(1, 42 + 10);     // cdCount = 1
+    badZipA.writeUInt32LE(99999, 42 + 16); // cdOffset inválido
+    payloadBuf = badZipA;
+    const rA = await callSubdl();
+    assert.strictEqual(rA.statusCode, 502, 'ZIP com cdOffset inválido deve devolver 502 JSON');
+
+    // Caso B: Central Directory header com nameLen > buf.length
+    const badZipB = Buffer.alloc(96, 0);
+    badZipB.writeUInt32LE(0x04034b50, 0);  // LFH magic PK\x03\x04
+    badZipB.writeUInt32LE(0x02014b50, 16); // CD header signature
+    badZipB.writeUInt16LE(5000, 16 + 28);  // nameLen enorme > buf.length
+    badZipB.writeUInt32LE(0x06054b50, 74); // EOCD signature
+    badZipB.writeUInt16LE(1, 74 + 10);     // cdCount = 1
+    badZipB.writeUInt32LE(16, 74 + 16);    // cdOffset = 16
+    payloadBuf = badZipB;
+    const rB = await callSubdl();
+    assert.strictEqual(rB.statusCode, 502, 'ZIP com nameLen excedendo buffer deve devolver 502 JSON sem RangeError');
+  });
+
+  await test('[102] /detect-intro limita stderr a 256 KB e mata FFmpeg de forma idempotente em res.error', async () => {
+    const { EventEmitter } = require('events');
+    const { createHttpRouter } = require('../engine/http-router');
+    const introProcs = new Set();
+    let killCalls = 0;
+    let ffInstance = null;
+    const router = createHttpRouter({
+      fs, path, http, https: require('https'), zlib: require('zlib'),
+      LOG: () => {}, introProcs,
+      killGroup: () => { killCalls++; },
+      killPlaybackProcs: () => {},
+      BACKUP_DIR: os.tmpdir(), MIN_FREE_DISK_BYTES: 0, activeAltMap: new Map(),
+      extractInfoHash: () => null, fileHasConflictingEpisode: () => false,
+      httpsJsonGet: async () => null, isValidTorrentBuffer: () => false,
+      listAutoBackups: () => [], sanitizeUserStateObject: (x) => x, writeUserStateAtomically: () => {},
+      getDiskFreeBytes: () => 0, prioritizeFilePieces: () => {}, startReadAheadPump: () => {},
+      kickTorrentWires: () => {}, token: 'tok102', DL_DIR: os.tmpdir(), SELF: 'http://127.0.0.1:0',
+      port: 0, ffmpegPath: '/fake/ffmpeg', cors: () => {},
+      json: (res, code, obj) => { res.statusCode = code; res.body = obj; res.headersSent = true; res.writableEnded = true; res.emit('done'); },
+      readBodyWithLimit: async () => Buffer.alloc(0), iptvHandler: {},
+      loadUserStateFromDisk: () => ({}), saveUserStateToDisk: () => {},
+      startTorrent: async () => null, preloadTorrent: async () => null,
+      findFile: () => ({ file: { name: 'ep.mkv', length: 1024 * 1024 }, torrent: { files: [] } }),
+      getClient: () => null, getClientIfAny: () => null, getBatteryMode: () => false,
+      getCacheEntry: () => null, makeCacheKey: (h, i) => `${h}:${i}`, cacheManifest: {},
+      saveCacheManifest: () => {}, evictCacheEntry: () => {}, evictCacheBySeries: () => {},
+      pruneOrphanPackFiles: () => {}, dirSize: () => 0, invalidateDirSizeCache: () => {},
+      getRemuxMp4Path: () => '', serveDiskFileRange: () => {}, serveFile: () => {},
+      serveTranscode: () => {}, serveEmbeddedSub: () => {}, serveEnvelope: () => {},
+      serveSilencedetect: () => {}, serveVad: () => {}, serveWhisperAnchor: () => {},
+      probeTracks: async () => ({ ok: true, duration: 2400, chapters: [] }),
+      probeKeyframe: async () => 0,
+      computeFileVideoHash: async () => null, computePieceMap: () => [],
+      isFileRangeOnDisk: () => null, isDiskFileTrulyComplete: () => false,
+      triggerAutoRemuxIfNeeded: () => {}, clearDeferredRemuxQueue: () => {},
+      releaseDownloadThrottle: () => {}, injectMetadataIntoTorrent: () => {},
+      collectMatchingExternalSubs: () => [], detectIntroFromSilenceLog: () => null,
+      runFF: () => {
+        const ff = new EventEmitter();
+        ff.stderr = new EventEmitter();
+        ff.kill = () => {};
+        ffInstance = ff;
+        return ff;
+      },
+      activeMuxStart: {}, isSafeIptvUrl: () => true,
+      createSafeDnsLookup: () => () => {}, isPrivateOrLoopbackIp: () => false,
+      killAllProcs: () => {}, activePumps: new Map()
+    });
+
+    const req = Object.assign(new EventEmitter(), {
+      method: 'GET',
+      url: `/tok102/detect-intro/${'a'.repeat(40)}/0`,
+      headers: { origin: 'null' },
+      socket: { remoteAddress: '127.0.0.1' }
+    });
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 0, headersSent: false, writableEnded: false, destroyed: false,
+      setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; },
+      end() { this.writableEnded = true; }
+    });
+    router(req, res);
+    await new Promise(r => setTimeout(r, 40));
+    assert.ok(ffInstance, '/detect-intro deve iniciar FFmpeg via runFF');
+    // Emite >512 KB de stderr
+    const chunk64k = Buffer.alloc(65536, 0x78);
+    for (let i = 0; i < 10; i++) ffInstance.stderr.emit('data', chunk64k);
+    // Cliente cai abruptamente com EPIPE + close
+    res.emit('error', new Error('EPIPE'));
+    res.emit('close');
+    assert.strictEqual(killCalls, 1, 'killGroup em /detect-intro deve ser chamado exatamente 1 vez (idempotente)');
+    assert.strictEqual(introProcs.size, 0, 'introProcs deve ficar vazio após desconexão do cliente');
+  });
+
+  await test('[103] user-state.js aplica 0o600, cria/recupera .bak, sanitiza addons e startReadAheadPump limpa pump anterior', async () => {
+    const { createUserStateStore } = require('../engine/user-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v51-ustate-'));
+    const stateFile = path.join(tmpDir, 'user-state.json');
+    const backupDir = path.join(tmpDir, 'backups');
+    try {
+      const uh = createUserStateStore({ dlDir: tmpDir, backupDir });
+      // 1) Escrita com dados significativos cria principal (0o600) e .bak (0o600)
+      const payload = {
+        libraryMap: { tt0944947: { id: 'tt0944947', title: 'Game of Thrones' } },
+        addons: [{ name: 'Torrentio', url: 'https://torrentio.strem.fun', __proto__: { polluted: true }, constructor: 'bad' }]
+      };
+      const sanitized = uh.sanitizeUserStateObject(payload);
+      assert.strictEqual(({}).polluted, undefined, 'sanitizeUserStateObject não pode poluir Object.prototype');
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(sanitized.addons[0], 'constructor'), false, 'addons deve remover chaves perigosas como constructor');
+      uh.saveUserStateToDisk(sanitized);
+      const stMain = fs.statSync(stateFile);
+      const stBak = fs.statSync(stateFile + '.bak');
+      assert.strictEqual(stMain.mode & 0o777, 0o600, 'user-state.json deve ter permissão 0o600');
+      assert.strictEqual(stBak.mode & 0o777, 0o600, 'user-state.json.bak deve ter permissão 0o600');
+
+      // 2) Corromper principal -> loadUserStateFromDisk recupera automaticamente via .bak
+      fs.writeFileSync(stateFile, '{corrupt json', 'utf8');
+      const recovered = uh.loadUserStateFromDisk();
+      assert.ok(recovered.libraryMap && recovered.libraryMap.tt0944947, 'loadUserStateFromDisk deve recuperar libraryMap do .bak quando principal está corrompido');
+      assert.strictEqual(recovered.libraryMap.tt0944947.title, 'Game of Thrones');
+
+      // 3) startReadAheadPump: substituir pump para o mesmo ficheiro destrói o anterior e limpa o timer
+      const p103 = 29000 + Math.floor(Math.random() * 5000);
+      const eng103 = startEngine({ port: p103, token: 'tok103', cacheDir: tmpDir });
+      try {
+        const hooks = eng103._testHooks;
+        assert.ok(hooks && typeof hooks.startReadAheadPump === 'function', '_testHooks.startReadAheadPump deve existir em teste');
+        const { EventEmitter } = require('events');
+        let destroyedCount = 0;
+        const makeFakeFile = () => ({
+          name: 'pump-ep.mkv',
+          length: 20 * 1024 * 1024,
+          createReadStream: () => {
+            const s = new EventEmitter();
+            s.destroy = () => { destroyedCount++; };
+            return s;
+          }
+        });
+        const f1 = makeFakeFile();
+        hooks.startReadAheadPump('d'.repeat(40), f1, 0);
+        assert.strictEqual(hooks.activePumps.size, 1);
+        hooks.startReadAheadPump('d'.repeat(40), f1, 0);
+        assert.strictEqual(destroyedCount, 1, 'Substituir startReadAheadPump deve destruir o stream anterior');
+        for (const [, s] of hooks.activePumps) { if (s && typeof s._msCleanup === 'function') s._msCleanup(); }
+        assert.strictEqual(hooks.activePumps.size, 0, '_msCleanup deve remover entrada de activePumps');
+      } finally {
+        eng103.stop();
+      }
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

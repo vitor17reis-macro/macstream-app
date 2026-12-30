@@ -61,7 +61,7 @@
             placeholder="PESQUISAR FILMES, SÉRIES OU CANAIS..."
             class="flex-1 min-w-0 bg-transparent border-0 text-[11px] font-mono uppercase tracking-wider focus:outline-none"
           />
-          <button id="clearSearchBtn" type="button" class="hidden shrink-0 text-xs px-1 opacity-70 hover:opacity-100" title="Limpar pesquisa">✕</button>
+          <button id="clearSearchBtn" type="button" class="hidden shrink-0 text-xs px-1 opacity-70 hover:opacity-100" title="Limpar pesquisa" aria-label="Limpar pesquisa">✕</button>
         </div>
         <div id="searchSuggest" class="ms-dropdown hidden absolute top-full left-0 right-0 mt-2 z-40 overflow-hidden text-xs" style="-webkit-app-region:no-drag;"></div>
       </div>
@@ -69,7 +69,7 @@
 
     <!-- Direita: Controlos Editoriais em Pílula -->
     <div class="flex items-center gap-2 shrink-0">
-      <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1 text-[10px] font-mono uppercase border rounded-full items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases"></button>
+      <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1 text-[10px] font-mono uppercase border rounded-full items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases" aria-label="Nova versão do MacStream disponível"></button>
 
       <span id="headerP2pStatusPill" class="ms-header-p2p-pill items-center gap-1.5 px-2.5 py-1 border font-mono text-[9px] uppercase tracking-[0.14em]" title="Estado do motor P2P e cache local">
         <span id="headerP2pStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -118,7 +118,7 @@
       <nav class="space-y-1">
         <div class="flex items-center justify-between px-2 pb-1.5 mb-1 border-b mac-border">
           <span class="sidebar-text text-[10px] font-mono uppercase tracking-wider ms-text-muted">Navegação</span>
-          <button id="collapseSidebarBtn" type="button" class="p-1.5 rounded-lg ms-card hover:ms-kbd ms-text-ink-2 border mac-border text-xs" title="Encolher / Expandir Barra Lateral (Atalho: \)">⇄</button>
+          <button id="collapseSidebarBtn" type="button" class="p-1.5 rounded-lg ms-card hover:ms-kbd ms-text-ink-2 border mac-border text-xs" title="Encolher / Expandir Barra Lateral (Atalho: \)" aria-label="Encolher ou expandir barra lateral">⇄</button>
         </div>
         <button type="button" data-nav="discover" class="nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold ms-btn-primary shadow-md shadow-indigo-600/20 mac-transition">
           <div class="flex items-center gap-3 truncate">
@@ -199,7 +199,7 @@
         </div>
         <div class="flex items-center gap-1 pt-0.5">
           <button id="privateModeBtn" type="button" class="flex-1 py-1 px-1.5 rounded-xl ms-inset-card text-[10px] font-semibold ms-text-ink-2 border mac-border mac-transition truncate" title="Modo Privado">🕵️ Modo Privado</button>
-          <button id="syncCatalogBtn" type="button" class="p-1 rounded-xl ms-inset-card ms-text-ink-2 border mac-border mac-transition" title="Atualizar Catálogo">
+          <button id="syncCatalogBtn" type="button" class="p-1 rounded-xl ms-inset-card ms-text-ink-2 border mac-border mac-transition" title="Atualizar Catálogo" aria-label="Atualizar catálogo">
             <svg id="syncIcon" class="w-3.5 h-3.5 ms-text-ok" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
@@ -592,7 +592,7 @@
       <aside id="iptvSidebarPanel" hidden aria-hidden="true">
         <select id="iptvCategorySelect"><option value="ALL">Todas as Pastas</option></select>
         <input id="iptvPortalSearchInput" type="text" />
-        <button id="pinCurrentIptvCategoryBtn" type="button">📌</button>
+        <button id="pinCurrentIptvCategoryBtn" type="button" aria-label="Fixar categoria IPTV atual">📌</button>
         <div id="iptvWorkspacePortalsList"></div>
         <span id="iptvAccountStatusFooter">Auto-Cura</span>
         <button id="exportM3uBtn" type="button">.M3U</button>
@@ -604,7 +604,7 @@
           <div class="ms-iptv-sidebar-head">
             <div class="ms-iptv-search-row">
               <input id="iptvLocalFilterInput" type="text" placeholder="Pesquisar canal..." class="ms-iptv-search-input" />
-              <button id="refreshIptvPlaylistBtn" type="button" class="ms-iptv-refresh-btn" title="Atualizar lista de canais IPTV">↻</button>
+              <button id="refreshIptvPlaylistBtn" type="button" class="ms-iptv-refresh-btn" title="Atualizar lista de canais IPTV" aria-label="Atualizar lista de canais IPTV">↻</button>
             </div>
             <div class="ms-iptv-segment-bar" role="tablist" aria-label="Filtros de canais IPTV">
               <button type="button" id="iptvTabPortugalBtn" class="ms-iptv-seg-btn active">Portugal</button>
@@ -655,13 +655,13 @@
               <!-- HUD Personalizado Swiss Cinema (Live TV) -->
               <div id="iptvCustomHud" class="ms-iptv-hud">
                 <div class="flex items-center gap-2.5">
-                  <button id="iptvHudPlayPauseBtn" type="button" class="ms-iptv-hud-btn" title="Pausar / Reproduzir (Espaço)">⏸</button>
+                  <button id="iptvHudPlayPauseBtn" type="button" class="ms-iptv-hud-btn" title="Pausar / Reproduzir (Espaço)" aria-label="Pausar ou reproduzir canal">⏸</button>
                   <span class="ms-iptv-live-pill"><span class="ms-iptv-live-dot"></span>AO VIVO</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button id="iptvHudMuteBtn" type="button" class="ms-iptv-hud-btn" title="Silenciar / Som (M)">🔊</button>
+                  <button id="iptvHudMuteBtn" type="button" class="ms-iptv-hud-btn" title="Silenciar / Som (M)" aria-label="Silenciar ou ativar som">🔊</button>
                   <input id="iptvHudVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" class="ms-iptv-vol-slider" aria-label="Volume TV Direto" />
-                  <button id="iptvHudFullscreenBtn" type="button" class="ms-iptv-hud-btn" title="Ecrã Inteiro (F)">⛶</button>
+                  <button id="iptvHudFullscreenBtn" type="button" class="ms-iptv-hud-btn" title="Ecrã Inteiro (F)" aria-label="Alternar ecrã inteiro IPTV">⛶</button>
                 </div>
               </div>
 
@@ -721,8 +721,8 @@
                   <select id="secondaryChannelSelect" class="bg-slate-900 border mac-border rounded-lg px-1.5 py-0.5 text-[10px] text-slate-100 max-w-[120px]">
                     <option value="">2.º Canal...</option>
                   </select>
-                  <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-indigo-600/30 text-[10px] text-indigo-200" title="Recarregar 2.º Ecrã">↻</button>
-                  <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded bg-emerald-600/25 text-[10px] text-emerald-300" title="Sinal Leve">⚡</button>
+                  <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-indigo-600/30 text-[10px] text-indigo-200" title="Recarregar 2.º Ecrã" aria-label="Recarregar segundo ecrã">↻</button>
+                  <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded bg-emerald-600/25 text-[10px] text-emerald-300" title="Sinal Leve" aria-label="Otimizar qualidade do segundo ecrã">⚡</button>
                   <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-kbd text-[10px] text-slate-200" title="Alternar Áudio">🔇 Som 2</button>
                 </div>
               </div>
@@ -748,13 +748,13 @@
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
-            <button id="iptvPrevChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Canal Anterior">◀</button>
-            <button id="iptvNextChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Próximo Canal">▶</button>
+            <button id="iptvPrevChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Canal Anterior" aria-label="Canal anterior">◀</button>
+            <button id="iptvNextChannelBtn" type="button" class="ms-iptv-ctrl-btn" title="Próximo Canal" aria-label="Próximo canal">▶</button>
             <button id="iptvFavCurrentBtn" type="button" class="ms-iptv-ctrl-btn" title="Favorito (L)">
               <span id="iptvFavCurrentStar" class="ms-text-warn">☆</span>
               <span id="iptvFavCurrentLabel" class="hidden">Favorito</span>
             </button>
-            <button id="iptvFullscreenBtn" type="button" class="ms-iptv-ctrl-btn" title="Ecrã Inteiro (F)">⛶</button>
+            <button id="iptvFullscreenBtn" type="button" class="ms-iptv-ctrl-btn" title="Ecrã Inteiro (F)" aria-label="Alternar ecrã inteiro IPTV">⛶</button>
 
             <details class="ms-player-popover ms-iptv-more-menu">
               <summary class="ms-iptv-ctrl-btn" title="Mais opções do canal e lista">⋯</summary>

@@ -192,7 +192,7 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   border-radius: var(--ms-radius-pill);
   background: rgba(11, 12, 15, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   font-size: 13px;
   display: inline-flex;
   align-items: center;
@@ -948,12 +948,12 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   width: 7px;
   height: 7px;
   border-radius: var(--ms-radius-pill);
-  background: #e03122;
+  background: var(--ms-accent);
 }
 .ms-iptv-vol-slider {
   width: 84px;
   height: 4px;
-  accent-color: #e03122;
+  accent-color: var(--ms-accent);
   cursor: pointer;
 }
 
@@ -1050,7 +1050,7 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   width: 16px;
   height: 16px;
   border: 2px solid rgba(255, 255, 255, 0.22);
-  border-top-color: #e03122;
+  border-top-color: var(--ms-accent);
   border-radius: var(--ms-radius-pill);
   flex-shrink: 0;
   animation: msSpin 0.8s linear infinite;
@@ -1071,7 +1071,7 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   border-color: var(--ms-accent);
   color: var(--ms-accent-ink);
 }
-.ms-iptv-status-btn--primary:hover { background: #c92416; }
+.ms-iptv-status-btn--primary:hover { background: var(--ms-accent-hover); }
 
 .ms-signal-popover {
   position: absolute;
@@ -1198,7 +1198,7 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
 .ms-seek-played {
   height: 4px;
   border-radius: var(--ms-radius-pill);
-  background: #e03122;
+  background: var(--ms-accent);
 }
 #playerCacheMapBar {
   position: absolute;
@@ -1231,19 +1231,19 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   height: 14px;
   margin-top: -5px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 0 2px #e03122;
+  background: var(--ms-accent-ink);
+  box-shadow: 0 0 0 2px var(--ms-accent);
 }
 
 .ms-player-primary-btn {
-  background: #e03122;
-  border: 1px solid #e03122;
+  background: var(--ms-accent);
+  border: 1px solid var(--ms-accent);
   border-radius: var(--ms-radius-sm);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   cursor: pointer;
 }
 .ms-player-primary-btn:hover {
-  background: #f04436;
+  background: var(--ms-accent-hover);
 }
 
 .ms-player-ctrl-btn {

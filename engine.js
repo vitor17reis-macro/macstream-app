@@ -1034,7 +1034,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (!file) return;
     const pumpKey = `${infoHash}:${startByte > 0 ? 'seek' : 'head'}`;
     if (activePumps.has(pumpKey)) {
-      try { activePumps.get(pumpKey).destroy(); } catch (e) {}
+      const prev = activePumps.get(pumpKey);
+      try {
+        if (prev && typeof prev._msCleanup === 'function') prev._msCleanup();
+        else if (prev) prev.destroy();
+      } catch (e) {}
       activePumps.delete(pumpKey);
     }
     try {
@@ -1042,16 +1046,25 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       const endByte = Math.min(file.length - 1, sByte + spanBytes);
       if (endByte <= sByte) return;
       const sHead = file.createReadStream({ start: sByte, end: endByte });
-      activePumps.set(pumpKey, sHead);
+      let cleaned = false;
+      let to = null;
       const clean = () => {
+        if (cleaned) return;
+        cleaned = true;
+        if (to) { clearTimeout(to); to = null; }
         if (activePumps.get(pumpKey) === sHead) activePumps.delete(pumpKey);
         try { sHead.destroy(); } catch (e) {}
       };
+      sHead._msCleanup = clean;
+      activePumps.set(pumpKey, sHead);
       sHead.on('data', () => {});
       sHead.on('end', clean);
       sHead.on('error', clean);
-      setTimeout(clean, 30000);
-    } catch (e) {}
+      to = setTimeout(clean, 30000);
+      if (typeof to.unref === 'function') to.unref();
+    } catch (e) {
+      console.warn('[engine] falha em startReadAheadPump:', e && e.message ? e.message : e);
+    }
   }
 
   function findExistingTorrent(c, magnetOrBuf) {
@@ -1388,7 +1401,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }
       clearDeferredRemuxQueue();
       killAllProcs();
-      for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
       activePumps.clear();
       saveCacheManifest();
       try { server.close(); } catch (e) {}
@@ -1413,7 +1426,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       scheduleDeferredRemux,
       drainDeferredRemuxOnce,
       getClient,
-      getClientIfAny: () => client
+      getClientIfAny: () => client,
+      startReadAheadPump,
+      activePumps
     };
   }
   return engineApi;
