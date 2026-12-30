@@ -1056,7 +1056,12 @@
         if (window.MacStreamPlayerAudio) window.MacStreamPlayerAudio.applyUI();
         if (el.cineVideoPlayer) {
           el.cineVideoPlayer.addEventListener('play', () => {
-            if (window.MacStreamPlayerAudio) window.MacStreamPlayerAudio.init(el.cineVideoPlayer);
+            if (window.MacStreamPlayerAudio) {
+              const st = window.MacStreamPlayerAudio.getState();
+              if (st && (st.boostPct > 100 || st.nightMode)) {
+                window.MacStreamPlayerAudio.init(el.cineVideoPlayer);
+              }
+            }
           }, { once: true });
         }
         const pmb = document.getElementById('privateModeBtn');

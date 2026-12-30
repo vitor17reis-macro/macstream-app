@@ -68,6 +68,12 @@
       function attachMediaSource(url, resumeSeconds, token) {
         const v = el.cineVideoPlayer;
         const isHls = /\.m3u8(\?|$)/i.test(url);
+        const engineBase = window.macstreamApp && window.macstreamApp.engineUrl ? String(window.macstreamApp.engineUrl) : '';
+        if (engineBase && typeof url === 'string' && url.startsWith(engineBase)) {
+          v.crossOrigin = 'anonymous';
+        } else if (typeof v.removeAttribute === 'function') {
+          v.removeAttribute('crossorigin');
+        }
 
         v.onloadedmetadata = () => {
           if (token !== state.playToken) return;

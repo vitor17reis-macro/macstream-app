@@ -57,9 +57,28 @@
     }
   }
 
+  function isCorsSafeForWebAudio(videoEl) {
+    if (!videoEl) return false;
+    const src = String(videoEl.currentSrc || videoEl.getAttribute('src') || '');
+    if (!src || src.startsWith('blob:') || src.startsWith('data:')) return true;
+    if (/^https?:\/\//i.test(src)) {
+      try {
+        const u = new URL(src);
+        if (u.origin === window.location.origin) return true;
+      } catch (_) {}
+      // Em Chromium/Electron, createMediaElementSource num <video> cross-origin SEM crossorigin="anonymous"
+      // silencia permanentemente o áudio para zeros sem lançar erro!
+      return Boolean(videoEl.crossOrigin);
+    }
+    return true;
+  }
+
   function init(videoEl) {
     if (!videoEl) return false;
     try {
+      if (connectedVideo !== videoEl && !isCorsSafeForWebAudio(videoEl)) {
+        return false;
+      }
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return false;
       if (!audioCtx) {
