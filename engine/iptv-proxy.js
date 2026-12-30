@@ -46,12 +46,14 @@ function createIptvHandler({
     let clientClosed = false;
     let currentUpReq = null;
     let currentUpRes = null;
-    res.on('close', () => {
+    const cleanupClient = () => {
       clientClosed = true;
       if (currentUpReq && iptvProxyReqs.get(screenId) === currentUpReq) iptvProxyReqs.delete(screenId);
       try { if (currentUpReq) currentUpReq.destroy(); } catch (err) {}
       try { if (currentUpRes) currentUpRes.destroy(); } catch (err) {}
-    });
+    };
+    res.on('close', cleanupClient);
+    res.on('error', cleanupClient);
     const proxyFetch = (urlStr, redirectsLeft = 6, triedTsFallback = false, isRedirect = false) => {
       if (clientClosed || res.writableEnded) return;
       if (redirectsLeft < 0) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
@@ -159,6 +161,21 @@ function createIptvHandler({
           });
           return;
         }
+        upRes.on('error', (err) => {
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+          if (typeof log === 'function' && err && err.code !== 'ECONNRESET') {
+            log('iptv-proxy', `erro upstream passthrough: ${err.message || err}`);
+          }
+          try { upReq.destroy(); } catch (_) {}
+          if (!res.headersSent) {
+            try { json(res, 502, { ok: false }); } catch (_) {}
+          } else if (!res.destroyed) {
+            try { res.destroy(); } catch (_) {}
+          }
+        });
+        upRes.on('end', () => {
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+        });
         cors(res);
         const outHeaders = {
           'Content-Type': upRes.headers['content-type'] || 'video/mp2t',
@@ -174,6 +191,7 @@ function createIptvHandler({
       upReq.on('error', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
         if (!res.headersSent) json(res, 502, { ok: false });
+        else if (!res.destroyed) { try { res.destroy(); } catch (_) {} }
       });
       upReq.on('timeout', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);

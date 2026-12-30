@@ -1,3 +1,26 @@
+# HANDOFF — MacStream v4.8 Estabilidade P1 (IPTV/Sub/Transcode), Limites de RAM LRU & Segurança Defensiva (2026-12-30)
+
+## Resumo Atual (v4.8 — Pós-`d6c0f37`)
+- **Fase 1 — Estabilidade P1 (IPTV, Legendas Embutidas & Live Transcode):**
+  - `engine/iptv-proxy.js`: adicionados listeners `upRes.on('error')`, `upRes.on('end')` e `res.on('error')` no ramo passthrough não-m3u8 de `handleIptvProxy` (além de destruição segura de `res` em `upReq.on('error')`), libertando `iptvProxyReqs` e evitando crash do `utilityProcess` em `ECONNRESET`.
+  - `engine/media-probe.js`: `serveEmbeddedSub` drena `ff.stderr` com buffer limitado a 2 KB (elimina deadlock do pipe de 64 KB em faixas corrompidas ou baseadas em imagem); `computeFileVideoHash` regista e liberta apenas as peças `_critical` marcadas por si quando `readSlice` conclui ou expira.
+  - `engine/audio-probe.js`: `serveTranscode` aguarda o primeiro chunk de `ff.stdout` antes de emitir cabeçalhos `200` (mantendo `HEAD` imediato e `X-MacStream-Source`), aplicando fallback automático `aac_at → aac` via `resolveAacEncoder(true)` + `shouldFallbackFromAacAt` se `aac_at` falhar na inicialização em macOS x64 sem perder a proteção de `activeStreamRefs`.
+- **Fase 2 — Controlo de RAM, Limpeza de Timers & Corridas (P2):**
+  - `engine/bounded-cache.js`: helper reutilizável LRU/FIFO (`getBoundedRecord`, `setBoundedRecord`, `getBoundedMap`, `setBoundedMap`) aplicado a `netFetchedHashes` em `main.js` (cap 16), `envelopeCache` e `silenceCache` em `engine/audio-probe.js` (cap 30) e `extractedSubCache` em `engine/media-probe.js` (cap 30).
+  - `main.js`: `clearTimeout(t)` em `fetchTorrentViaChromiumNet` movido para bloco `finally` após `await r.arrayBuffer()` para proteger contra bodies pendurados.
+  - `engine.js` & `engine/http-router.js`: extraído `clearDeferredRemuxQueue()` (esvazia `deferredRemuxQueue` e limpa `deferredRemuxTimer`) e invocado em `/stop`, `/clear` e `stop()`.
+  - `engine/torrent-lifecycle.js`: `startTorrent` e `preloadTorrent` removem explicitamente `onReady` e `onError` via `removeListener` num único `finish()`, eliminando listeners órfãos.
+- **Fase 3 — Segurança Defensiva & Higiene de Código (P3):**
+  - `engine/backup-sanitize.js` & `main.js`: sanitização recursiva anti-prototype-pollution (`__proto__`, `constructor`, `prototype`) aplicada em `icloud-restore-backup` antes de devolver `data` ao renderer.
+  - Adicionados `console.warn` contextuais apenas nos caminhos críticos tocados (I/O em `main.js`, rede em `fetchTorrentViaChromiumNet`, spawn/extração em `media-probe.js` e fallback `aac_at` em `audio-probe.js`).
+- **Fase 4 — Testes Comportamentais `[84]`–`[88]` & Validação:**
+  - `node tests/run.js`: `88/88` (`0` falhas, novos `[84]`–`[88]` 100% comportamentais).
+  - `node tests/suite50.js`: `50/50` (`0` falhas).
+  - `node tests/extra.js`: `58/58` (`0` falhas).
+  - Pendente em macOS local: `npx playwright test`, `npm run dist`, atualização de `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v4.7 Robustez do Diferimento FFmpeg, Cobertura Real & Higiene de Erros (2026-12-30)
 
 ## Resumo Atual (v4.7 — Pós-`5e2b1f9`)

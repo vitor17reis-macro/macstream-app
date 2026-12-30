@@ -131,6 +131,8 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
       const altHashes = [];
 
       await new Promise((resolve, reject) => {
+        const primaryTorrent = torrent;
+        let settled = false;
         const cleanupLosers = (winner) => {
           if (hash) activeAltMap.delete(hash);
           for (const t of [...c.torrents]) {
@@ -143,15 +145,34 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
             }
           }
         };
+        const onReady = () => {
+          if (!altsLaunched || primaryTorrent.numPeers > 0) {
+            finish(null, primaryTorrent);
+          }
+        };
+        const onError = (e) => {
+          finish(e || new Error('Erro no torrent.'));
+        };
+        const finish = (err, winner) => {
+          if (settled) return;
+          settled = true;
+          clearInterval(check);
+          clearTimeout(to);
+          try { primaryTorrent.removeListener('ready', onReady); } catch (_) {}
+          try { primaryTorrent.removeListener('error', onError); } catch (_) {}
+          if (err) {
+            if (hash) activeAltMap.delete(hash);
+            return reject(err);
+          }
+          if (winner) torrent = winner;
+          cleanupLosers(torrent);
+          resolve();
+        };
         const check = setInterval(() => {
-          const curPrimary = hash ? findExistingTorrent(c, hash) : torrent;
+          const curPrimary = hash ? findExistingTorrent(c, hash) : primaryTorrent;
           const cachedOk = hash && getCacheEntry(hash, fileIdx, season, episode, meta.imdbId)?.completed;
           if (curPrimary && curPrimary.ready && (curPrimary.numPeers > 0 || cachedOk || !altsLaunched)) {
-            torrent = curPrimary;
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            return resolve();
+            return finish(null, curPrimary);
           }
           if (!altsLaunched && Date.now() - startedAt >= 3500 && (!curPrimary || (!curPrimary.ready && curPrimary.numPeers === 0))) {
             altsLaunched = true;
@@ -180,43 +201,21 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               if (Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(candFile.path || candFile.name, season, episode)) {
                 continue;
               }
-              torrent = at;
               fileIdx = undefined;
               if (altMagByHash.has(ah)) winMagnet = altMagByHash.get(ah);
               else winMagnet = `magnet:?xt=urn:btih:${ah}`;
-              clearInterval(check);
-              clearTimeout(to);
-              cleanupLosers(torrent);
-              return resolve();
+              return finish(null, at);
             }
           }
           if (curPrimary && curPrimary.ready && (!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)) {
-            torrent = curPrimary;
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            return resolve();
+            return finish(null, curPrimary);
           }
         }, 120);
         const to = setTimeout(() => {
-          if (hash) activeAltMap.delete(hash);
-          clearInterval(check);
-          reject(new Error('Esta fonte não enviou metadados a tempo — a tentar outra fonte.'));
+          finish(new Error('Esta fonte não enviou metadados a tempo — a tentar outra fonte.'));
         }, 20000);
-        torrent.once('ready', () => {
-          if (!altsLaunched || torrent.numPeers > 0) {
-            clearInterval(check);
-            clearTimeout(to);
-            cleanupLosers(torrent);
-            resolve();
-          }
-        });
-        torrent.once('error', (e) => {
-          if (hash) activeAltMap.delete(hash);
-          clearInterval(check);
-          clearTimeout(to);
-          reject(e);
-        });
+        primaryTorrent.once('ready', onReady);
+        primaryTorrent.once('error', onError);
       });
     }
 
@@ -363,13 +362,28 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     attachWireMetadataHelper(torrent, c, h);
     if (!torrent.ready) {
       await new Promise((resolve, reject) => {
+        const primaryPreload = torrent;
+        let settled = false;
+        const onReady = () => finish(null, primaryPreload);
+        const onError = (e) => finish(e || new Error('Erro no preload.'));
+        const finish = (err, winner) => {
+          if (settled) return;
+          settled = true;
+          clearInterval(check);
+          clearTimeout(to);
+          try { primaryPreload.removeListener('ready', onReady); } catch (_) {}
+          try { primaryPreload.removeListener('error', onError); } catch (_) {}
+          if (err) return reject(err);
+          if (winner) torrent = winner;
+          resolve();
+        };
         const check = setInterval(() => {
-          const cur = findExistingTorrent(c, h) || torrent;
-          if (cur && cur.ready) { torrent = cur; clearInterval(check); clearTimeout(to); resolve(); }
+          const cur = findExistingTorrent(c, h) || primaryPreload;
+          if (cur && cur.ready) finish(null, cur);
         }, 150);
-        const to = setTimeout(() => { clearInterval(check); reject(new Error('timeout')); }, 35000);
-        torrent.once('ready', () => { clearInterval(check); clearTimeout(to); resolve(); });
-        torrent.once('error', (e) => { clearInterval(check); clearTimeout(to); reject(e); });
+        const to = setTimeout(() => finish(new Error('timeout')), 35000);
+        primaryPreload.once('ready', onReady);
+        primaryPreload.once('error', onError);
       });
     }
     const file = pickFile(torrent, fileIdx, season, episode);

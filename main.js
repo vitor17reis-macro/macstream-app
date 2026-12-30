@@ -5,6 +5,8 @@ const { app, BrowserWindow, session, shell, utilityProcess, screen, ipcMain, pow
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const { getBoundedMap, setBoundedMap } = require('./engine/bounded-cache');
+const { sanitizeBackupObject } = require('./engine/backup-sanitize');
 
 app.setName('MacStream');
 if (process.env.MACSTREAM_USER_DATA) {
@@ -127,10 +129,12 @@ function resolveFfmpeg() {
 
 // Usa a pilha de rede Chromium nativa do Electron (net.fetch) para obter o .torrent sem bloqueios TLS/Cloudflare nem CORS
 const netFetchedHashes = new Map();
+const NET_FETCHED_MAX = 16;
 async function fetchTorrentViaChromiumNet(infoHash) {
   if (!infoHash || !/^[a-f0-9]{40}$/i.test(infoHash) || !net || typeof net.fetch !== 'function') return null;
   const h = infoHash.toLowerCase();
-  if (netFetchedHashes.has(h)) return netFetchedHashes.get(h);
+  const cachedProm = getBoundedMap(netFetchedHashes, h);
+  if (cachedProm) return cachedProm;
   const H = h.toUpperCase();
   const urls = [
     `https://itorrents.org/torrent/${H}.torrent`,
@@ -143,9 +147,9 @@ async function fetchTorrentViaChromiumNet(infoHash) {
     let pending = urls.length;
     const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, 4500);
     urls.forEach(async (u) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4000);
       try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 4000);
         const r = await net.fetch(u, {
           signal: ctrl.signal,
           headers: {
@@ -153,7 +157,6 @@ async function fetchTorrentViaChromiumNet(infoHash) {
             'Accept': '*/*'
           }
         });
-        clearTimeout(t);
         if (r && r.ok) {
           let buf = Buffer.from(await r.arrayBuffer());
           if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
@@ -167,7 +170,13 @@ async function fetchTorrentViaChromiumNet(infoHash) {
             }
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        if (e && e.name !== 'AbortError') {
+          console.warn('[main] fetchTorrentViaChromiumNet falhou:', u, e.message || e);
+        }
+      } finally {
+        clearTimeout(t);
+      }
       pending--;
       if (pending <= 0 && !settled) {
         settled = true;
@@ -179,7 +188,7 @@ async function fetchTorrentViaChromiumNet(infoHash) {
     if (!buf) netFetchedHashes.delete(h);
     return buf;
   });
-  netFetchedHashes.set(h, prom);
+  setBoundedMap(netFetchedHashes, h, prom, NET_FETCHED_MAX);
   return prom;
 }
 
@@ -320,7 +329,9 @@ app.whenReady().then(() => {
         e.returnValue = true;
         return;
       }
-    } catch (err) {}
+    } catch (err) {
+      console.warn('[main] falha ao gravar user-state.json:', err && err.message ? err.message : err);
+    }
     e.returnValue = false;
   });
   ipcMain.handle('open-backups-folder', async (e) => {
@@ -445,8 +456,9 @@ app.whenReady().then(() => {
       const latest = findLatestCloudBackupFile(info.dir);
       if (!latest) return { ok: false, error: 'Nenhum backup encontrado na pasta iCloud.' };
       if (latest.size > 5 * 1024 * 1024) return { ok: false, error: 'Ficheiro de backup demasiado grande.' };
-      const data = JSON.parse(fs.readFileSync(latest.fullPath, 'utf8'));
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'Formato inválido.' };
+      const rawData = JSON.parse(fs.readFileSync(latest.fullPath, 'utf8'));
+      if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) return { ok: false, error: 'Formato inválido.' };
+      const data = sanitizeBackupObject(rawData);
       return { ok: true, data, fileName: latest.name };
     } catch (e) {
       return { ok: false, error: e && e.message ? e.message : 'Falha ao ler backup do iCloud.' };

@@ -1,6 +1,8 @@
 "use strict";
 
-function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef = () => {}, releaseStreamRef = () => {}, resolveAacEncoder = () => (process.platform === 'darwin' ? 'aac_at' : 'aac') }) {
+const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
+
+function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef = () => {}, releaseStreamRef = () => {}, resolveAacEncoder = () => (process.platform === 'darwin' ? 'aac_at' : 'aac'), shouldFallbackFromAacAt = (code, aacEnc, errTail) => aacEnc === 'aac_at' && code !== 0 && code !== null && code !== undefined && /\b(aac_at|audiotoolbox|encoder|unknown encoder|error initializing output stream|cannot open|failed to open|audio encoder|avcodec_open2)\b/i.test(String(errTail || '')) }) {
   function hasAudioSignal(buf) {
     if (!buf || buf.length < 16000 * 15) return false;
     const samples = new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
@@ -16,13 +18,15 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
   }
 
   const envelopeCache = {};
+  const AUDIO_CACHE_MAX = 30;
   function serveEnvelope(req, res, hash, idx, startSec, durSec, audioN = 0) {
     if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
     const dur = Math.min(360, Math.max(30, durSec || 180));
     const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
     const envKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
-    if (envelopeCache[envKey]) {
-      return json(res, 200, { ok: true, rate: 100, start: startSec, env: envelopeCache[envKey], cached: true });
+    const cachedEnv = getBoundedRecord(envelopeCache, envKey);
+    if (cachedEnv) {
+      return json(res, 200, { ok: true, rate: 100, start: startSec, env: cachedEnv, cached: true });
     }
     killGroup(envelopeProcs);
     const found = findFile(hash, idx);
@@ -77,7 +81,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         out[k] = Math.max(0, Math.min(255, Math.round((lg + 9.21) / 9.21 * 255)));
       }
       const b64 = out.toString('base64');
-      envelopeCache[envKey] = b64;
+      setBoundedRecord(envelopeCache, envKey, b64, AUDIO_CACHE_MAX);
       json(res, 200, { ok: true, rate: 100, start: startSec, env: b64 });
     })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
   }
@@ -88,8 +92,9 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     const dur = Math.min(240, Math.max(20, durSec || 75));
     const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
     const sKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
-    if (silenceCache[sKey]) {
-      return json(res, 200, { ok: true, start: startSec, dur, intervals: silenceCache[sKey], cached: true });
+    const cachedSilence = getBoundedRecord(silenceCache, sKey);
+    if (cachedSilence) {
+      return json(res, 200, { ok: true, start: startSec, dur, intervals: cachedSilence, cached: true });
     }
     killGroup(envelopeProcs);
     const found = findFile(hash, idx);
@@ -138,7 +143,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         }
       }
       if (intervals.length >= 3) {
-        silenceCache[sKey] = intervals;
+        setBoundedRecord(silenceCache, sKey, intervals, AUDIO_CACHE_MAX);
       }
       json(res, 200, { ok: intervals.length >= 2, start: startSec, dur, intervals, centerChannel: usedCenterChannel });
     })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
@@ -172,59 +177,115 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       }).catch(() => {});
     }
 
-    cors(res);
-    res.setHeader('X-MacStream-Source', directDiskPath ? 'disk-cache-direct' : 'p2p-stream');
-    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
-    if (req.method === 'HEAD') return res.end();
-
-    const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-fflags', '+genpts+discardcorrupt', '-probesize', directDiskPath ? '512K' : '1M', '-analyzeduration', directDiskPath ? '500000' : '1000000'];
-    if (startSec > 0) {
-      args.push('-ss', String(startSec), '-noaccurate_seek');
-    } else if (!directDiskPath) {
-      args.push('-seekable', '0');
+    const sourceHdr = directDiskPath ? 'disk-cache-direct' : 'p2p-stream';
+    if (req.method === 'HEAD') {
+      cors(res);
+      res.setHeader('X-MacStream-Source', sourceHdr);
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
+      return res.end();
     }
+
     const isHevc = (cached && /hevc|h265/i.test(cached.video || '')) || (found && found.file && /x265|hevc|h\.?265/i.test(found.file.name || ''));
     const useVt = Boolean(useHwVideo && process.platform === 'darwin');
-    args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}`,
-      '-map', '0:v:0', '-map', `0:a:${audioN || 0}?`);
-    if (useVt) {
-      args.push('-c:v', 'h264_videotoolbox', '-realtime', '1', '-b:v', '5000k', '-pix_fmt', 'yuv420p');
-    } else {
-      args.push('-c:v', 'copy');
-      if (isHevc) args.push('-tag:v', 'hvc1');
-    }
-    args.push('-avoid_negative_ts', 'make_zero', '-c:a', resolveAacEncoder(), '-b:a', '192k', '-ac', '2',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+    const buildArgs = (forceSoftwareAac) => {
+      const aacEnc = resolveAacEncoder(Boolean(forceSoftwareAac));
+      const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-fflags', '+genpts+discardcorrupt', '-probesize', directDiskPath ? '512K' : '1M', '-analyzeduration', directDiskPath ? '500000' : '1000000'];
+      if (startSec > 0) {
+        args.push('-ss', String(startSec), '-noaccurate_seek');
+      } else if (!directDiskPath) {
+        args.push('-seekable', '0');
+      }
+      args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}`,
+        '-map', '0:v:0', '-map', `0:a:${audioN || 0}?`);
+      if (useVt) {
+        args.push('-c:v', 'h264_videotoolbox', '-realtime', '1', '-b:v', '5000k', '-pix_fmt', 'yuv420p');
+      } else {
+        args.push('-c:v', 'copy');
+        if (isHevc) args.push('-tag:v', 'hvc1');
+      }
+      args.push('-avoid_negative_ts', 'make_zero', '-c:a', aacEnc, '-b:a', '192k', '-ac', '2',
+        '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+      return { args, aacEnc };
+    };
+
     let released = false;
+    let clientClosed = false;
+    let sentHeaders = false;
+    let retriedSoftwareAac = false;
+    let activeFf = null;
     const release = () => {
       if (released) return;
       released = true;
       releaseStreamRef(cacheKey);
     };
     acquireStreamRef(cacheKey);
-    const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, transcodeProcs);
-    let hdrStderr = '';
-    let hdrParsed = Boolean(tracksCache[cacheKey]);
-    ff.stderr.on('data', d => {
-      const s = String(d);
-      if (!hdrParsed && hdrStderr.length < 65536) {
-        hdrStderr += s;
-        if (hdrStderr.includes('Output #0') || hdrStderr.includes('Press [q]')) {
-          hdrParsed = true;
-          const parsed = parseTracksFromStderr(hdrStderr);
-          if (parsed.ok) tracksCache[cacheKey] = parsed;
+
+    const launchTranscode = (forceSoftwareAac) => {
+      const { args, aacEnc } = buildArgs(forceSoftwareAac);
+      const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, transcodeProcs);
+      activeFf = ff;
+      let hdrStderr = '';
+      let errTail = '';
+      let hdrParsed = Boolean(tracksCache[cacheKey]);
+      ff.stderr.on('data', d => {
+        const s = String(d);
+        errTail = (errTail + s).slice(-2048);
+        if (!hdrParsed && hdrStderr.length < 65536) {
+          hdrStderr += s;
+          if (hdrStderr.includes('Output #0') || hdrStderr.includes('Press [q]')) {
+            hdrParsed = true;
+            const parsed = parseTracksFromStderr(hdrStderr);
+            if (parsed.ok) tracksCache[cacheKey] = parsed;
+          }
         }
-      }
-      if (/error|invalid|failed/i.test(s) && !/decode_slice_header|non-existing PPS|Last message repeated/i.test(s)) {
-        console.error('[ffmpeg]', s.trim().slice(0, 220));
-      }
+        if (/error|invalid|failed/i.test(s) && !/decode_slice_header|non-existing PPS|Last message repeated/i.test(s)) {
+          console.error('[ffmpeg]', s.trim().slice(0, 220));
+        }
+      });
+      ff.stdout.once('data', (firstChunk) => {
+        if (clientClosed || res.writableEnded || res.destroyed || activeFf !== ff) return;
+        sentHeaders = true;
+        cors(res);
+        res.setHeader('X-MacStream-Source', sourceHdr);
+        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
+        res.write(firstChunk);
+        ff.stdout.pipe(res);
+      });
+      ff.on('close', (code) => {
+        if (activeFf !== ff) return;
+        if (!sentHeaders && !clientClosed && !retriedSoftwareAac && shouldFallbackFromAacAt(code, aacEnc, errTail)) {
+          retriedSoftwareAac = true;
+          console.warn('[ffmpeg] aac_at falhou na inicialização de serveTranscode — fallback para aac:', errTail.trim().slice(0, 180));
+          launchTranscode(true);
+          return;
+        }
+        release();
+        if (!sentHeaders && !res.headersSent && !clientClosed) {
+          json(res, 502, { ok: false, error: 'Falha no transcode.' });
+        } else if (!res.writableEnded) {
+          try { res.end(); } catch (_) {}
+        }
+      });
+      ff.on('error', (e) => {
+        if (activeFf !== ff) return;
+        release();
+        console.error('[ffmpeg] falhou:', e.message);
+        if (!res.headersSent) {
+          try { json(res, 502, { ok: false, error: 'Falha no transcode.' }); } catch (_) {}
+        } else {
+          try { res.destroy(); } catch (x) {}
+        }
+      });
+    };
+
+    launchTranscode(false);
+    res.on('close', () => {
+      clientClosed = true;
+      release();
+      try { if (activeFf) activeFf.kill('SIGKILL'); } catch (e) {}
     });
-    ff.on('close', release);
-    ff.on('error', (e) => { release(); console.error('[ffmpeg] falhou:', e.message); try { res.destroy(); } catch (x) {} });
-    ff.stdout.pipe(res);
-    res.on('close', () => { release(); try { ff.kill('SIGKILL'); } catch (e) {} });
   }
-  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode };
+  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache };
 }
 
 module.exports = { createAudioProbeHelpers };

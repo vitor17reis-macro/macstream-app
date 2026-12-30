@@ -1951,6 +1951,233 @@ function get(port, p, headers) {
     assert.deepStrictEqual(removedUrls, [`http://127.0.0.1:9999/tok/cache-remove/${cachedOldHash}/0`], 'Deve remover apenas a entrada realmente em cache');
   });
 
+
+  await test('[84] /iptv-proxy non-m3u8 upstream reset (ECONNRESET) não derruba o motor e /status continua 200', async () => {
+    const p84 = 26000 + Math.floor(Math.random() * 12000);
+    const t84 = 'tok84' + Math.random().toString(16).slice(2);
+    const d84 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v48-iptv-'));
+    const upServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Content-Length': '1048576' });
+      res.write(Buffer.alloc(2048, 0x47));
+      setTimeout(() => {
+        try { res.socket.destroy(); } catch (_) {}
+      }, 30);
+    });
+    await new Promise(r => upServer.listen(0, '127.0.0.1', r));
+    const upPort = upServer.address().port;
+    const eng84 = startEngine({ port: p84, token: t84, cacheDir: d84 });
+    await new Promise(r => setTimeout(r, 180));
+    try {
+      const targetUrl = `http://127.0.0.1:${upPort}/live/stream.ts`;
+      await new Promise((resolve) => {
+        const req = http.get({
+          host: '127.0.0.1',
+          port: p84,
+          path: `/${t84}/iptv-proxy?screen=1&url=${encodeURIComponent(targetUrl)}`,
+          headers: { Origin: 'null' }
+        }, (res) => {
+          res.on('data', () => {});
+          res.on('end', resolve);
+          res.on('close', resolve);
+          res.on('error', resolve);
+        });
+        req.on('error', resolve);
+      });
+      await new Promise(r => setTimeout(r, 80));
+      const st = await get(p84, `/${t84}/status`, { Origin: 'null' });
+      assert.strictEqual(st.status, 200, `Motor deve continuar vivo após reset upstream em /iptv-proxy (recebeu ${st.status})`);
+      const body = JSON.parse(st.body);
+      assert.strictEqual(body.ok, true);
+    } finally {
+      eng84.stop();
+      try { upServer.close(); } catch (_) {}
+      try { fs.rmSync(d84, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[85] serveEmbeddedSub drena >80 KB de stderr sem deadlock e responde corretamente', async () => {
+    const { EventEmitter } = require('events');
+    const { spawn } = require('child_process');
+    const { createMediaProbeHelpers } = require('../engine/media-probe');
+    const probeProcs = new Set();
+    let mode = 'valid';
+    const helpers = createMediaProbeHelpers({
+      fs,
+      spawn,
+      ffmpegPath: process.execPath,
+      SELF: 'http://127.0.0.1:0',
+      videoHashCache: {},
+      probeProcs,
+      runFF: (_args, opts) => {
+        const script = mode === 'valid'
+          ? "process.stderr.write('E'.repeat(100000)); process.stdout.write('WEBVTT\\n\\n00:00:01.000 --> 00:00:02.000\\nOla\\n');"
+          : "process.stderr.write('X'.repeat(100000));";
+        return spawn(process.execPath, ['-e', script], opts);
+      },
+      findFile: () => null,
+      resolveLocalFilePath: () => null,
+      isFileRangeOnDisk: () => null,
+      tracksCache: {},
+      tracksInFlight: {},
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      parseTracksFromStderr: () => ({ ok: false }),
+      cors: () => {},
+      json: (r, code, obj) => { r.statusCode = code; r.body = obj; r.headersSent = true; r.emit('done'); },
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false,
+      computeOsdbHashFromDiskFile: () => null,
+      computeOsdbHashFromBuffers: () => null,
+      prioritizeFilePieces: () => {},
+      kickTorrentWires: () => {}
+    });
+
+    const invokeSub = (hash, subIdx) => new Promise((resolve, reject) => {
+      const to = setTimeout(() => reject(new Error('Deadlock em serveEmbeddedSub ao escrever >80 KB em stderr')), 4000);
+      const res = Object.assign(new EventEmitter(), {
+        headersSent: false,
+        statusCode: 0,
+        body: '',
+        writeHead(code) { this.statusCode = code; this.headersSent = true; },
+        end(data) { this.body = data || ''; clearTimeout(to); resolve(this); }
+      });
+      res.once('done', () => { clearTimeout(to); resolve(res); });
+      helpers.serveEmbeddedSub({}, res, hash, 0, subIdx);
+    });
+
+    const r1 = await invokeSub('a'.repeat(40), 0);
+    assert.strictEqual(r1.statusCode, 200);
+    assert.ok(String(r1.body).includes('-->'), 'Deve devolver WebVTT válido mesmo com >80 KB de stderr');
+
+    mode = 'empty';
+    const r2 = await invokeSub('b'.repeat(40), 1);
+    assert.strictEqual(r2.statusCode, 404, 'Legenda vazia/imagem com >80 KB de stderr deve responder 404 sem bloquear');
+  });
+
+  await test('[86] /stop e /clear limpam deferredRemuxQueue e cancelam o timer diferido', async () => {
+    const p86 = 27000 + Math.floor(Math.random() * 11000);
+    const t86 = 'tok86' + Math.random().toString(16).slice(2);
+    const d86 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v48-remuxclear-'));
+    const eng86 = startEngine({ port: p86, token: t86, cacheDir: d86 });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      const hooks = eng86._testHooks;
+      const h1 = '1'.repeat(40);
+      const h2 = '2'.repeat(40);
+      hooks.scheduleDeferredRemux(`${h1}:0`, h1, 0, path.join(d86, 'a.mkv'), 'a.mkv');
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 1);
+
+      const stopRes = await get(p86, `/${t86}/stop?destroy=1`, { Origin: 'null' });
+      assert.strictEqual(stopRes.status, 200);
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 0, '/stop deve esvaziar deferredRemuxQueue');
+
+      hooks.scheduleDeferredRemux(`${h2}:0`, h2, 0, path.join(d86, 'b.mkv'), 'b.mkv');
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 1);
+
+      const clearRes = await get(p86, `/${t86}/clear`, { Origin: 'null' });
+      assert.strictEqual(clearRes.status, 200);
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 0, '/clear deve esvaziar deferredRemuxQueue');
+    } finally {
+      eng86.stop();
+      try { fs.rmSync(d86, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[87] Limite LRU das caches (envelopeCache, silenceCache, extractedSubCache e netFetchedHashes) descarta entradas antigas <= cap', async () => {
+    const { EventEmitter } = require('events');
+    const { getBoundedRecord, setBoundedRecord, getBoundedMap, setBoundedMap } = require('../engine/bounded-cache');
+    const { createMediaProbeHelpers } = require('../engine/media-probe');
+
+    // 1) Record LRU com cap 30 (envelopeCache / silenceCache / extractedSubCache)
+    const rec = {};
+    for (let i = 0; i < 30; i++) setBoundedRecord(rec, `k${i}`, `v${i}`, 30);
+    assert.strictEqual(getBoundedRecord(rec, 'k0'), 'v0'); // refresca k0 como mais recente
+    for (let i = 30; i < 35; i++) setBoundedRecord(rec, `k${i}`, `v${i}`, 30);
+    assert.strictEqual(Object.keys(rec).length, 30, 'Record LRU não deve exceder 30 entradas');
+    assert.strictEqual(rec.k0, 'v0', 'Entrada refrescada recentemente (k0) deve permanecer na cache');
+    assert.strictEqual(rec.k1, undefined, 'Entrada mais antiga não tocada (k1) deve ser descartada');
+    assert.strictEqual(rec.k34, 'v34');
+
+    // 2) Map LRU com cap 16 (netFetchedHashes)
+    const mp = new Map();
+    for (let i = 0; i < 16; i++) setBoundedMap(mp, `h${i}`, Buffer.from(`b${i}`), 16);
+    assert.ok(getBoundedMap(mp, 'h0')); // refresca h0
+    for (let i = 16; i < 20; i++) setBoundedMap(mp, `h${i}`, Buffer.from(`b${i}`), 16);
+    assert.strictEqual(mp.size, 16, 'Map LRU não deve exceder 16 entradas');
+    assert.strictEqual(mp.has('h0'), true, 'Chave refrescada (h0) deve permanecer no Map');
+    assert.strictEqual(mp.has('h1'), false, 'Chave mais antiga (h1) deve ser descartada do Map');
+
+    // 3) Validação integrada em extractedSubCache de serveEmbeddedSub (cap 30)
+    const helpers = createMediaProbeHelpers({
+      fs,
+      spawn: () => {},
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:0',
+      videoHashCache: {},
+      probeProcs: new Set(),
+      runFF: () => {
+        const ff = new EventEmitter();
+        ff.stdout = new EventEmitter();
+        ff.stderr = new EventEmitter();
+        ff.kill = () => {};
+        setImmediate(() => {
+          ff.stdout.emit('data', Buffer.from('WEBVTT\n\n00:00:00.100 --> 00:00:01.000\nTest\n'));
+          ff.emit('close', 0);
+        });
+        return ff;
+      },
+      findFile: () => null,
+      resolveLocalFilePath: () => null,
+      isFileRangeOnDisk: () => null,
+      tracksCache: {},
+      tracksInFlight: {},
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      parseTracksFromStderr: () => ({ ok: false }),
+      cors: () => {},
+      json: (r, code, obj) => { r.statusCode = code; r.body = obj; r.headersSent = true; r.emit('done'); },
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false,
+      computeOsdbHashFromDiskFile: () => null,
+      computeOsdbHashFromBuffers: () => null,
+      prioritizeFilePieces: () => {},
+      kickTorrentWires: () => {}
+    });
+    for (let i = 0; i < 32; i++) {
+      await new Promise((resolve) => {
+        const res = Object.assign(new EventEmitter(), {
+          headersSent: false,
+          statusCode: 0,
+          writeHead(c) { this.statusCode = c; this.headersSent = true; },
+          end() { resolve(); }
+        });
+        helpers.serveEmbeddedSub({}, res, String(i).padStart(40, '0'), 0, 0);
+      });
+    }
+    const keys = Object.keys(helpers.extractedSubCache);
+    assert.strictEqual(keys.length, 30, `extractedSubCache deve manter teto de 30 entradas (tem ${keys.length})`);
+    assert.strictEqual(helpers.extractedSubCache[`${'0'.repeat(40)}:0:s:0`], undefined, 'Entrada mais antiga de extractedSubCache deve ser descartada');
+  });
+
+  await test('[88] Sanitização anti-prototype-pollution no restore de backup filtra __proto__, constructor e prototype', async () => {
+    const { sanitizeBackupObject } = require('../engine/backup-sanitize');
+    const maliciousJson = JSON.stringify({ version: 4 })
+      .replace('}', ',"__proto__":{"polluted":true},"constructor":{"prototype":{"hacked":1}},"prototype":{"bad":2},"nested":{"safe":"ok","__proto__":{"deep":true}},"items":[{"title":"ep1","__proto__":{"arrBad":1},"constructor":{"x":2}}]}');
+    const parsed = JSON.parse(maliciousJson);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(parsed, '__proto__'), true);
+
+    const clean = sanitizeBackupObject(parsed);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean, '__proto__'), false, 'Deve remover __proto__ na raiz');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean, 'constructor'), false, 'Deve remover constructor na raiz');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean, 'prototype'), false, 'Deve remover prototype na raiz');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.nested, '__proto__'), false, 'Deve remover __proto__ aninhado');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.items[0], '__proto__'), false, 'Deve remover __proto__ dentro de arrays');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.items[0], 'constructor'), false, 'Deve remover constructor dentro de arrays');
+    assert.strictEqual(clean.version, 4);
+    assert.strictEqual(clean.nested.safe, 'ok');
+    assert.strictEqual(clean.items[0].title, 'ep1');
+    assert.strictEqual(({}).polluted, undefined);
+    assert.strictEqual(({}).hacked, undefined);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

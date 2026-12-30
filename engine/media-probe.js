@@ -1,5 +1,7 @@
 "use strict";
 
+const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
+
 function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, probeProcs, runFF, findFile, resolveLocalFilePath, isFileRangeOnDisk, tracksCache, tracksInFlight, makeCacheKey, parseTracksFromStderr, cors, json, getCacheEntry, isDiskFileTrulyComplete, computeOsdbHashFromDiskFile, computeOsdbHashFromBuffers, prioritizeFilePieces, kickTorrentWires }) {
   function probeTracks(hash, idx) {
     const key = makeCacheKey(hash, idx);
@@ -30,12 +32,14 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
   }
 
   const extractedSubCache = {};
+  const EXTRACTED_SUB_CACHE_MAX = 30;
   function serveEmbeddedSub(req, res, hash, idx, subIdx) {
     const key = `${hash.toLowerCase()}:${idx}:s:${subIdx}`;
-    if (extractedSubCache[key]) {
+    const cachedVtt = getBoundedRecord(extractedSubCache, key);
+    if (cachedVtt) {
       cors(res);
       res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8' });
-      return res.end(extractedSubCache[key]);
+      return res.end(cachedVtt);
     }
     if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
     const found = findFile(hash, idx);
@@ -46,20 +50,29 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
       '-map', `0:s:${subIdx}`, '-f', 'webvtt', 'pipe:1'
     ], { stdio: ['ignore', 'pipe', 'pipe'] }, probeProcs);
     const chunks = [];
+    let errTail = '';
     const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
     ff.stdout.on('data', d => chunks.push(d));
-    ff.on('error', () => { clearTimeout(to); if (!res.headersSent) json(res, 502, { ok: false }); });
+    if (ff.stderr) {
+      ff.stderr.on('data', d => { errTail = (errTail + String(d)).slice(-2048); });
+    }
+    ff.on('error', (err) => {
+      clearTimeout(to);
+      console.warn('[media-probe] erro ao extrair legenda embutida:', err && err.message ? err.message : err);
+      if (!res.headersSent) json(res, 502, { ok: false });
+    });
     ff.on('close', () => {
       clearTimeout(to);
       const vtt = Buffer.concat(chunks).toString('utf8');
       if (vtt && vtt.includes('-->')) {
-        extractedSubCache[key] = vtt;
+        setBoundedRecord(extractedSubCache, key, vtt, EXTRACTED_SUB_CACHE_MAX);
         if (!res.headersSent) {
           cors(res);
           res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8' });
           res.end(vtt);
         }
       } else if (!res.headersSent) {
+        if (errTail.trim()) console.warn('[media-probe] legenda embutida sem pistas:', errTail.trim().slice(0, 180));
         json(res, 404, { ok: false, error: 'Legenda embutida vazia ou baseada em imagem.' });
       }
     });
@@ -96,13 +109,27 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
       if (!found.torrent || timeoutMs <= 0) return resolve(null);
 
       // 2. Prioriza a primeira e a última peça do ficheiro no enxame P2P e lê os dois blocos de 64 KB
+      const markedCriticalPieces = [];
       try {
         const per = found.torrent.pieceLength || 262144;
         const fStart = Number.isInteger(found.file._startPiece) ? found.file._startPiece : Math.floor((found.file.offset || 0) / per);
         const fEnd = Number.isInteger(found.file._endPiece) ? found.file._endPiece : Math.floor(((found.file.offset || 0) + total - 1) / per);
-        found.torrent.critical(fStart, Math.min(fEnd, fStart + 1));
-        found.torrent.critical(Math.max(fStart, fEnd - 1), fEnd);
+        const headEnd = Math.min(fEnd, fStart + 1);
+        const tailStart = Math.max(fStart, fEnd - 1);
+        if (Array.isArray(found.torrent._critical)) {
+          for (let p = fStart; p <= headEnd; p++) if (!found.torrent._critical[p]) markedCriticalPieces.push(p);
+          for (let p = tailStart; p <= fEnd; p++) if (!found.torrent._critical[p] && !markedCriticalPieces.includes(p)) markedCriticalPieces.push(p);
+        }
+        found.torrent.critical(fStart, headEnd);
+        found.torrent.critical(tailStart, fEnd);
       } catch (e) {}
+      const releaseCriticalPieces = () => {
+        try {
+          if (markedCriticalPieces.length && found.torrent && Array.isArray(found.torrent._critical)) {
+            for (const p of markedCriticalPieces) found.torrent._critical[p] = false;
+          }
+        } catch (_) {}
+      };
 
       const readSlice = (startByte, endByte) => new Promise((resSlice) => {
         let s = null;
@@ -140,6 +167,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
         readSlice(0, CHUNK - 1),
         readSlice(total - CHUNK, total - 1)
       ]).then(([headBuf, tailBuf]) => {
+        releaseCriticalPieces();
         const vh = computeOsdbHashFromBuffers(total, headBuf, tailBuf);
         if (vh) {
           videoHashCache[ck] = vh;
@@ -147,13 +175,16 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
           if (ent) ent.videoHash = vh;
         }
         resolve(vh || null);
-      }).catch(() => resolve(null));
+      }).catch(() => {
+        releaseCriticalPieces();
+        resolve(null);
+      });
     }).finally(() => { delete videoHashInFlight[ck]; });
 
     videoHashInFlight[ck] = prom;
     return prom;
   }
-  return { probeTracks, serveEmbeddedSub, computeFileVideoHash };
+  return { probeTracks, serveEmbeddedSub, computeFileVideoHash, extractedSubCache };
 }
 
 module.exports = { createMediaProbeHelpers };
