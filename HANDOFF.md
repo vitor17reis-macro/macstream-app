@@ -1,3 +1,18 @@
+# HANDOFF — MacStream v4.7 Robustez do Diferimento FFmpeg, Cobertura Real & Higiene de Erros (2026-12-30)
+
+## Resumo Atual (v4.7 — Pós-`5e2b1f9`)
+- **Fase 1 — Correções P1/P2 da Auditoria de `5e2b1f9`:**
+  - `engine.js`: extraído `drainDeferredRemuxOnce()` para `deferredRemuxQueue` — valida que `cacheManifest.items[k]` ainda existe, `completed === true`, `!remuxReady` e `fs.existsSync(item.localPath)` antes de lançar FFmpeg (descartando entradas obsoletas em ciclo contínuo); `evictCacheEntry()` executa `deferredRemuxQueue.delete(k)`; `playbackActive` inclui `introProcs.size > 0 || envelopeProcs.size > 0` para aplicar `-threads 2` + `nice 10` durante calibração/deteção de intro no dual-core i5.
+  - `engine.js`: `cors()` expõe `X-MacStream-Fallback` em `Access-Control-Expose-Headers`.
+  - `engine/http-router.js`: `/stop` persiste `primaryKey: null` e `primaryHash: null` via `saveCacheManifest()`; `/clear` limpa também `cacheManifest.primaryKey = null` e chama `saveCacheManifest()`.
+  - `renderer/js/catalog-cache.js` & `renderer/js/player-progress.js`: flag explícita `state._cacheInfoLoaded` impede marcar `ctx._prevCacheCleaned = true` antes da primeira resposta válida de `/cache-info`, permitindo retentar no ciclo seguinte.
+- **Fase 2 — Higiene Direcionada de Erros Silenciosos:**
+  - Adicionados `console.warn` contextuais em blocos `catch` críticos de cache/disco/remux/IPTV (`engine.js`, `engine/cache-manager.js`, `engine/http-router.js`, `engine/iptv-proxy.js`), preservando silêncio em `ENOENT`/`AbortError`/`destroy()`.
+- **Fase 3 — Testes Comportamentais `[81]`–`[83]`:**
+  - Validado `83/83` (`node tests/run.js`), `50/50` (`node tests/suite50.js`) e `58/58` (`node tests/extra.js`).
+
+---
+
 # HANDOFF — MacStream v4.6 Hotfixes `291b1ee`, Hardening Onda 2 & Controlo de Recursos Intel 2019 (2026-12-30)
 
 ## Resumo Atual (v4.6 — Pós-`291b1ee`)

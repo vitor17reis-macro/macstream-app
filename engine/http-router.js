@@ -668,6 +668,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       activePumps.clear();
       const _cClr = getClientIfAny();
       if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
+      saveCacheManifest();
       return json(res, 200, { ok: true });
     }
 
@@ -754,6 +755,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const _cClr = getClientIfAny();
       if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
       cacheManifest.items = {};
+      cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;
       cacheManifest.preloadHash = null;
       invalidateDirSizeCache();
@@ -762,7 +764,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           if (ent === 'user-state.json' || ent === '_backups' || ent === '_models') continue;
           fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true });
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[cache] falha parcial em /clear:', e && e.message ? e.message : e);
+      }
+      saveCacheManifest();
       return json(res, 200, { ok: true });
     }
 

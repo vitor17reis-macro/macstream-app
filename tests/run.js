@@ -1676,6 +1676,7 @@ function get(port, p, headers) {
       engineInfo: { infoHash: activeHash, fileIdx: 0 },
       watchProgressMap,
       episodesCache: {},
+      _cacheInfoLoaded: true,
       episodeCacheItems: [
         { infoHash: activeHash, fileIdx: 0, progress: 0.4 },
         { infoHash: cachedOldHash, fileIdx: 0, progress: 1.0 }
@@ -1813,6 +1814,141 @@ function get(port, p, headers) {
     } finally {
       engSub.stop();
     }
+  });
+
+
+  await test('[81] cors() expõe X-MacStream-Fallback e /stop persiste primaryKey: null e primaryHash: null em cache-state.json', async () => {
+    const p81 = 24000 + Math.floor(Math.random() * 14000);
+    const t81 = 'tok81' + Math.random().toString(16).slice(2);
+    const d81 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v47-stop-'));
+    const eng81 = startEngine({ port: p81, token: t81, cacheDir: d81 });
+    await new Promise(r => setTimeout(r, 200));
+    try {
+      const stRes = await get(p81, `/${t81}/status`, { Origin: 'null' });
+      assert.strictEqual(stRes.status, 200);
+      const expose = String(stRes.headers['access-control-expose-headers'] || '');
+      assert.ok(expose.includes('X-MacStream-Fallback'), `Access-Control-Expose-Headers deve incluir X-MacStream-Fallback (recebeu: ${expose})`);
+
+      const h81 = '4'.repeat(40);
+      eng81._testHooks.cacheManifest.primaryHash = h81;
+      eng81._testHooks.cacheManifest.primaryKey = `${h81}:0`;
+      eng81._testHooks.cacheManifest.items[`${h81}:0`] = { infoHash: h81, fileIdx: 0, completed: true };
+
+      const stopRes = await get(p81, `/${t81}/stop?destroy=1`, { Origin: 'null' });
+      assert.strictEqual(stopRes.status, 200);
+      assert.strictEqual(eng81._testHooks.cacheManifest.primaryKey, null);
+      assert.strictEqual(eng81._testHooks.cacheManifest.primaryHash, null);
+
+      const diskJson = JSON.parse(fs.readFileSync(path.join(d81, 'cache-state.json'), 'utf8'));
+      assert.strictEqual(diskJson.primaryKey, null, 'cache-state.json em disco deve persistir primaryKey: null após /stop');
+      assert.strictEqual(diskJson.primaryHash, null, 'cache-state.json em disco deve persistir primaryHash: null após /stop');
+    } finally {
+      eng81.stop();
+      try { fs.rmSync(d81, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[82] evictCacheEntry limpa deferredRemuxQueue e drainDeferredRemuxOnce ignora entradas removidas ou não concluídas', async () => {
+    const p82 = 25000 + Math.floor(Math.random() * 14000);
+    const t82 = 'tok82' + Math.random().toString(16).slice(2);
+    const d82 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v47-remuxq-'));
+    const eng82 = startEngine({ port: p82, token: t82, cacheDir: d82 });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      const hooks = eng82._testHooks;
+      const hEvict = '5'.repeat(40);
+      const hIncomplete = '6'.repeat(40);
+      const hMissingFile = '7'.repeat(40);
+      const kEvict = `${hEvict}:0`;
+      const kIncomplete = `${hIncomplete}:0`;
+      const kMissing = `${hMissingFile}:0`;
+      const fEvict = path.join(d82, 'ep1.mkv');
+      const fIncomplete = path.join(d82, 'ep2.mkv');
+      fs.writeFileSync(fEvict, 'dummy');
+      fs.writeFileSync(fIncomplete, 'dummy');
+
+      hooks.cacheManifest.items[kEvict] = { infoHash: hEvict, fileIdx: 0, localPath: fEvict, completed: true, remuxReady: false };
+      hooks.cacheManifest.items[kIncomplete] = { infoHash: hIncomplete, fileIdx: 0, localPath: fIncomplete, completed: false, remuxReady: false };
+      hooks.cacheManifest.items[kMissing] = { infoHash: hMissingFile, fileIdx: 0, localPath: path.join(d82, 'nao-existe.mkv'), completed: true, remuxReady: false };
+
+      hooks.scheduleDeferredRemux(kEvict, hEvict, 0, fEvict, 'ep1.mkv');
+      hooks.scheduleDeferredRemux(kIncomplete, hIncomplete, 0, fIncomplete, 'ep2.mkv');
+      hooks.scheduleDeferredRemux(kMissing, hMissingFile, 0, path.join(d82, 'nao-existe.mkv'), 'ep3.mkv');
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 3);
+
+      // 1) evictCacheEntry deve remover kEvict da fila diferida
+      const evRes = hooks.evictCacheEntry(hEvict, 0);
+      assert.strictEqual(evRes.ok, true);
+      assert.strictEqual(hooks.deferredRemuxQueue.has(kEvict), false, 'evictCacheEntry deve apagar a chave de deferredRemuxQueue');
+
+      // 2) drainDeferredRemuxOnce deve descartar kIncomplete (completed:false) e kMissing (sem ficheiro em disco) sem lançar FFmpeg
+      const drainRes = hooks.drainDeferredRemuxOnce();
+      assert.strictEqual(drainRes.triggered, null, 'Entradas inválidas/incompletas não podem disparar remux');
+      assert.strictEqual(hooks.deferredRemuxQueue.size, 0, 'Fila diferida deve ficar vazia após descartar entradas inválidas');
+    } finally {
+      eng82.stop();
+      try { fs.rmSync(d82, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[83] saveCurrentPlaybackProgress aguarda state._cacheInfoLoaded antes de marcar _prevCacheCleaned e executa limpeza seletiva quando carrega', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const i0 = ppSrc.indexOf('async function saveCurrentPlaybackProgress(');
+    const i1 = ppSrc.indexOf('function computeAdjacentEpisode(');
+    const fnCode = ppSrc.slice(i0, i1) + '; return saveCurrentPlaybackProgress;';
+
+    const removedUrls = [];
+    const activeHash = '8'.repeat(40);
+    const cachedOldHash = '9'.repeat(40);
+    const uncachedOldHash = 'c'.repeat(40);
+    const mockState = {
+      playingContext: {
+        item: { imdbId: 'tt1586680', type: 'series', title: 'Shameless' },
+        season: 2, episode: 5, episodeTitle: 'Ep 5',
+        stream: { infoHash: activeHash, fileIdx: 0 }
+      },
+      engineInfo: { infoHash: activeHash, fileIdx: 0 },
+      _cacheInfoLoaded: false,
+      episodeCacheItems: [],
+      episodesCache: {},
+      watchProgressMap: {
+        'series:tt1586680:2:3': { imdbId: 'tt1586680', type: 'series', season: 2, episode: 3, completed: true, infoHash: uncachedOldHash, fileIdx: 0 },
+        'series:tt1586680:2:4': { imdbId: 'tt1586680', type: 'series', season: 2, episode: 4, completed: true, infoHash: cachedOldHash, fileIdx: 0 }
+      }
+    };
+    const mockEl = {
+      cineVideoPlayer: { currentSrc: 'http://127.0.0.1:9999/tok/stream', readyState: 4, currentTime: 20, duration: 2400 },
+      playerWatchedPill: { classList: { remove() {} } }
+    };
+    const saveFn = new Function(
+      'state', 'el', 'window', 'fetch', 'getProgressKey', 'pbCur', 'pbDur',
+      'CineDB', 'syncUserStateToDisk', 'markEarlierEpisodesWatched', 'showToast', 'renderContinueWatchingRow', 'renderCatalogGrid', 'updateDetailButtonsState', 'ssResolveEpisodeMapping', 'refreshEpisodeCacheList',
+      fnCode
+    )(
+      mockState, mockEl,
+      { macstreamApp: { engineUrl: 'http://127.0.0.1:9999/tok' } },
+      (url) => { removedUrls.push(url); return Promise.resolve({ ok: true }); },
+      (id, type, s, e) => `${type}:${id}:${s}:${e}`,
+      () => 20, () => 2400,
+      { put: async () => {} }, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => null, () => {}
+    );
+
+    // Ciclo 1: _cacheInfoLoaded === false -> não marca _prevCacheCleaned e não dispara /cache-remove
+    await saveFn();
+    await new Promise(r => setTimeout(r, 30));
+    assert.strictEqual(Boolean(mockState.playingContext._prevCacheCleaned), false, 'Não deve marcar _prevCacheCleaned antes de /cache-info carregar');
+    assert.strictEqual(removedUrls.length, 0, 'Não deve disparar /cache-remove antes de /cache-info carregar');
+
+    // Ciclo 2: /cache-info carregado -> marca _prevCacheCleaned e remove apenas o episódio anterior presente na cache
+    mockState._cacheInfoLoaded = true;
+    mockState.episodeCacheItems = [
+      { infoHash: activeHash, fileIdx: 0, progress: 0.3 },
+      { infoHash: cachedOldHash, fileIdx: 0, progress: 1.0 }
+    ];
+    await saveFn();
+    await new Promise(r => setTimeout(r, 30));
+    assert.strictEqual(mockState.playingContext._prevCacheCleaned, true, 'Deve marcar _prevCacheCleaned após /cache-info carregar');
+    assert.deepStrictEqual(removedUrls, [`http://127.0.0.1:9999/tok/cache-remove/${cachedOldHash}/0`], 'Deve remover apenas a entrada realmente em cache');
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

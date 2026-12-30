@@ -2,6 +2,7 @@
       // 7c. SKILLS DA HOME v2.3: PAINEL CACHE/A SEGUIR, HUBS, FILTRO DE TEMPO & IPTV
       // =======================================================================
       state.episodeCacheItems = [];
+      state._cacheInfoLoaded = false;
       state.episodeCacheBytes = 0;
       state.localCacheSim = storage.get('ms_local_cache_sim', []);
       state.cacheExitPolicy = localStorage.getItem('ms_cache_exit_policy') || 'continue';
@@ -47,6 +48,7 @@
               const d = await r.json();
               if (d && d.ok) {
                 state.episodeCacheItems = Array.isArray(d.items) ? d.items : [];
+                state._cacheInfoLoaded = true;
                 state.episodeCacheBytes = d.bytes || 0;
                 state.diskFreeBytes = d.diskFreeBytes;
                 state.lowDiskSpace = Boolean(d.lowDiskSpace);
@@ -55,6 +57,7 @@
           } catch (e) {}
         } else {
           state.episodeCacheItems = state.localCacheSim || [];
+          state._cacheInfoLoaded = true;
           state.episodeCacheBytes = state.episodeCacheItems.reduce((acc, x) => acc + Math.round((x.length || 550 * 1048576) * (x.progress || 0)), 0);
         }
         renderEpisodeCacheSection();

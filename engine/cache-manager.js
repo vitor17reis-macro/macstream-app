@@ -17,7 +17,9 @@ function createCacheHelpers({ dlDir, cacheStatePath, cacheManifest, fileHasConfl
           return Number(st.bavail) * Number(st.bsize);
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao ler espaço em disco:', e.message || e);
+    }
     return null;
   }
 

@@ -221,27 +221,35 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   function hasActiveLiveFfmpeg() {
     return transcodeProcs.size > 0 || iptvProcs.size > 0;
   }
-  function scheduleDeferredRemux(key, h, fIdx, localPath, fileName) {
-    deferredRemuxQueue.set(key, { h, fIdx, localPath, fileName });
-    if (deferredRemuxTimer) return;
-    deferredRemuxTimer = setInterval(() => {
-      if (hasActiveLiveFfmpeg()) return;
+  function drainDeferredRemuxOnce() {
+    if (hasActiveLiveFfmpeg()) return { skipped: 'live' };
+    while (deferredRemuxQueue.size > 0) {
       const next = deferredRemuxQueue.entries().next();
-      if (next.done) {
-        clearInterval(deferredRemuxTimer);
-        deferredRemuxTimer = null;
-        return;
-      }
+      if (next.done) break;
       const [k, item] = next.value;
       deferredRemuxQueue.delete(k);
-      if (deferredRemuxQueue.size === 0) {
+      const entry = cacheManifest.items[k];
+      const valid = Boolean(entry && entry.completed === true && !entry.remuxReady && item && item.localPath && fs.existsSync(item.localPath));
+      if (!valid) continue;
+      if (deferredRemuxQueue.size === 0 && deferredRemuxTimer) {
         clearInterval(deferredRemuxTimer);
         deferredRemuxTimer = null;
       }
       try { triggerAutoRemuxIfNeeded(item.h, item.fIdx, item.localPath, item.fileName); } catch (e) {
         console.warn('[remux] erro ao retomar remux diferido:', e && e.message ? e.message : e);
       }
-    }, 15000);
+      return { triggered: k };
+    }
+    if (deferredRemuxQueue.size === 0 && deferredRemuxTimer) {
+      clearInterval(deferredRemuxTimer);
+      deferredRemuxTimer = null;
+    }
+    return { triggered: null };
+  }
+  function scheduleDeferredRemux(key, h, fIdx, localPath, fileName) {
+    deferredRemuxQueue.set(key, { h, fIdx, localPath, fileName });
+    if (deferredRemuxTimer) return;
+    deferredRemuxTimer = setInterval(() => { drainDeferredRemuxOnce(); }, 15000);
     if (typeof deferredRemuxTimer.unref === 'function') deferredRemuxTimer.unref();
   }
   function resolveAacEncoder(forceFallback = false) {
@@ -313,7 +321,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           it && it.completed && !it.remuxReady && it.localPath && fs.existsSync(it.localPath)
         );
         if (pending) triggerAutoRemuxIfNeeded(pending.infoHash, pending.fileIdx || 0, pending.localPath, pending.name);
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[remux] falha no arranque diferido:', e && e.message ? e.message : e);
+      }
     }, 4000);
     if (typeof startupRemuxTimer.unref === 'function') startupRemuxTimer.unref();
   }
@@ -440,13 +450,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
 
     const remuxOpts = arguments[4] || {};
-    const playbackActive = hasActiveLiveFfmpeg();
-    if (playbackActive && !remuxOpts.ignoreLiveDefer) {
+    const liveFfmpegActive = hasActiveLiveFfmpeg();
+    if (liveFfmpegActive && !remuxOpts.ignoreLiveDefer) {
       entry.remuxing = false;
       saveCacheManifest();
       scheduleDeferredRemux(key, h, fIdx, localPath, fileName);
       return;
     }
+    const playbackActive = liveFfmpegActive || introProcs.size > 0 || envelopeProcs.size > 0;
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
@@ -588,6 +599,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     }
 
     for (const k of keysToDelete) {
+      deferredRemuxQueue.delete(k);
       if (remuxProcs.has(k)) {
         try { remuxProcs.get(k).kill('SIGKILL'); } catch (e) {}
         remuxProcs.delete(k);
@@ -736,14 +748,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
               if ((Date.now() - fs.statSync(full).mtimeMs) < 30 * 60 * 1000) continue;
             } catch (_) {}
           }
-          try { fs.rmSync(full, { force: true }); removed++; } catch (e) {}
+          try { fs.rmSync(full, { force: true }); removed++; } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover órfão:', dirEnt.name, e.message || e); }
           continue;
         }
         if (!dirEnt.isDirectory() || !/^[a-f0-9]{40}$/i.test(dirEnt.name)) continue;
         const h = dirEnt.name.toLowerCase();
         const hashDir = path.join(DL_DIR, dirEnt.name);
         if (!keepPathsByHash.has(h) && !activeHashes.has(h)) {
-          try { fs.rmSync(hashDir, { recursive: true, force: true }); removed++; } catch (e) {}
+          try { fs.rmSync(hashDir, { recursive: true, force: true }); removed++; } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover pasta órfã:', dirEnt.name, e.message || e); }
           continue;
         }
         const keepSet = keepPathsByHash.get(h) || new Set();
@@ -765,10 +777,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (!activeHashes.has(h)) walkAndPrune(hashDir);
       }
       if (removed > 0) invalidateDirSizeCache();
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[cache] erro em pruneOrphanPackFiles:', e && e.message ? e.message : e);
+    }
     return removed;
   }
-  try { pruneOrphanPackFiles(); } catch (e) {}
+  try { pruneOrphanPackFiles(); } catch (e) {
+    console.warn('[cache] erro inicial em pruneOrphanPackFiles:', e && e.message ? e.message : e);
+  }
 
   // Mantém até MAX_CACHED_EPISODES episódios na cache (ou reduz se o SSD tiver < 10 GB livres)
   function enforceCachePolicy(activeHash, keepPreloadHash = null, opts = {}) {
@@ -884,7 +900,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     }
     if (act) cacheManifest.primaryHash = act;
     clearTimeout(enforceCachePolicy._pruneTimer);
-    enforceCachePolicy._pruneTimer = setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500);
+    enforceCachePolicy._pruneTimer = setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) { console.warn('[cache] erro em prune diferido:', e && e.message ? e.message : e); } }, 3500);
     if (enforceCachePolicy._pruneTimer.unref) enforceCachePolicy._pruneTimer.unref();
     saveCacheManifest();
   }
@@ -898,7 +914,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, X-MacStream, X-SubDL-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, X-MacStream-Source');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, X-MacStream-Source, X-MacStream-Fallback');
     res.setHeader('X-Content-Type-Options', 'nosniff');
   }
   function json(res, code, obj) {
@@ -1355,6 +1371,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   return {
     port,
     server,
+    _testHooks: {
+      cacheManifest,
+      deferredRemuxQueue,
+      evictCacheEntry,
+      scheduleDeferredRemux,
+      drainDeferredRemuxOnce
+    },
     injectTorrent(hash, buf) {
       return injectMetadataIntoTorrent(getClient(), hash, buf);
     },

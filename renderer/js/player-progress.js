@@ -30,9 +30,9 @@
 
         const { item, season, episode, episodeTitle, stream } = ctx;
         if (item.type === 'series' && cur >= 10 && !ctx._prevCacheCleaned) {
-          ctx._prevCacheCleaned = true;
           const app = window.macstreamApp;
-          if (app && app.engineUrl) {
+          if (app && app.engineUrl && state._cacheInfoLoaded) {
+            ctx._prevCacheCleaned = true;
             const engInf = state.engineInfo || {};
             const curHash = String(engInf.infoHash || (stream && stream.infoHash) || '').toLowerCase();
             const curIdx = Number.isInteger(engInf.fileIdx)

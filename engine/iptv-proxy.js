@@ -153,6 +153,7 @@ function createIptvHandler({
               });
               res.end(rewritten);
             } catch (err) {
+              if (typeof log === 'function') log('iptv-proxy', `erro ao reescrever m3u8: ${err && err.message ? err.message : err}`);
               if (!res.headersSent) json(res, 502, { ok: false });
             }
           });
