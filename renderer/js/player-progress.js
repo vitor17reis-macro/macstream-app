@@ -454,36 +454,59 @@
             });
           }
           box.innerHTML = out;
+          const bindOptionKeyboard = (row) => {
+            if (!row) return;
+            row.addEventListener('keydown', (ev) => {
+              if (!ev || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+              const target = ev.target;
+              if (target && target !== row) {
+                const isChildCtrl = (typeof target.closest === 'function' && target.closest('[data-splay],button,input,select,textarea,a'))
+                  || /^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/i.test(String(target.tagName || ''));
+                if (isChildCtrl) return;
+              }
+              if (ev.key === ' ' && typeof ev.preventDefault === 'function') ev.preventDefault();
+              if (typeof row.click === 'function') row.click();
+            });
+          };
+          const wireOptionRow = (row, runAction) => {
+            let lastMouseMs = 0;
+            row.addEventListener('mousedown', (ev) => {
+              lastMouseMs = Date.now();
+              ev.preventDefault();
+              runAction(ev);
+            });
+            row.addEventListener('click', (ev) => {
+              if (Date.now() - lastMouseMs < 300) return;
+              runAction(ev);
+            });
+            bindOptionKeyboard(row);
+          };
           box.querySelectorAll('[data-qcmd]').forEach(row => {
             const cmd = quickCmds[parseInt(row.getAttribute('data-qcmd'), 10)];
-            row.addEventListener('mousedown', (ev) => {
-              ev.preventDefault();
+            wireOptionRow(row, () => {
               box.classList.add('hidden');
               if (cmd && cmd.run) cmd.run();
             });
           });
           box.querySelectorAll('[data-cacheidx]').forEach(row => {
             const ci = cachedMatches[parseInt(row.getAttribute('data-cacheidx'), 10)];
-            row.addEventListener('mousedown', (ev) => {
-              ev.preventDefault();
+            wireOptionRow(row, () => {
               box.classList.add('hidden');
               if (ci) quickPlayItemDirect({ imdbId: ci.imdbId, title: ci.title || ci.name, type: ci.season ? "series" : "movie" }, ci.season || 1, ci.episode || 1, 0, ci.name);
             });
           });
           box.querySelectorAll('[data-cidx]').forEach(row => {
             const it = cineMatches[parseInt(row.getAttribute('data-cidx'), 10)];
-            row.addEventListener('mousedown', (ev) => {
-              ev.preventDefault();
+            wireOptionRow(row, (ev) => {
               box.classList.add('hidden');
               if (state.appMode !== 'cine') setAppMode('cine');
-              if (ev.target.closest('[data-splay]')) quickPlayItemDirect(it);
+              if (ev && ev.target && typeof ev.target.closest === 'function' && ev.target.closest('[data-splay]')) quickPlayItemDirect(it);
               else openDetailDrawer(it);
             });
           });
           box.querySelectorAll('[data-iidx]').forEach(row => {
             const ch = iptvMatches[parseInt(row.getAttribute('data-iidx'), 10)];
-            row.addEventListener('mousedown', (ev) => {
-              ev.preventDefault();
+            wireOptionRow(row, () => {
               box.classList.add('hidden');
               if (state.appMode !== 'iptv') setAppMode('iptv');
               playIptvChannelById(ch.id);
@@ -546,7 +569,8 @@
               const st = rep.streams || {};
               const fp = rep.ffmpegProcs || {};
               const ffTotal = Object.values(fp).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
-              L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal}`);
+              const netState = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 'Offline' : 'Online';
+              L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal} | Rede: ${netState}`);
               if (typeof rep.cacheDir === 'string') {
                 rep.cacheDir = rep.cacheDir.replace(/\/Users\/[^/\s"'`]+\//g, '~/');
               }

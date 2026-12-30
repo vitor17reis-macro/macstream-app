@@ -4609,6 +4609,318 @@ function get(port, p, headers) {
     assert.strictEqual(cls.has('ms-badge-ok'), false, 'Não deve acumular ms-badge-ok anterior');
   });
 
+
+  await test('[139] Listeners offline/online em events-init.js atualizam state.isOffline, mostram toast e disparam guardedPoll() na retoma', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const extractListener = (evName) => {
+      const marker = `window.addEventListener('${evName}',`;
+      const a = eiSrc.indexOf(marker);
+      assert.ok(a > 0, `Listener ${evName} deve existir em events-init.js`);
+      const bodyStart = eiSrc.indexOf('{', a);
+      let depth = 0, bodyEnd = bodyStart;
+      for (let i = bodyStart; i < eiSrc.length; i++) {
+        if (eiSrc[i] === '{') depth++;
+        else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+      }
+      return eiSrc.slice(bodyStart, bodyEnd);
+    };
+    const offlineBody = extractListener('offline');
+    const onlineBody = extractListener('online');
+
+    const toasts = [];
+    let pollCalls = 0;
+    const mockState = { isOffline: false, appMode: 'cine', playingContext: null };
+    const onOffline = new Function('state', 'showToast', `return () => ${offlineBody};`)
+      (mockState, (m) => toasts.push(m));
+    const onOnline = new Function('state', 'showToast', 'guardedPoll', `return () => ${onlineBody};`)
+      (mockState, (m) => toasts.push(m), () => { pollCalls++; });
+
+    onOffline();
+    assert.strictEqual(mockState.isOffline, true, 'Evento offline deve marcar state.isOffline = true');
+    assert.strictEqual(toasts.length, 1, 'Evento offline deve mostrar 1 toast');
+    assert.ok(/Sem ligação/i.test(toasts[0]), 'Toast offline deve informar ausência de ligação');
+    assert.strictEqual(pollCalls, 0, 'Evento offline não deve chamar guardedPoll');
+
+    onOnline();
+    assert.strictEqual(mockState.isOffline, false, 'Evento online deve repor state.isOffline = false');
+    assert.strictEqual(toasts.length, 2, 'Evento online deve mostrar 1 toast de recuperação');
+    assert.ok(/restaurada/i.test(toasts[1]), 'Toast online deve confirmar retoma da ligação');
+    assert.strictEqual(pollCalls, 1, 'Evento online em modo cine deve chamar guardedPoll 1x');
+
+    // Em modo iptv sem playingContext, online não deve chamar guardedPoll
+    mockState.appMode = 'iptv';
+    mockState.playingContext = null;
+    onOffline();
+    onOnline();
+    assert.strictEqual(pollCalls, 1, 'Evento online em iptv sem playingContext não deve chamar guardedPoll');
+
+    // Em modo iptv COM playingContext, online deve chamar guardedPoll
+    mockState.playingContext = { item: { imdbId: 'tt1' } };
+    onOffline();
+    onOnline();
+    assert.strictEqual(pollCalls, 2, 'Evento online em iptv com playingContext deve chamar guardedPoll');
+  });
+
+  await test('[140] Resultados ⌘K ativam por Enter e Space sem interferir com botão filho data-splay', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('function initSearchSuggest(');
+    assert.ok(startIdx > 0, 'initSearchSuggest deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    const makeRow = (attrName, attrVal) => {
+      const evs = {};
+      const row = {
+        clicks: 0,
+        getAttribute: (k) => (k === attrName ? String(attrVal) : null),
+        addEventListener: (k, fn) => { evs[k] = fn; },
+        click() { this.clicks++; if (evs.click) evs.click({ target: row }); },
+        dispatchKey(key, targetOverride) {
+          let prevented = false;
+          if (evs.keydown) evs.keydown({ key, target: targetOverride || row, preventDefault: () => { prevented = true; } });
+          return prevented;
+        }
+      };
+      return row;
+    };
+
+    const rowsBySelector = {
+      '[data-qcmd]': [makeRow('data-qcmd', 0)],
+      '[data-cacheidx]': [makeRow('data-cacheidx', 0)],
+      '[data-cidx]': [makeRow('data-cidx', 0)],
+      '[data-iidx]': [makeRow('data-iidx', 0)]
+    };
+    const inputEvs = {};
+    const input = { value: 'workspace', addEventListener: (k, fn) => { inputEvs[k] = fn; } };
+    const box = {
+      innerHTML: '',
+      classList: { add() {}, remove() {}, contains: () => false },
+      querySelectorAll: (sel) => rowsBySelector[sel] || []
+    };
+    const mockDoc = { getElementById: (id) => (id === 'searchSuggest' ? box : null) };
+    const mockState = {
+      appMode: 'cine',
+      catalog: [{ title: 'Workspace Movie', type: 'movie', year: 2024, rating: 8.5, cast: '' }],
+      episodeCacheItems: [{ imdbId: 'tt9', title: 'Workspace Ep', name: 'Workspace.mkv', season: 1, episode: 2, progress: 0.75 }]
+    };
+    const actions = { ws: 0, direct: 0, detail: 0, iptv: 0 };
+    const initFn = new Function(
+      'el', 'document', 'state', 'lsGet', 'lsSet', 'esc', 'pad2', 'searchIptvIndex', 'setAppMode', 'setIptvViewMode',
+      'openDetailDrawer', 'quickPlayItemDirect', 'playIptvChannelById',
+      `${fnSrc}\nreturn initSearchSuggest;`
+    )(
+      { globalSearchInput: input, headerMultiViewBtn: { click() {} }, openSettingsModalBtn: { click() {} } },
+      mockDoc, mockState, () => [], () => {}, (s) => String(s || ''), (n) => String(n).padStart(2, '0'),
+      () => [{ id: 'ch1', name: 'Workspace TV', epgNow: { title: 'Live' } }],
+      () => {}, () => { actions.ws++; },
+      () => { actions.detail++; }, () => { actions.direct++; }, () => { actions.iptv++; }
+    );
+
+    initFn();
+    inputEvs.focus();
+
+    // Enter em cada um dos 4 tipos ativa click()
+    rowsBySelector['[data-qcmd]'][0].dispatchKey('Enter');
+    assert.strictEqual(rowsBySelector['[data-qcmd]'][0].clicks, 1);
+    assert.strictEqual(actions.ws, 1);
+
+    const prevSpace = rowsBySelector['[data-cacheidx]'][0].dispatchKey(' ');
+    assert.strictEqual(prevSpace, true, 'Space deve chamar preventDefault()');
+    assert.strictEqual(rowsBySelector['[data-cacheidx]'][0].clicks, 1);
+    assert.strictEqual(actions.direct, 1);
+
+    rowsBySelector['[data-cidx]'][0].dispatchKey('Enter');
+    assert.strictEqual(rowsBySelector['[data-cidx]'][0].clicks, 1);
+    assert.strictEqual(actions.detail, 1);
+
+    rowsBySelector['[data-iidx]'][0].dispatchKey(' ');
+    assert.strictEqual(rowsBySelector['[data-iidx]'][0].clicks, 1);
+    assert.strictEqual(actions.iptv, 1);
+
+    // Evento vindo do botão filho data-splay deve ser ignorado pela linha
+    const childPlayBtn = { tagName: 'BUTTON', closest: (sel) => (sel.includes('data-splay') ? {} : null) };
+    const prevChild = rowsBySelector['[data-cidx]'][0].dispatchKey('Enter', childPlayBtn);
+    assert.strictEqual(prevChild, false);
+    assert.strictEqual(rowsBySelector['[data-cidx]'][0].clicks, 1, 'Enter no botão filho data-splay não deve disparar click() na linha');
+    const prevChildSpace = rowsBySelector['[data-cidx]'][0].dispatchKey(' ', childPlayBtn);
+    assert.strictEqual(prevChildSpace, false, 'Space no botão filho data-splay não deve ser intercetado pela linha');
+    assert.strictEqual(rowsBySelector['[data-cidx]'][0].clicks, 1);
+  });
+
+  await test('[141] copyDiagnosticReport inclui estado Rede: Online / Rede: Offline sem vazar chaves nem /Users/<nome>/', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    assert.ok(startIdx > 0, 'copyDiagnosticReport deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    const runWithOnline = async (isOnline) => {
+      let copied = '';
+      const mockNav = {
+        userAgent: 'MacStreamTest/5.9',
+        onLine: isOnline,
+        clipboard: { writeText: async (t) => { copied = t; } }
+      };
+      const mockWin = {
+        macstreamApp: { version: '5.9.0', engineUrl: 'http://127.0.0.1:4444/secretToken1234567890' },
+        __msLog: ['tmdb=MY_TMDB_SECRET_99 subdl=MY_SUBDL_SECRET_88 path=/Users/vitorreis/Downloads/ep.mkv']
+      };
+      const mockState = {
+        tmdbApiKey: 'MY_TMDB_SECRET_99',
+        subdlApiKey: 'MY_SUBDL_SECRET_88',
+        debridApiKey: '',
+        xtreamConfig: {}
+      };
+      const mockFetch = async () => ({
+        json: async () => ({
+          memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 60 * 1024 * 1024 },
+          battery: false,
+          streams: { activeStreamRefs: 1, activePumps: 1, deferredRemux: 0 },
+          ffmpegProcs: { transcode: 1 },
+          cacheDir: '/Users/vitorreis/Library/Caches/MacStream'
+        })
+      });
+      const fn = new Function(
+        'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast',
+        `${fnSrc}\nreturn copyDiagnosticReport;`
+      )(mockWin, mockNav, mockFetch, mockState, {}, () => 0, () => 0, () => {});
+      await fn();
+      return copied;
+    };
+
+    const repOnline = await runWithOnline(true);
+    assert.ok(repOnline.includes('Rede: Online'), 'Relatório online deve incluir "Rede: Online"');
+    assert.ok(!repOnline.includes('MY_TMDB_SECRET_99'), 'Relatório não deve vazar tmdbApiKey');
+    assert.ok(!repOnline.includes('MY_SUBDL_SECRET_88'), 'Relatório não deve vazar subdlApiKey');
+    assert.ok(!repOnline.includes('/Users/vitorreis/'), 'Relatório não deve vazar /Users/<nome>/');
+    assert.ok(repOnline.includes('~/Library/Caches/MacStream'), 'cacheDir deve ser redigido para ~/');
+
+    const repOffline = await runWithOnline(false);
+    assert.ok(repOffline.includes('Rede: Offline'), 'Relatório offline deve incluir "Rede: Offline"');
+    assert.ok(!repOffline.includes('/Users/vitorreis/'), 'Relatório offline não deve vazar /Users/<nome>/');
+  });
+
+  await test('[142] catalog-cache.js cabeçalho de grupo .ms-cache-group-header alterna aria-expanded em Enter/Space', async () => {
+    const ccSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-cache.js'), 'utf8');
+    const startIdx = ccSrc.indexOf('function renderEpisodeCacheSection(');
+    assert.ok(startIdx > 0, 'renderEpisodeCacheSection deve existir em catalog-cache.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ccSrc.length; i++) {
+      if (ccSrc[i] === '{') { depth++; started = true; }
+      else if (ccSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ccSrc.slice(startIdx, endIdx);
+
+    const mkNode = () => {
+      const attrs = {};
+      const evs = {};
+      let _html = '';
+      const node = {
+        className: '', textContent: '', style: {}, children: [],
+        get innerHTML() { return _html; },
+        set innerHTML(v) { _html = String(v || ''); if (_html === '') this.children.length = 0; },
+        get childElementCount() { return this.children.length; },
+        classList: { toggle() {}, add() {}, remove() {} },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k]; },
+        appendChild(c) { this.children.push(c); return c; },
+        querySelector() { return null; },
+        addEventListener(k, fn) { evs[k] = fn; },
+        click() { if (evs.click) evs.click({ target: { closest: () => null } }); },
+        dispatchKey(key) {
+          let prevented = false;
+          if (evs.keydown) evs.keydown({ key, target: node, preventDefault: () => { prevented = true; } });
+          return prevented;
+        }
+      };
+      return node;
+    };
+
+    const grid = mkNode();
+    const mockDoc = {
+      getElementById: (id) => (id === 'episodeCacheGrid' ? grid : null),
+      createElement: () => mkNode()
+    };
+    const mockState = {
+      episodeCacheBytes: 1024 * 1024 * 500,
+      cacheLimitGb: 16,
+      lowDiskSpace: false,
+      episodeCacheItems: [
+        { infoHash: 'a'.repeat(40), fileIdx: 0, imdbId: 'tt0386676', title: 'The Office', season: 1, episode: 1, progress: 1, remuxReady: true },
+        { infoHash: 'a'.repeat(40), fileIdx: 1, imdbId: 'tt0386676', title: 'The Office', season: 1, episode: 2, progress: 0.8 }
+      ]
+    };
+    const renderCache = new Function(
+      'document', 'state', 'esc', 'window', 'storage', 'showToast', 'pollEpisodeCache',
+      'renderContinueWatchingRow', 'refreshCacheLabel', 'buildCacheEntryRow',
+      `${fnSrc}\nreturn renderEpisodeCacheSection;`
+    )(
+      mockDoc, mockState, (s) => String(s || ''), {}, { set() {} }, () => {}, () => {},
+      () => {}, () => {}, () => mkNode()
+    );
+
+    renderCache();
+    let header = grid.children[0].children[0];
+    assert.strictEqual(header.className, 'ms-cache-group-header');
+    assert.strictEqual(header.getAttribute('aria-expanded'), 'true', 'Grupo deve iniciar expandido (true)');
+
+    header.dispatchKey('Enter');
+    header = grid.children[0].children[0];
+    assert.strictEqual(header.getAttribute('aria-expanded'), 'false', 'Enter no cabeçalho deve recolher grupo (aria-expanded=false)');
+
+    const prevented = header.dispatchKey(' ');
+    assert.strictEqual(prevented, true, 'Space no cabeçalho deve chamar preventDefault()');
+    header = grid.children[0].children[0];
+    assert.strictEqual(header.getAttribute('aria-expanded'), 'true', 'Space no cabeçalho deve re-expandir grupo (aria-expanded=true)');
+  });
+
+  await test('[143] events-init.js evita guardedPoll() duplicado em online quando já estava online', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const extractListener = (evName) => {
+      const marker = `window.addEventListener('${evName}',`;
+      const a = eiSrc.indexOf(marker);
+      assert.ok(a > 0, `Listener ${evName} deve existir em events-init.js`);
+      const bodyStart = eiSrc.indexOf('{', a);
+      let depth = 0, bodyEnd = bodyStart;
+      for (let i = bodyStart; i < eiSrc.length; i++) {
+        if (eiSrc[i] === '{') depth++;
+        else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+      }
+      return eiSrc.slice(bodyStart, bodyEnd);
+    };
+    const offlineBody = extractListener('offline');
+    const onlineBody = extractListener('online');
+
+    const toasts = [];
+    let pollCalls = 0;
+    const mockState = { isOffline: false, appMode: 'cine', playingContext: null };
+    const onOffline = new Function('state', 'showToast', `return () => ${offlineBody};`)
+      (mockState, (m) => toasts.push(m));
+    const onOnline = new Function('state', 'showToast', 'guardedPoll', `return () => ${onlineBody};`)
+      (mockState, (m) => toasts.push(m), () => { pollCalls++; });
+
+    // Já online -> eventos online repetidos não devem disparar toast nem guardedPoll
+    onOnline();
+    onOnline();
+    assert.strictEqual(pollCalls, 0, 'Eventos online repetidos quando já online não devem chamar guardedPoll');
+    assert.strictEqual(toasts.length, 0, 'Eventos online repetidos quando já online não devem mostrar toast');
+
+    // Transição offline -> online -> online: apenas 1 guardedPoll e 2 toasts
+    onOffline();
+    onOnline();
+    onOnline();
+    assert.strictEqual(pollCalls, 1, 'Online duplicado após recuperação deve ser idempotente (apenas 1 guardedPoll)');
+    assert.strictEqual(toasts.length, 2, 'Online duplicado após recuperação não deve duplicar toast');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

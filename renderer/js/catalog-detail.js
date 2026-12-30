@@ -243,10 +243,10 @@
           row.className = 'ms-ep-row' + (isSelected ? ' is-active' : '') + (isWatched ? ' is-watched' : '');
 
           row.innerHTML = `
-            <div class="relative w-28 h-16 rounded-lg overflow-hidden bg-slate-900 shrink-0">
+            <div class="relative w-28 h-16 rounded-lg overflow-hidden ms-skeleton-block shrink-0">
               <img src="${esc(ep.thumbnail)}" alt="" loading="lazy" decoding="async" class="w-full h-full object-cover" data-fb="${esc(state.selectedItem.backdrop || '')}" />
               <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 font-mono text-[10px] text-white">E${String(ep.episode).padStart(2, '0')}</span>
-              ${pct > 0 ? `<div class="absolute bottom-0 inset-x-0 h-1 bg-slate-800"><div class="h-full bg-amber-400" style="width:${pct}%"></div></div>` : ''}
+              ${pct > 0 ? `<div class="absolute bottom-0 inset-x-0 h-1 bg-black/50"><div class="h-full ms-dot-warn" style="width:${pct}%"></div></div>` : ''}
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
@@ -539,7 +539,7 @@
         el.streamsSubtitleTarget.textContent = `A procurar fontes para: ${targetLabel}`;
         el.streamsListContainer.innerHTML = `
           <div class="p-8 text-center space-y-2">
-            <div class="w-7 h-7 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin mx-auto"></div>
+            <div class="w-7 h-7 rounded-full border-2 animate-spin mx-auto" style="border-color: var(--ms-accent); border-top-color: transparent;"></div>
             <p class="text-xs ms-text-ink-2 font-medium">A consultar os teus add-ons Stremio e legendas PT...</p>
           </div>
         `;
@@ -672,7 +672,8 @@
             : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded ms-badge text-[10px] font-semibold">🎬 Episódio único</span>' : '');
 
           const card = document.createElement('div');
-          card.className = `ms-stream-card space-y-2 group ${inCache ? 'border-emerald-500/45' : ''}`;
+          card.className = 'ms-stream-card space-y-2 group';
+          if (inCache) card.style.borderColor = 'var(--ms-ok-border)';
           card.setAttribute('role', 'button');
           card.setAttribute('aria-label', `Reproduzir ${st.resolution || ''} via ${st.addon || 'fonte'}${inCache ? ' (em cache)' : ''}`);
           bindButtonKeyboard(card);

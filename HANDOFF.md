@@ -1,3 +1,26 @@
+# HANDOFF — MacStream v5.9 Resiliência Offline, Teclado ⌘K, Telemetria de Rede & Cauda Final de Tokens (2026-12-30)
+
+## Resumo Atual (v5.9 — Pós-`8673e96`)
+- **Fase 1 — Resiliência Offline & Retoma Automática (Dim 7 — P1):**
+  - `renderer/js/events-init.js`: inicializado `state.isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)` e registados listeners `window` `offline`/`online` idempotentes — em `offline` marca `state.isOffline = true` e mostra toast discreto (`📡 Sem ligação à Internet — conteúdo em cache continua disponível`); em `online` (apenas quando regressa de offline) repõe `state.isOffline = false`, mostra toast de recuperação (`🟢 Ligação à Internet restaurada`) e dispara `guardedPoll()` imediato respeitando `state.appMode !== 'iptv' || state.playingContext`.
+- **Fase 2 — Ativação por Teclado (`Enter`/`Space`) na Pesquisa `⌘K` (Dim 9 — P1):**
+  - `renderer/js/player-progress.js`: criado helper local `bindOptionKeyboard` + `wireOptionRow` aplicado a todos os resultados `data-qcmd`, `data-cacheidx`, `data-cidx` e `data-iidx` (`role="option" tabindex="0"`), garantindo ativação via `Enter`/`Space` (`preventDefault()` em `Space`), sem duplicar `mousedown`/`click` e ignorando eventos originados em botões filhos (`data-splay`).
+- **Fase 3 — Observabilidade & Cauda Final de Tokens Semânticos (Dim 6 & 8 — P2):**
+  - `renderer/js/player-progress.js`: `copyDiagnosticReport` inclui agora `| Rede: Online` / `| Rede: Offline` na linha-resumo legível de telemetria `/report`, preservando integralmente a redação de `/Users/<nome>/ → ~/`, `tmdbApiKey` e `subdlApiKey`.
+  - Redução da cauda final de classes Tailwind de cor hardcoded em `renderer/js/`: **38 → 19** (`-19`, **-50%**, meta `<= 20`):
+    - `renderer/js/catalog-detail.js`: **5 → 0** (`-5`, `ms-skeleton-block`, `ms-dot-warn`, `var(--ms-accent)`, `var(--ms-ok-border)`)
+    - `renderer/js/catalog-grid.js`: **5 → 0** (`-5`, `ms-badge ms-badge-ok` / `ms-badge-accent`)
+    - `renderer/js/events-player.js`: **5 → 0** (`-5`, `ms-text-ink-2`, `ms-btn-primary`, `ms-btn-ok`)
+    - `renderer/js/player-audio.js`: **4 → 0** (`-4`, `ms-btn-ok`)
+- **Fase 4 — Testes Comportamentais `[139]`–`[143]` & Validação:**
+  - `node tests/run.js`: **`143/143`** (`0` falhas — novos `[139]`–`[143]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.8 A11y Painel de Cache & ⌘K, 3.ª Vaga de Tokens Semânticos & `visibilitychange` (2026-12-30)
 
 ## Resumo Atual (v5.8 — Pós-`88cc543`)

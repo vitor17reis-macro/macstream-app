@@ -291,9 +291,9 @@
         const inLib = Boolean(state.libraryMap[item.imdbId]);
         const cEntry = findCacheEntryForItem(item.imdbId);
         let mark = '';
-        if (cEntry) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-bold text-[10px] pointer-events-none">⚡ ${Math.round((cEntry.progress || 0) * 100)}%</div>`;
-        else if (st.done) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-bold text-[10px] pointer-events-none">✓ VISTO</div>`;
-        else if (item.type === 'series' && st.ep) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-indigo-500 text-white font-bold text-[10px] pointer-events-none">▶ S${pad2(st.ep.season || 1)}E${pad2(st.ep.episode || 1)}</div>`;
+        if (cEntry) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded ms-badge ms-badge-ok font-mono font-bold text-[10px] pointer-events-none">⚡ ${Math.round((cEntry.progress || 0) * 100)}%</div>`;
+        else if (st.done) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded ms-badge ms-badge-ok font-bold text-[10px] pointer-events-none">✓ VISTO</div>`;
+        else if (item.type === 'series' && st.ep) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded ms-badge ms-badge-accent font-bold text-[10px] pointer-events-none">▶ S${pad2(st.ep.season || 1)}E${pad2(st.ep.episode || 1)}</div>`;
 
         let typePill = item.type === 'series' ? 'Série' : 'Filme';
         let pillColor = 'ms-text-accent';

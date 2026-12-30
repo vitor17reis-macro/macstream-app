@@ -137,6 +137,19 @@
               guardedPoll();
             }
           });
+          state.isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+          window.addEventListener('offline', () => {
+            state.isOffline = true;
+            if (typeof showToast === 'function') showToast('📡 Sem ligação à Internet — conteúdo em cache continua disponível');
+          });
+          window.addEventListener('online', () => {
+            if (!state.isOffline) return;
+            state.isOffline = false;
+            if (typeof showToast === 'function') showToast('🟢 Ligação à Internet restaurada');
+            if (state.appMode !== 'iptv' || state.playingContext) {
+              guardedPoll();
+            }
+          });
           window.addEventListener('beforeunload', () => {
             clearInterval(bootTimer);
             clearInterval(window.__msEpisodeCacheInterval);

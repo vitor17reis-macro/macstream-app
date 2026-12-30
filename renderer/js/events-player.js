@@ -62,9 +62,9 @@ function bindCineAndPlayerEvents() {
         document.querySelectorAll('.nav-dock-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             document.querySelectorAll('.nav-dock-btn').forEach(b => {
-              b.className = 'nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-white/5 hover:text-white mac-transition';
+              b.className = 'nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium ms-text-ink-2 hover:bg-white/5 mac-transition';
             });
-            btn.className = 'nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-600/20 mac-transition';
+            btn.className = 'nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold ms-btn-primary shadow-md mac-transition';
 
             state.activeNav = btn.getAttribute('data-nav');
             state.forceShowExplorer = false;
@@ -530,9 +530,7 @@ function bindCineAndPlayerEvents() {
           const refreshAutoOpenBtn = () => {
             const on = lsGet('macstream_sub_autosync', false) === true;
             autoOpenBtn.textContent = on ? 'Ao abrir: ON' : 'Ao abrir: OFF';
-            autoOpenBtn.classList.toggle('bg-emerald-500/20', on);
-            autoOpenBtn.classList.toggle('text-emerald-200', on);
-            autoOpenBtn.classList.toggle('border-emerald-500/35', on);
+            autoOpenBtn.classList.toggle('ms-btn-ok', on);
           };
           refreshAutoOpenBtn();
           autoOpenBtn.addEventListener('click', () => {

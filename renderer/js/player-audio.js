@@ -48,14 +48,12 @@
     if (boostBtn) {
       const pct = Math.round((BOOST_LEVELS[boostIndex] || 1.0) * 100);
       boostBtn.textContent = `Som ${pct}%`;
-      boostBtn.classList.toggle('text-emerald-300', boostIndex > 0);
-      boostBtn.classList.toggle('border-emerald-500/35', boostIndex > 0);
+      boostBtn.classList.toggle('ms-btn-ok', boostIndex > 0);
     }
     const nightBtn = document.getElementById('playerNightModeBtn');
     if (nightBtn) {
       nightBtn.textContent = nightMode ? 'Modo Noite: ON' : 'Modo Noite';
-      nightBtn.classList.toggle('text-emerald-300', nightMode);
-      nightBtn.classList.toggle('border-emerald-500/35', nightMode);
+      nightBtn.classList.toggle('ms-btn-ok', nightMode);
     }
   }
 
