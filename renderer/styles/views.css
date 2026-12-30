@@ -1314,7 +1314,7 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
   height: 24px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   font-size: 13px;
   filter: brightness(1.35);
   cursor: pointer;
@@ -1622,6 +1622,6 @@ body[data-app-mode="cine"] #openXtreamModalBtn {
 
 #cineVideoPlayer::cue {
   background-color: rgba(8, 9, 12, 0.72);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }

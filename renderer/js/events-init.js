@@ -138,6 +138,9 @@
             try {
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;
+              if (!state.privateMode && window.macstreamApp && typeof window.macstreamApp.saveUserStateSync === 'function' && typeof buildLocalUserStatePayload === 'function') {
+                try { window.macstreamApp.saveUserStateSync(JSON.stringify(buildLocalUserStatePayload(false))); } catch (_) {}
+              }
               if (E && navigator.sendBeacon) {
                 if (!state.privateMode && state.watchProgressMap) {
                   navigator.sendBeacon(`${E}/user-state`, new Blob([JSON.stringify({ watchProgressMap: state.watchProgressMap })], { type: 'application/json' }));

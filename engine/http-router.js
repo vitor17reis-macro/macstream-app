@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 
-function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE = /^user-state-\d{4}-\d{2}-\d{2}\.json$/, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny, getBatteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue = () => {}, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }) {
+function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE = /^user-state-\d{4}-\d{2}-\d{2}\.json$/, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny, getBatteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync = saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue = () => {}, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }) {
   return async (req, res) => {
     res._msOrigin = req.headers && req.headers.origin ? String(req.headers.origin) : '';
     const remote = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : '';
@@ -681,7 +681,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           const targetT = _c.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === targetHash);
           if (targetT) pauseOneTorrent(targetT);
         }
-        saveCacheManifest();
+        flushCacheManifestSync();
         return json(res, 200, { ok: true, pausedHash: targetHash, cached: true, items: Object.keys(cacheManifest.items).length });
       }
       killPlaybackProcs();
@@ -695,7 +695,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           pauseOneTorrent(t);
         }
       }
-      saveCacheManifest();
+      flushCacheManifestSync();
       return json(res, 200, { ok: true, cached: true, items: Object.keys(cacheManifest.items).length });
     }
 
@@ -740,7 +740,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       activePumps.clear();
       const _cClr = getClientIfAny();
       if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
-      saveCacheManifest();
+      flushCacheManifestSync();
       return json(res, 200, { ok: true });
     }
 
@@ -834,13 +834,13 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       invalidateDirSizeCache();
       try {
         for (const ent of fs.readdirSync(DL_DIR)) {
-          if (ent === 'user-state.json' || ent === '_backups' || ent === '_models') continue;
+          if (ent === 'user-state.json' || ent === 'user-state.json.bak' || ent === '_backups' || ent === '_models') continue;
           fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true });
         }
       } catch (e) {
         console.warn('[cache] falha parcial em /clear:', e && e.message ? e.message : e);
       }
-      saveCacheManifest();
+      flushCacheManifestSync();
       return json(res, 200, { ok: true });
     }
 

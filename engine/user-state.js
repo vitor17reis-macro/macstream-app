@@ -108,12 +108,14 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
         if ((Date.now() - st.mtimeMs) < 5 * 60 * 1000 && st.size >= newBytes) return;
       }
       const tmp = target + '.tmp';
-      fs.writeFileSync(tmp, serialized);
+      fs.writeFileSync(tmp, serialized, { mode: 0o600 });
       fs.renameSync(tmp, target);
       const all = listAutoBackups();
       if (all.length > maxAutoBackups) {
         all.slice(maxAutoBackups).forEach(old => {
-          try { fs.rmSync(path.join(BACKUP_DIR, old.name), { force: true }); } catch (e) {}
+          try { fs.rmSync(path.join(BACKUP_DIR, old.name), { force: true }); } catch (e) {
+            if (e && e.code !== 'ENOENT') console.warn('[user-state] falha ao remover backup antigo:', old.name, e.message || e);
+          }
         });
       }
     } catch (e) {
@@ -185,8 +187,8 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
       introMap: { ...sanitizeStateMap(current.introMap), ...sanitizeStateMap(p.introMap) },
       updatedAt: Date.now()
     };
-    if (Array.isArray(p.addons)) merged.addons = p.addons.slice(0, 500);
-    else if (Array.isArray(current.addons)) merged.addons = current.addons;
+    if (Array.isArray(p.addons)) merged.addons = p.addons.slice(0, 500).map(a => sanitizeBackupObject(a));
+    else if (Array.isArray(current.addons)) merged.addons = current.addons.slice(0, 500).map(a => sanitizeBackupObject(a));
     writeUserStateAtomically(merged);
     maybeWriteAutoBackup(merged);
     return merged;

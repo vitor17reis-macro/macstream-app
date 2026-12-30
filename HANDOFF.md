@@ -1,3 +1,25 @@
+# HANDOFF — MacStream v5.2 I/O Assíncrono Coalescido, Cache TTL de `stat`, IPC Assíncrono, `0o600` em Backups & Tokens CSS (2026-12-30)
+
+## Resumo Atual (v5.2 — Pós-`1df23a6`)
+- **Fase 1 — I/O Assíncrono Coalescido & Cache de `stat` no Motor (P1):**
+  - `engine.js` (`saveCacheManifest` + `flushCacheManifestSync`) & `engine/http-router.js` (`/stop`, `/pause`, `/clear`): `saveCacheManifest()` passa a coalescer escritas num debounce curto (`250 ms`) com serialização assíncrona (`_manifestWriting`/`_manifestDirty`) via `fs.promises.writeFile` + `rename` com permissão `{ mode: 0o600 }` em `cache-state.json` e `.bak` (com `console.warn` contextual se `.bak` falhar com erro != `ENOENT`). `flushCacheManifestSync()` garante persistência síncrona imediata em `engine.stop()`, `/stop`, `/pause` e `/clear`.
+  - `engine.js` (`resolveLocalFilePath` + `isFileRangeOnDisk`): introduzida cache LRU curta com TTL (`2000 ms`, teto `120` via `engine/bounded-cache.js`), invalidada em `saveCacheManifest()`, `evictCacheEntry()` e remux; removido o `fs.existsSync(localPath)` duplicado em `isFileRangeOnDisk()`.
+  - `engine.js` (`pruneOrphanPackFilesAsync`): a limpeza diferida em `enforceCachePolicy` usa agora `fs.promises` (sem bloquear o tick principal), preservando `activeHashes`, `remuxProcs`, `cacheManifest.items` e `.remux.mp4.tmp` recente (`< 30 min`), e o `_pruneTimer` passa a ser limpo em `engine.stop()`.
+  - **Correções extras integradas:** protegido `user-state.json.bak` em `pruneOrphanCacheFiles()` (`engine.js`) e `/clear` (`engine/http-router.js`).
+- **Fase 2 — Desbloqueio do Renderer: IPC Assíncrono de Estado (P2):**
+  - `main.js` & `preload.js`: adicionado `ipcMain.handle('save-user-state', ...)` assíncrono (`isTrustedIpcSender`, limite `10 MB`, `sanitizeBackupObject`, escrita atómica `0o600` via `fs.promises`) exposto como `window.macstreamApp.saveUserState(...)`.
+  - `renderer/js/core.js` (`syncUserStateToDisk`) & `renderer/js/events-init.js`: saves normais usam `POST /user-state` com fallback assíncrono `app.saveUserState(...)` (zero chamadas `saveUserStateSync` em saves normais e sem duplicação redundante); `saveUserStateSync` fica reservado exclusivamente ao evento `beforeunload`.
+- **Fase 3 — Hardening de Permissões, Tokens CSS & Observabilidade (P2/P3):**
+  - `engine/user-state.js` (`maybeWriteAutoBackup` + `saveUserStateToDisk`): backups diários `_backups/user-state-YYYY-MM-DD.json` gravados com `{ mode: 0o600 }`, `console.warn` em erros de remoção (!= `ENOENT`), e **bug extra corrigido**: `saveUserStateToDisk` passa agora a sanitizar `addons` com `sanitizeBackupObject` (impedindo `__proto__`/`constructor` em disco e backups).
+  - `renderer/styles/views.css` & `renderer/styles/components.css`: migrados mais **4** `#ffffff` para `var(--ms-accent-ink)` (hexes custom CSS `48 → 44`, total incluindo `index.html` `55 → 51`), preservando `#000000` cinema-scope, `0 !important`, `0 backdrop-filter: blur` e `0 animate-ping/animate-pulse`.
+- **Fase 4 — Testes Comportamentais `[104]`–`[108]` & Validação:**
+  - `node tests/run.js`: **`108/108`** (`0` falhas — novos `[104]`–`[108]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.1 Hardening Legendas/FFmpeg, Timers/LRU, Persistência `0o600`+.bak, Tokens CSS & Acessibilidade (2026-12-30)
 
 ## Resumo Atual (v5.1 — Pós-`a63db5b`)

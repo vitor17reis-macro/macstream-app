@@ -740,26 +740,33 @@
         if (!app || !app.engineUrl) return;
         clearTimeout(_diskSyncTimer);
         const run = async () => {
+          let payload = null;
+          let savedOk = false;
           try {
-            const payload = buildLocalUserStatePayload(replaceLibrary);
-            if (immediate && app.saveUserStateSync) {
-              try {
-                app.saveUserStateSync(JSON.stringify(payload, null, 2));
-              } catch (se) {}
-            }
+            payload = buildLocalUserStatePayload(replaceLibrary);
             const r = await fetch(`${app.engineUrl}/user-state`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
             });
-            if (r.ok) {
-              const b1 = document.getElementById('diskMirrorStatusBadge');
-              const b2 = document.getElementById('headerBackupStatusLabel');
-              const hh = new Date().toTimeString().slice(0, 5);
-              if (b1) b1.textContent = `✓ Guardado no Disco (${hh})`;
-              if (b2) b2.textContent = `🔒 Disco Local (${hh})`;
+            savedOk = Boolean(r && r.ok);
+          } catch (e) {
+            console.warn('[core] falha ao sincronizar /user-state via motor:', e && e.message ? e.message : e);
+          }
+          if (!savedOk && payload && typeof app.saveUserState === 'function') {
+            try {
+              savedOk = Boolean(await app.saveUserState(JSON.stringify(payload, null, 2)));
+            } catch (se) {
+              console.warn('[core] falha no fallback IPC saveUserState:', se && se.message ? se.message : se);
             }
-          } catch (e) {}
+          }
+          if (savedOk) {
+            const b1 = document.getElementById('diskMirrorStatusBadge');
+            const b2 = document.getElementById('headerBackupStatusLabel');
+            const hh = new Date().toTimeString().slice(0, 5);
+            if (b1) b1.textContent = `✓ Guardado no Disco (${hh})`;
+            if (b2) b2.textContent = `🔒 Disco Local (${hh})`;
+          }
         };
         if (immediate) run();
         else _diskSyncTimer = setTimeout(run, 2000);

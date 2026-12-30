@@ -418,7 +418,7 @@
   padding: 2px 6px;
   border-radius: 6px;
   background: #15803d;
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   font-family: var(--ms-font-mono);
   font-size: 10px;
   line-height: 1.2;
@@ -477,7 +477,7 @@
   height: 27px;
   border-radius: 6px;
   background: var(--ms-accent);
-  color: #ffffff;
+  color: var(--ms-accent-ink);
   font-size: 10.5px;
   font-weight: 700;
   border: none;

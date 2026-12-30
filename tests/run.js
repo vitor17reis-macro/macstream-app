@@ -3010,6 +3010,209 @@ function get(port, p, headers) {
     }
   });
 
+
+  await test('[104] saveCacheManifest faz coalescing assíncrono, flushCacheManifestSync persiste no stop() e aplica 0o600', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v52-manifest-'));
+    const p104 = 29500 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p104, token: 'tok104', cacheDir: tmpDir });
+    const origWriteFile = fs.promises.writeFile;
+    let asyncWritesMain = 0;
+    fs.promises.writeFile = async function(filePath, ...rest) {
+      if (String(filePath).endsWith('cache-state.json.tmp')) asyncWritesMain++;
+      return origWriteFile.call(this, filePath, ...rest);
+    };
+    try {
+      const hooks = eng._testHooks;
+      const h = 'e'.repeat(40);
+      for (let i = 1; i <= 5; i++) {
+        hooks.cacheManifest.items[`${h}:0`] = { infoHash: h, fileIdx: 0, name: `ep-v${i}.mkv`, progress: i * 0.1, updatedAt: Date.now() };
+        hooks.saveCacheManifest();
+      }
+      await new Promise(r => setTimeout(r, 380));
+      assert.ok(asyncWritesMain >= 1 && asyncWritesMain <= 2, `5 chamadas rápidas devem coalescer em <=2 escritas assíncronas (teve ${asyncWritesMain})`);
+
+      // Atualiza estado final e invoca stop() -> flushCacheManifestSync deve persistir imediatamente
+      hooks.cacheManifest.items[`${h}:0`].name = 'ep-final-sync.mkv';
+      hooks.saveCacheManifest();
+      eng.stop();
+
+      const mainPath = path.join(tmpDir, 'cache-state.json');
+      const bakPath = path.join(tmpDir, 'cache-state.json.bak');
+      const saved = JSON.parse(fs.readFileSync(mainPath, 'utf8'));
+      assert.strictEqual(saved.items[`${h}:0`].name, 'ep-final-sync.mkv', 'flushCacheManifestSync no stop() deve gravar o último estado');
+      assert.strictEqual(fs.statSync(mainPath).mode & 0o777, 0o600, 'cache-state.json deve ter permissão 0o600');
+      assert.strictEqual(fs.statSync(bakPath).mode & 0o777, 0o600, 'cache-state.json.bak deve ter permissão 0o600');
+    } finally {
+      fs.promises.writeFile = origWriteFile;
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[105] Cache TTL de resolveLocalFilePath evita double-existsSync e invalida imediatamente em evictCacheEntry', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v52-statcache-'));
+    const p105 = 29600 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p105, token: 'tok105', cacheDir: tmpDir });
+    const h = 'f'.repeat(40);
+    const hashDir = path.join(tmpDir, h);
+    fs.mkdirSync(hashDir, { recursive: true });
+    const epPath = path.join(hashDir, 'ep01.mkv');
+    fs.writeFileSync(epPath, Buffer.alloc(64 * 1024, 0x55));
+    const origExists = fs.existsSync;
+    let existsCallsOnEp = 0;
+    try {
+      const hooks = eng._testHooks;
+      hooks.cacheManifest.items[`${h}:0`] = {
+        infoHash: h, fileIdx: 0, name: 'ep01.mkv', localPath: epPath,
+        length: 64 * 1024, completed: false, progress: 1, updatedAt: Date.now()
+      };
+      hooks.invalidateLocalPathCache();
+
+      fs.existsSync = function(target) {
+        if (String(target) === epPath) existsCallsOnEp++;
+        return origExists.call(this, target);
+      };
+      const fakeTorrent = { bitfield: { get: () => true }, pieceLength: 16384 };
+      const fakeFile = { name: 'ep01.mkv', length: 64 * 1024, progress: 1, offset: 0 };
+      const r1 = hooks.isFileRangeOnDisk(fakeTorrent, fakeFile, h, 0, 0);
+      assert.strictEqual(r1, epPath, '1.ª chamada de isFileRangeOnDisk deve devolver epPath');
+      assert.strictEqual(existsCallsOnEp, 1, '1.ª chamada deve executar existsSync apenas 1 vez (sem double-existsSync)');
+
+      const r2 = hooks.isFileRangeOnDisk(fakeTorrent, fakeFile, h, 0, 1024);
+      assert.strictEqual(r2, epPath, '2.ª chamada dentro do TTL deve devolver epPath');
+      assert.strictEqual(existsCallsOnEp, 1, '2.ª chamada dentro do TTL (<2s) deve acertar na cache sem novo existsSync');
+
+      // Eviction invalida a cache imediatamente
+      fs.existsSync = origExists;
+      hooks.evictCacheEntry(h, 0);
+      const r3 = hooks.isFileRangeOnDisk(fakeTorrent, fakeFile, h, 0, 0);
+      assert.strictEqual(r3, null, 'Após evictCacheEntry, cache deve estar invalidada e devolver null');
+    } finally {
+      fs.existsSync = origExists;
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[106] maybeWriteAutoBackup grava _backups/user-state-YYYY-MM-DD.json com permissão 0o600 e sem chaves perigosas', async () => {
+    const { createUserStateStore } = require('../engine/user-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v52-autobak-'));
+    const backupDir = path.join(tmpDir, '_backups');
+    try {
+      const store = createUserStateStore({ dlDir: tmpDir, backupDir });
+      const raw = JSON.parse('{"libraryMap":{"tt0903747":{"id":"tt0903747","title":"Breaking Bad"}},"addons":[{"name":"A","__proto__":{"x":1},"constructor":"evil"}]}');
+      store.saveUserStateToDisk(raw);
+      const day = new Date().toISOString().slice(0, 10);
+      const bakFile = path.join(backupDir, `user-state-${day}.json`);
+      assert.ok(fs.existsSync(bakFile), 'Backup diário deve existir em _backups/user-state-YYYY-MM-DD.json');
+      assert.strictEqual(fs.statSync(bakFile).mode & 0o777, 0o600, 'Backup diário deve ter permissão 0o600');
+      const txt = fs.readFileSync(bakFile, 'utf8');
+      assert.strictEqual(txt.includes('"__proto__"'), false, 'Backup diário não deve conter __proto__');
+      assert.strictEqual(txt.includes('"constructor"'), false, 'Backup diário não deve conter constructor');
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[107] syncUserStateToDisk usa caminho assíncrono em saves normais e nunca invoca saveUserStateSync', async () => {
+    const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'core.js'), 'utf8');
+    const startIdx = coreSrc.indexOf('function syncUserStateToDisk(');
+    assert.ok(startIdx > 0, 'syncUserStateToDisk deve existir em core.js');
+    // Extrai o corpo completo da função por contagem de chavetas
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < coreSrc.length; i++) {
+      if (coreSrc[i] === '{') { depth++; started = true; }
+      else if (coreSrc[i] === '}') {
+        depth--;
+        if (started && depth === 0) { endIdx = i + 1; break; }
+      }
+    }
+    const fnSrc = coreSrc.slice(startIdx, endIdx);
+    let syncCalls = 0;
+    let asyncCalls = 0;
+    let fetchCalls = 0;
+    let fetchShouldFail = false;
+
+    const factory = new Function(
+      'state', 'window', 'document', 'fetch', 'buildLocalUserStatePayload', 'console',
+      `let _diskSyncTimer = null;\n${fnSrc}\nreturn syncUserStateToDisk;`
+    );
+    const mockWin = {
+      macstreamApp: {
+        engineUrl: 'http://127.0.0.1:9999/tok',
+        saveUserState: async () => { asyncCalls++; return true; },
+        saveUserStateSync: () => { syncCalls++; return true; }
+      }
+    };
+    const mockDoc = { getElementById: () => null };
+    const mockFetch = async () => {
+      fetchCalls++;
+      if (fetchShouldFail) throw new Error('engine offline');
+      return { ok: true };
+    };
+    const syncFn = factory(
+      { privateMode: false },
+      mockWin,
+      mockDoc,
+      mockFetch,
+      () => ({ libraryMap: { tt1: { id: 'tt1' } } }),
+      { warn: () => {} }
+    );
+
+    // 1) Motor online -> usa apenas fetch POST /user-state (0 sync, 0 fallback IPC)
+    fetchShouldFail = false;
+    syncFn(true, false);
+    await new Promise(r => setTimeout(r, 30));
+    assert.strictEqual(fetchCalls, 1, 'Deve chamar fetch /user-state');
+    assert.strictEqual(syncCalls, 0, 'Nunca deve invocar saveUserStateSync em save normal');
+    assert.strictEqual(asyncCalls, 0, 'Não deve duplicar escrita IPC quando /user-state responde 200');
+
+    // 2) Motor offline -> faz fallback assíncrono via saveUserState (0 sync, 1 async)
+    fetchShouldFail = true;
+    syncFn(true, false);
+    await new Promise(r => setTimeout(r, 30));
+    assert.strictEqual(syncCalls, 0, 'Nunca deve invocar saveUserStateSync mesmo em fallback de erro');
+    assert.strictEqual(asyncCalls, 1, 'Deve usar fallback assíncrono saveUserState quando o motor falha');
+  });
+
+  await test('[108] pruneOrphanPackFiles remove apenas órfãos preservando ficheiros ativos e .remux.mp4.tmp recente', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v52-prune-'));
+    const p108 = 29700 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p108, token: 'tok108', cacheDir: tmpDir });
+    const hActive = '1'.repeat(40);
+    const hOrphan = '2'.repeat(40);
+    const activeDir = path.join(tmpDir, hActive);
+    fs.mkdirSync(activeDir, { recursive: true });
+    const keepFile = path.join(activeDir, 'S01E01.mkv');
+    const orphanInPack = path.join(activeDir, 'S01E02_orphan.mkv');
+    const recentRemuxTmp = path.join(tmpDir, `${hOrphan}_0.remux.mp4.tmp`);
+    const orphanDir = path.join(tmpDir, '3'.repeat(40));
+    fs.mkdirSync(orphanDir, { recursive: true });
+    const orphanLoose = path.join(orphanDir, 'old.mkv');
+    try {
+      fs.writeFileSync(keepFile, Buffer.alloc(1024, 1));
+      fs.writeFileSync(orphanInPack, Buffer.alloc(1024, 2));
+      fs.writeFileSync(recentRemuxTmp, Buffer.alloc(1024, 3));
+      fs.writeFileSync(orphanLoose, Buffer.alloc(1024, 4));
+
+      const hooks = eng._testHooks;
+      hooks.cacheManifest.items[`${hActive}:0`] = {
+        infoHash: hActive, fileIdx: 0, name: 'S01E01.mkv', localPath: keepFile,
+        completed: true, progress: 1, updatedAt: Date.now()
+      };
+
+      const removed = hooks.pruneOrphanPackFiles();
+      assert.ok(removed >= 2, `Deve remover pelo menos os 2 órfãos (removeu ${removed})`);
+      assert.strictEqual(fs.existsSync(keepFile), true, 'Ficheiro ativo em cacheManifest.items deve ser preservado');
+      assert.strictEqual(fs.existsSync(recentRemuxTmp), true, '.remux.mp4.tmp recente (<30min) deve ser preservado');
+      assert.strictEqual(fs.existsSync(orphanInPack), false, 'Ficheiro órfão dentro do pack deve ser removido');
+      assert.strictEqual(fs.existsSync(orphanDir), false, 'Pasta de hash órfão deve ser removida');
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

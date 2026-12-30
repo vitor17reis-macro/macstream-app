@@ -335,6 +335,24 @@ app.whenReady().then(() => {
     }
     e.returnValue = false;
   });
+  ipcMain.handle('save-user-state', async (e, payloadStr) => {
+    if (!isTrustedIpcSender(e)) return false;
+    try {
+      if (typeof payloadStr === 'string' && payloadStr.length < 10000000) {
+        const parsed = JSON.parse(payloadStr);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+        const safeParsed = sanitizeBackupObject(parsed);
+        const userStatePath = path.join(episodeCacheDir, 'user-state.json');
+        const tmp = userStatePath + '.tmp';
+        await fs.promises.writeFile(tmp, JSON.stringify(safeParsed), { mode: 0o600 });
+        await fs.promises.rename(tmp, userStatePath);
+        return true;
+      }
+    } catch (err) {
+      console.warn('[main] falha ao gravar user-state.json (async):', err && err.message ? err.message : err);
+    }
+    return false;
+  });
   ipcMain.handle('open-backups-folder', async (e) => {
     if (!isTrustedIpcSender(e)) return false;
     try {
