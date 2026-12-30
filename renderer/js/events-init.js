@@ -132,6 +132,11 @@
             if (document.hidden || (state.appMode === 'iptv' && !state.playingContext)) return;
             guardedPoll();
           }, 8000);
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && (state.appMode !== 'iptv' || state.playingContext)) {
+              guardedPoll();
+            }
+          });
           window.addEventListener('beforeunload', () => {
             clearInterval(bootTimer);
             clearInterval(window.__msEpisodeCacheInterval);

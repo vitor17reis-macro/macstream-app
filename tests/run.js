@@ -4402,6 +4402,213 @@ function get(port, p, headers) {
     assert.deepStrictEqual(filtered.map(it => it.imdbId), ['tt100', 'tt102'], 'catApplyClient deve respeitar activeGenre="Drama" sem perder títulos únicos');
   });
 
+
+  await test('[134] catalog-cache.js atribui aria-label em pt-PT aos botões dinâmicos de cache', async () => {
+    const ccSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-cache.js'), 'utf8');
+    const startIdx = ccSrc.indexOf('function buildCacheEntryRow(');
+    assert.ok(startIdx > 0, 'buildCacheEntryRow deve existir em catalog-cache.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ccSrc.length; i++) {
+      if (ccSrc[i] === '{') { depth++; started = true; }
+      else if (ccSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ccSrc.slice(startIdx, endIdx);
+
+    const mockBtn = { addEventListener() {} };
+    const created = [];
+    const mockDoc = {
+      createElement: () => {
+        const node = { className: '', innerHTML: '', style: {}, querySelector: () => mockBtn };
+        created.push(node);
+        return node;
+      }
+    };
+    const buildRow = new Function(
+      'document', 'pad2', 'esc', 'state', 'window', 'knownItem', 'getProgressKey', 'launchVideoPlayer',
+      'buildMagnet', 'pollEpisodeCache', 'renderEpisodeCacheSection', 'getSeriesEpisodesMap',
+      'computeAdjacentEpisode', 'preloadItemToCache', 'showToast', 'storage', 'renderContinueWatchingRow', 'refreshCacheLabel',
+      `${fnSrc}\nreturn buildCacheEntryRow;`
+    )(
+      mockDoc, (n) => String(n).padStart(2, '0'), (s) => String(s || ''),
+      { watchProgressMap: {} }, {}, () => null, () => 'k', () => {}, () => '',
+      () => {}, () => {}, async () => ({}), () => null, () => {}, () => {}, { set() {} }, () => {}, () => {}
+    );
+
+    const row = buildRow({
+      infoHash: 'a'.repeat(40), fileIdx: 0, title: 'The Office', imdbId: 'tt0386676',
+      season: 2, episode: 1, progress: 0.5, paused: false, downloadSpeed: 1048576
+    });
+    const buttons = row.innerHTML.match(/<button\b[^>]*>/g) || [];
+    assert.strictEqual(buttons.length, 5, 'Entrada parcial de série deve renderizar 5 botões de ação');
+    for (const tag of buttons) {
+      const m = tag.match(/aria-label="([^"]+)"/);
+      assert.ok(m && m[1].trim().length >= 5, `Botão dinâmico sem aria-label válido: ${tag}`);
+    }
+  });
+
+  await test('[135] Pesquisa global ⌘K emite role="option" e tabindex="0" nos resultados', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('function initSearchSuggest(');
+    assert.ok(startIdx > 0, 'initSearchSuggest deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    const listeners = {};
+    const input = { value: 'workspace', addEventListener(ev, fn) { listeners[ev] = fn; } };
+    const box = {
+      innerHTML: '',
+      classList: { add() {}, remove() {}, contains: () => false },
+      querySelectorAll: () => []
+    };
+    const mockDoc = { getElementById: (id) => (id === 'searchSuggest' ? box : null) };
+    const mockState = {
+      catalog: [{ title: 'Workspace Movie', type: 'movie', year: 2024, rating: 8.5, cast: '' }],
+      episodeCacheItems: [{ title: 'Workspace Ep', name: 'Workspace.mkv', season: 1, episode: 2, progress: 0.75 }]
+    };
+    const initFn = new Function(
+      'el', 'document', 'state', 'lsGet', 'esc', 'pad2', 'searchIptvIndex', 'setAppMode', 'setIptvViewMode',
+      'openDetailModal', 'quickPlayItem', 'playIptvChannelById', 'renderEpisodeCacheSection', 'launchVideoPlayer',
+      `${fnSrc}\nreturn initSearchSuggest;`
+    )(
+      { globalSearchInput: input, headerMultiViewBtn: { click() {} }, openSettingsModalBtn: { click() {} } },
+      mockDoc, mockState, () => [], (s) => String(s || ''), (n) => String(n).padStart(2, '0'),
+      () => [{ id: 'ch1', name: 'Workspace TV', epgNow: { title: 'Live' } }],
+      () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}
+    );
+
+    initFn();
+    assert.strictEqual(typeof listeners.focus, 'function', 'initSearchSuggest deve registar listener focus');
+    listeners.focus();
+    for (const attr of ['data-qcmd="0"', 'data-cacheidx="0"', 'data-cidx="0"', 'data-iidx="0"']) {
+      const re = new RegExp(`role="option"[^>]*tabindex="0"[^>]*${attr}`);
+      assert.ok(re.test(box.innerHTML), `Resultado ${attr} deve incluir role="option" e tabindex="0"`);
+    }
+  });
+
+  await test('[136] events-settings.js renderiza badges de ping com classes semânticas (Online/Offline)', async () => {
+    const esSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-settings.js'), 'utf8');
+    const startIdx = esSrc.indexOf('function renderAddonsList(');
+    assert.ok(startIdx > 0, 'renderAddonsList deve existir em events-settings.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < esSrc.length; i++) {
+      if (esSrc[i] === '{') { depth++; started = true; }
+      else if (esSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = esSrc.slice(startIdx, endIdx);
+
+    const mkNode = () => ({
+      className: '', innerHTML: '', textContent: '', children: [],
+      appendChild(c) { this.children.push(c); return c; },
+      addEventListener() {}, setAttribute() {}
+    });
+    const container = mkNode();
+    const mockDoc = { createElement: () => mkNode(), getElementById: () => null };
+    const mockState = {
+      addons: [
+        { id: 'a1', name: 'Torrentio', base: 'https://torrentio.strem.fun', enabled: true, builtin: true },
+        { id: 'a2', name: 'OfflineAddon', base: 'https://offline.example', enabled: true, builtin: false }
+      ],
+      addonPingMap: { a1: { ok: true, ms: 42 }, a2: { ok: false } }
+    };
+    const renderAddons = new Function(
+      'el', 'document', 'state', 'esc', 'URL', 'saveAddons', 'showToast', 'testAddonConnection', 'renderCuratedAddonsStore',
+      `${fnSrc}\nreturn renderAddonsList;`
+    )(
+      { addonsListContainer: container }, mockDoc, mockState, (s) => String(s || ''), URL,
+      () => {}, () => {}, () => {}, () => {}
+    );
+
+    renderAddons();
+    assert.strictEqual(container.children.length, 2, 'Deve renderizar 2 add-ons');
+    const onlineHtml = container.children[0].children[0].innerHTML;
+    const offlineHtml = container.children[1].children[0].innerHTML;
+    assert.ok(onlineHtml.includes('ms-badge-ok') && onlineHtml.includes('42ms'), 'Badge Online deve usar ms-badge-ok e mostrar latência');
+    assert.ok(!onlineHtml.includes('bg-emerald-500/15'), 'Badge Online não deve usar classes Tailwind hardcoded');
+    assert.ok(offlineHtml.includes('ms-badge-danger') && offlineHtml.includes('Offline'), 'Badge Offline deve usar ms-badge-danger e mostrar Offline');
+    assert.ok(!offlineHtml.includes('bg-rose-500/15'), 'Badge Offline não deve usar classes Tailwind hardcoded');
+  });
+
+  await test('[137] visibilitychange dispara guardedPoll imediato ao regressar de document.hidden === true', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const anchor = eiSrc.indexOf("document.addEventListener('visibilitychange',");
+    assert.ok(anchor > 0, 'Listener visibilitychange deve existir em events-init.js');
+    const bodyStart = eiSrc.indexOf('{', anchor);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < eiSrc.length; i++) {
+      if (eiSrc[i] === '{') depth++;
+      else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const cbBody = eiSrc.slice(bodyStart, bodyEnd);
+
+    let calls = 0;
+    const mockDoc = { hidden: true };
+    const mockState = { appMode: 'cine', playingContext: null };
+    const handler = new Function('document', 'state', 'guardedPoll', `return () => ${cbBody};`)
+      (mockDoc, mockState, () => { calls++; });
+
+    // Oculto -> não chama
+    handler();
+    assert.strictEqual(calls, 0);
+
+    // Regressa ao foco em cine -> chama 1x
+    mockDoc.hidden = false;
+    handler();
+    assert.strictEqual(calls, 1);
+
+    // Regressa ao foco em iptv sem playingContext -> não chama
+    mockState.appMode = 'iptv';
+    mockState.playingContext = null;
+    handler();
+    assert.strictEqual(calls, 1);
+
+    // Regressa ao foco em iptv COM playingContext -> chama
+    mockState.playingContext = { item: { imdbId: 'tt1' } };
+    handler();
+    assert.strictEqual(calls, 2);
+  });
+
+  await test('[138] showXtreamModalFeedback em iptv.js alterna estados error/success/info sem acumular classes antigas', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('function showXtreamModalFeedback(');
+    assert.ok(startIdx > 0, 'showXtreamModalFeedback deve existir em iptv.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+
+    const cls = new Set(['hidden']);
+    const fb = {
+      textContent: '',
+      classList: {
+        add: (...a) => a.forEach(x => cls.add(x)),
+        remove: (...a) => a.forEach(x => cls.delete(x)),
+        contains: (x) => cls.has(x)
+      }
+    };
+    const showFb = new Function('el', `${fnSrc}\nreturn showXtreamModalFeedback;`)({ xtreamFeedbackBox: fb });
+
+    showFb('Credenciais inválidas', 'error');
+    assert.strictEqual(fb.textContent, 'Credenciais inválidas');
+    assert.strictEqual(cls.has('hidden'), false);
+    assert.strictEqual(cls.has('ms-badge-danger'), true);
+    assert.strictEqual(cls.has('ms-badge-ok'), false);
+    assert.strictEqual(cls.has('ms-badge-accent'), false);
+
+    showFb('Ligação estabelecida', 'success');
+    assert.strictEqual(cls.has('ms-badge-ok'), true);
+    assert.strictEqual(cls.has('ms-badge-danger'), false, 'Não deve acumular ms-badge-danger anterior');
+
+    showFb('A sincronizar…', 'info');
+    assert.strictEqual(cls.has('ms-badge-accent'), true);
+    assert.strictEqual(cls.has('ms-badge-ok'), false, 'Não deve acumular ms-badge-ok anterior');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

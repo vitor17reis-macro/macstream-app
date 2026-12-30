@@ -310,7 +310,7 @@
           ov.classList.add('hidden');
           ov.classList.remove('is-buffering');
           if (act) act.classList.add('hidden');
-          if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          if (dot) dot.className = 'w-2 h-2 rounded-full ms-dot-ok shrink-0';
           return;
         }
         ov.classList.remove('hidden');
@@ -321,8 +321,8 @@
         if (act) act.classList.toggle('hidden', mode !== 'offline');
         if (dot) {
           dot.className = mode === 'offline'
-            ? 'w-2 h-2 rounded-full bg-red-500 shrink-0'
-            : 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+            ? 'w-2 h-2 rounded-full ms-dot-danger shrink-0'
+            : 'w-2 h-2 rounded-full ms-dot-warn shrink-0';
         }
       }
       window.__msSetIptvPrimaryStatus = setIptvPrimaryStatus;
@@ -793,12 +793,12 @@
 
         label.textContent = text;
         badge.classList.remove('hidden');
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+        dot.className = 'w-2 h-2 rounded-full ms-dot-warn shrink-0';
 
         clearTimeout(badge._hideTimer);
         badge._hideTimer = setTimeout(() => {
           badge.classList.add('hidden');
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          dot.className = 'w-2 h-2 rounded-full ms-dot-ok shrink-0';
         }, autoHideMs || 3000);
       }
 
@@ -1021,9 +1021,9 @@
       }
 
       function showXtreamModalFeedback(msg, type) {
-        el.xtreamFeedbackBox.classList.remove('hidden', 'bg-rose-500/15', 'ms-text-danger', 'border-rose-500/30', 'ms-badge-ok', 'ms-badge-accent');
+        el.xtreamFeedbackBox.classList.remove('hidden', 'ms-badge-danger', 'ms-badge-ok', 'ms-badge-accent');
         el.xtreamFeedbackBox.classList.add('border');
-        if (type === 'error') el.xtreamFeedbackBox.classList.add('bg-rose-500/15', 'ms-text-danger', 'border-rose-500/30');
+        if (type === 'error') el.xtreamFeedbackBox.classList.add('ms-badge-danger');
         else if (type === 'success') el.xtreamFeedbackBox.classList.add('ms-badge-ok');
         else el.xtreamFeedbackBox.classList.add('ms-badge-accent');
         el.xtreamFeedbackBox.textContent = msg;

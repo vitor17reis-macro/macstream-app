@@ -447,8 +447,8 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
           const ping = state.addonPingMap[ad.id];
           const pingBadge = ping
             ? (ping.ok
-                ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">🟢 ${ping.ms}ms</span>`
-                : `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">🔴 Offline</span>`)
+                ? `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded ms-badge ms-badge-ok">🟢 ${ping.ms}ms</span>`
+                : `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded ms-badge ms-badge-danger">🔴 Offline</span>`)
             : '';
 
           const row = document.createElement('div');

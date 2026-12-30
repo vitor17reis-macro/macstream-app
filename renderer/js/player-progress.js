@@ -373,7 +373,7 @@
           const pct = rec && rec.duration > 0 && !rec.completed ? Math.min(100, Math.round(rec.currentTime / rec.duration * 100)) : 0;
           const row = document.createElement('button');
           row.type = 'button';
-          row.className = 'w-full text-left p-2.5 rounded-xl border flex items-center gap-2 ' + (isCur ? 'bg-indigo-600/25 border-indigo-500/60' : 'bg-white/5 hover:bg-white/10 border-white/10');
+          row.className = 'w-full text-left p-2.5 rounded-xl border flex items-center gap-2 ' + (isCur ? 'ms-badge-accent' : 'bg-white/5 hover:bg-white/10 border-white/10');
           row.setAttribute('aria-label', `Episódio ${ep.episode}: ${ep.title}${isCur ? ' (a reproduzir)' : ''}`);
           row.innerHTML = `
             <span class="font-mono text-[11px] ms-text-muted w-7 shrink-0">E${pad2(ep.episode)}</span>
@@ -402,7 +402,7 @@
           const recent = lsGet('ms_recent', []) || [];
           if (!q) {
             if (!recent.length) { box.classList.add('hidden'); return; }
-            box.innerHTML = recent.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 ms-text-ink">🕘 ${esc(r)}</button>`).join('');
+            box.innerHTML = recent.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-white/10 ms-text-ink">🕘 ${esc(r)}</button>`).join('');
             box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
               ev.preventDefault();
               input.value = recent[parseInt(b.getAttribute('data-i'), 10)];
@@ -430,27 +430,27 @@
           if (quickCmds.length) {
             out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-ok">Comandos Rápidos (Command-K)</div>`;
             quickCmds.forEach((cmd, idx) => {
-              out += `<div data-qcmd="${idx}" class="px-3 py-2 hover:bg-emerald-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-medium">${esc(cmd.label)}</span><span class="text-[10px] ms-text-ok font-mono">⏎ Executar</span></div>`;
+              out += `<div role="option" tabindex="0" data-qcmd="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-medium">${esc(cmd.label)}</span><span class="text-[10px] ms-text-ok font-mono">⏎ Executar</span></div>`;
             });
           }
           if (cachedMatches.length) {
             out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-warn">Episódios em Cache no Disco (0ms)</div>`;
             cachedMatches.forEach((ci, idx) => {
               const epTag = (ci.season && ci.episode) ? ` S${pad2(ci.season)}E${pad2(ci.episode)}` : '';
-              out += `<div data-cacheidx="${idx}" class="px-3 py-2 hover:bg-amber-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] ms-text-warn font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
+              out += `<div role="option" tabindex="0" data-cacheidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] ms-text-warn font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
             });
           }
           if (cineMatches.length) {
             out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Filmes e Séries</div>`;
             cineMatches.forEach((c, idx) => {
-              out += `<div data-cidx="${idx}" class="px-3 py-2 hover:bg-indigo-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="ms-text-muted font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded ms-btn-primary text-[10px] font-bold" aria-label="Reproduzir ${esc(c.title)}">▶ Ver</button></div>`;
+              out += `<div role="option" tabindex="0" data-cidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="ms-text-muted font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded ms-btn-primary text-[10px] font-bold" aria-label="Reproduzir ${esc(c.title)}">▶ Ver</button></div>`;
             });
           }
           if (iptvMatches.length) {
             out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Canais IPTV &amp; EPG em Direto</div>`;
             iptvMatches.forEach((ch, idx) => {
               const epgSub = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name) ? ` • <span class="ms-text-ok">${esc(ch.epgNow.title)}</span>` : '';
-              out += `<div data-iidx="${idx}" class="px-3 py-2 hover:bg-blue-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink">${esc(ch.name)}${epgSub}</span><span class="text-[10px] ms-text-accent font-bold">▶ Direto</span></div>`;
+              out += `<div role="option" tabindex="0" data-iidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink">${esc(ch.name)}${epgSub}</span><span class="text-[10px] ms-text-accent font-bold">▶ Direto</span></div>`;
             });
           }
           box.innerHTML = out;
@@ -502,7 +502,7 @@
             state.catalog.filter(c => String(c.title).toLowerCase().includes(q)).slice(0, 6).forEach(c => rows.push({ t: c.title, label: `${c.type === 'series' ? '📺' : '🎬'} ${esc(c.title)} <span class="ms-text-muted">${esc(c.year || '')}</span>`, raw: true }));
           }
           if (!rows.length) { box.classList.add('hidden'); return; }
-          box.innerHTML = rows.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 ms-text-ink">${r.raw ? r.label : esc(r.label)}</button>`).join('');
+          box.innerHTML = rows.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-white/10 ms-text-ink">${r.raw ? r.label : esc(r.label)}</button>`).join('');
           box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
             ev.preventDefault();
             input.value = rows[parseInt(b.getAttribute('data-i'), 10)].t;
@@ -1009,7 +1009,7 @@
         if (pmb) pmb.addEventListener('click', () => {
           state.privateMode = !state.privateMode;
           pmb.textContent = state.privateMode ? '🕵️ Modo Privado: ON' : '🕵️ Modo Privado: OFF';
-          pmb.classList.toggle('border-emerald-500/60', state.privateMode);
+          pmb.classList.toggle('ms-badge-ok', state.privateMode);
           pmb.classList.toggle('ms-text-ok', state.privateMode);
           showToast(state.privateMode ? '🕵️ Modo Privado ativo: histórico e pesquisas não serão gravados.' : 'Modo Privado desativado.');
         });

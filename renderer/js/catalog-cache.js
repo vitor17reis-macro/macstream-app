@@ -99,11 +99,11 @@
               <p class="text-[10px] font-mono ms-text-ok truncate">${esc(statusLabel)}</p>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <button type="button" class="cache-play-btn ms-btn ms-btn-primary text-[11px] px-2.5 py-1">▶ Abrir</button>
-              ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn ms-btn text-[10px] px-2 py-1" title="Pausar ou Continuar transferência">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
-              ${entry.season ? `<button type="button" class="cache-preload-next-btn ms-btn ms-btn-ok text-[10px] px-2 py-1" title="Pré-carregar episódio seguinte">⏭</button>` : ''}
-              ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)">🧹 Série</button>` : ''}
-              <button type="button" class="cache-evict-btn ms-btn ms-btn-danger text-[10px] px-2 py-1" title="Apagar da cache">✕</button>
+              <button type="button" class="cache-play-btn ms-btn ms-btn-primary text-[11px] px-2.5 py-1" aria-label="Abrir ${esc(entry.title || entry.name || 'episódio')}${esc(epTag)}">▶ Abrir</button>
+              ${pct < 100 ? `<button type="button" class="cache-toggle-dl-btn ms-btn text-[10px] px-2 py-1" title="Pausar ou Continuar transferência" aria-label="${entry.paused ? 'Retomar transferência' : 'Pausar transferência'}">${entry.paused ? '⬇' : '⏸'}</button>` : ''}
+              ${entry.season ? `<button type="button" class="cache-preload-next-btn ms-btn ms-btn-ok text-[10px] px-2 py-1" title="Pré-carregar episódio seguinte" aria-label="Pré-carregar episódio seguinte">⏭</button>` : ''}
+              ${entry.imdbId && entry.season ? `<button type="button" class="cache-evict-series-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios em cache de ${esc(entry.title || 'esta série')} (mantém o histórico)" aria-label="Apagar cache da série ${esc(entry.title || 'esta série')}">🧹 Série</button>` : ''}
+              <button type="button" class="cache-evict-btn ms-btn ms-btn-danger text-[10px] px-2 py-1" title="Apagar da cache" aria-label="Apagar ${esc(entry.title || entry.name || 'episódio')} da cache">✕</button>
             </div>
           </div>
           <div class="piece-map-mini" title="Blocos guardados no disco (${pct}%)">${barsHtml}</div>
@@ -239,7 +239,7 @@
             : `0 MB / ${limitGb} GB`;
           if (state.lowDiskSpace) {
             sizeBadge.textContent = `SSD < 10 GB · ${sizeTxt}`;
-            sizeBadge.className = 'ms-cache-size-badge text-[10px] font-mono px-2 py-0.5 text-amber-300';
+            sizeBadge.className = 'ms-cache-size-badge text-[10px] font-mono px-2 py-0.5 ms-text-warn';
             sizeBadge.title = 'Espaço livre no disco abaixo de 10 GB: limite automático da cache reduzido para 4 GB / 2 episódios.';
           } else {
             sizeBadge.textContent = sizeTxt;
@@ -290,6 +290,10 @@
 
           const header = document.createElement('div');
           header.className = 'ms-cache-group-header';
+          header.setAttribute('role', 'button');
+          header.setAttribute('tabindex', '0');
+          header.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+          header.setAttribute('aria-label', `${isExpanded ? 'Recolher' : 'Expandir'} episódios em cache de ${first.title || first.name || 'série'}`);
           header.innerHTML = `
             <div class="flex items-center gap-2 min-w-0">
               <span class="ms-cache-group-chevron ${isExpanded ? 'is-open' : ''}" aria-hidden="true">
@@ -301,10 +305,17 @@
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              ${first.imdbId ? `<button type="button" class="cache-group-evict-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios desta série">🧹 Série</button>` : ''}
+              ${first.imdbId ? `<button type="button" class="cache-group-evict-btn ms-btn ms-btn-warn text-[10px] px-2 py-1" title="Apagar todos os episódios desta série" aria-label="Apagar todos os episódios em cache de ${esc(first.title || 'esta série')}">🧹 Série</button>` : ''}
             </div>
           `;
 
+          if (typeof bindButtonKeyboard === 'function') bindButtonKeyboard(header);
+          else header.addEventListener('keydown', (ev) => {
+            if (!ev || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+            if (ev.target && ev.target !== header && /^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/i.test(String(ev.target.tagName || ''))) return;
+            if (ev.key === ' ' && typeof ev.preventDefault === 'function') ev.preventDefault();
+            header.click();
+          });
           header.addEventListener('click', (e) => {
             if (e.target.closest('.cache-group-evict-btn')) return;
             if (renderEpisodeCacheSection._collapsed.has(groupKey)) renderEpisodeCacheSection._collapsed.delete(groupKey);

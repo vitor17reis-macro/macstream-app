@@ -223,7 +223,7 @@
         el.p2pDownSpeed.textContent = '↓ 0.00 MB/s';
         el.p2pPeersCount.textContent = '👤 0 Peers';
         el.p2pBufferPct.textContent = '0%';
-        el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-warn';
         el.playerLoadingOverlay.classList.remove('hidden');
         el.playerLoadingText.textContent = 'A preparar a fonte...';
         el.playerLoadingSub.textContent = 'A escolher o melhor motor disponível';
@@ -247,7 +247,7 @@
             return;
           }
           el.playerLoadingText.textContent = 'A abrir o link direto...';
-          el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
           attachMediaSource(stream.directUrl, resumeSeconds, token);
           try {
             const fname = decodeURIComponent(stream.directUrl.split('?')[0].split('/').pop() || '');
@@ -325,7 +325,7 @@
               if (!el.playerLoadingOverlay.classList.contains('hidden')) {
                 if (state.compat) el.playerLoadingText.textContent = describePlayerWaitStatus();
                 if (d.numPeers > 0) {
-                  el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                  el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
                   el.playerLoadingSub.textContent = d.ready
                     ? `Ligado a ${d.numPeers} ${d.numPeers === 1 ? 'fonte' : 'fontes'} • ↓ ${mbps} MB/s (${dlMB} MB recebidos)`
                     : `Ligado a ${d.numPeers} ${d.numPeers === 1 ? 'fonte' : 'fontes'} • a obter metadados via TCP/HTTPS...`;
@@ -426,7 +426,7 @@
           }
           const sk = `${info.infoHash}:${info.fileIdx}:${ctx.item ? ctx.item.imdbId : ''}:${ctx.season || 1}:${ctx.episode || 1}`;
           if (ctx.subsKey !== sk) { ctx.subsKey = sk; loadOnlineSubtitles(ctx, { filename: info.name, size: info.length, videoHash: info.videoHash || null, externalSubs: info.externalSubs }); } else reapplyActiveSubtitle();
-          el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
           el.playerLoadingText.textContent = 'A carregar os primeiros segundos do vídeo...';
           if (mode === 'compat') {
             el.playerLoadingText.textContent = reuseInfo && resumeSeconds > 0 ? `A avançar para ${formatTime(resumeSeconds)}…` : 'A carregar os primeiros segundos do vídeo...';
@@ -508,7 +508,7 @@
           } catch (e) {}
           if (token !== state.playToken) return;
 
-          el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
           attachMediaSource(`${STREMIO_SERVER_URL}/${stream.infoHash}/${fileIdx}`, resumeSeconds, token);
 
           clearInterval(state.telemetryTimer);
@@ -581,7 +581,7 @@
             t.files.forEach(f => { if (f !== file) { try { f.deselect(); } catch (e) {} } });
             if (/\.(mkv|avi)$/i.test(file.name)) showToast('Ficheiro MKV/AVI: o browser pode não o conseguir reproduzir.');
 
-            el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
             file.renderTo(el.cineVideoPlayer, { autoplay: true }, (err) => {
               if (token !== state.playToken) return;
               if (err) {

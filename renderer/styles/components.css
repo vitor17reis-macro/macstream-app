@@ -249,6 +249,14 @@
   border-color: var(--ms-warn-border);
   color: var(--ms-warn);
 }
+.ms-badge-danger {
+  background: var(--ms-danger-soft);
+  border-color: var(--ms-danger-border);
+  color: var(--ms-danger);
+}
+.ms-dot-ok { background: var(--ms-ok); }
+.ms-dot-warn { background: var(--ms-warn); }
+.ms-dot-danger { background: var(--ms-danger); }
 
 /* --- Form Inputs & Selects --- */
 .ms-input,

@@ -1,3 +1,29 @@
+# HANDOFF — MacStream v5.8 A11y Painel de Cache & ⌘K, 3.ª Vaga de Tokens Semânticos & `visibilitychange` (2026-12-30)
+
+## Resumo Atual (v5.8 — Pós-`88cc543`)
+- **Fase 1 — Acessibilidade no Painel de Cache & Pesquisa `⌘K` (P1):**
+  - `renderer/js/catalog-cache.js`: adicionados `aria-label` descritivos em `pt-PT` a todos os botões dinâmicos de `buildCacheEntryRow` (abrir, pausar/retomar, pré-carregar seguinte, limpar série, apagar da cache) e ao botão `🧹 Série` do grupo; cabeçalhos de grupo de série (`.ms-cache-group-header`) passam a expor `role="button"`, `tabindex="0"`, `aria-expanded`, `aria-label` dinâmico e ativação por `Enter`/`Space`.
+  - `renderer/js/player-progress.js`: adicionados `role="option"` e `tabindex="0"` aos resultados `⌘K` (`data-qcmd`, `data-cacheidx`, `data-cidx`, `data-iidx`).
+- **Fase 2 — 3.ª Vaga de Tokens Semânticos em `renderer/js/` (P2):**
+  - `renderer/styles/components.css`: adicionadas classes semânticas baseadas exclusivamente em `var(--ms-*)` (`.ms-badge-danger`, `.ms-dot-ok`, `.ms-dot-warn`, `.ms-dot-danger`, `0` hexes, `0 !important`).
+  - Redução total de classes Tailwind de cor hardcoded em `renderer/js/`: **76 → 38** (`-38`, **-50%**, meta `<= 45`):
+    - `renderer/js/player-progress.js`: **11 → 2** (`-9`)
+    - `renderer/js/iptv.js`: **9 → 0** (`-9`)
+    - `renderer/js/events.js`: **7 → 0** (`-7`, + removido `bg-[#0b0f19]`)
+    - `renderer/js/events-settings.js`: **6 → 0** (`-6`, badges `Online`/`Offline`)
+    - `renderer/js/player-engine.js`: **6 → 0** (`-6`, `p2pStatusDot`)
+    - `renderer/js/catalog-cache.js`: `text-amber-300 → ms-text-warn` (`-1`)
+- **Fase 3 — Responsividade ao Regressar ao Foco (`visibilitychange` — P2):**
+  - `renderer/js/events-init.js`: adicionado listener `visibilitychange` que dispara `guardedPoll()` imediatamente quando `!document.hidden && (state.appMode !== 'iptv' || state.playingContext)` (zero novos timers).
+- **Fase 4 — Testes Comportamentais `[134]`–`[138]` & Validação:**
+  - `node tests/run.js`: **`138/138`** (`0` falhas — novos `[134]`–`[138]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.7 Ativação por Teclado em Cartões, Cleanup `beforeunload` Completo & 2.ª Vaga de Tokens Semânticos (2026-12-30)
 
 ## Resumo Atual (v5.7 — Pós-`5f5b651`)

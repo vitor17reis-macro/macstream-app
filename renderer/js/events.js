@@ -316,9 +316,9 @@
         document.querySelectorAll('.iptv-tab-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             document.querySelectorAll('.iptv-tab-btn').forEach(b => {
-              b.className = 'iptv-tab-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-300 hover:bg-slate-800 mac-transition flex flex-col items-center gap-0.5';
+              b.className = 'iptv-tab-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:bg-white/10 mac-transition flex flex-col items-center gap-0.5';
             });
-            btn.className = 'iptv-tab-btn px-1.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white mac-transition flex flex-col items-center gap-0.5';
+            btn.className = 'iptv-tab-btn px-1.5 py-1.5 rounded-lg text-[11px] font-semibold ms-btn-primary mac-transition flex flex-col items-center gap-0.5';
             state.iptvActiveSection = btn.getAttribute('data-iptv-section');
             state.iptvSeriesDrill = null;
             state.iptvSelectedCategory = 'ALL';
@@ -339,9 +339,9 @@
         document.querySelectorAll('.iptv-portal-pill').forEach(btn => {
           btn.addEventListener('click', () => {
             document.querySelectorAll('.iptv-portal-pill').forEach(b => {
-              b.className = 'iptv-portal-pill px-2 py-1 rounded-lg text-[10px] font-medium bg-[#0b0f19] text-slate-300 hover:text-white border mac-border shrink-0';
+              b.className = 'iptv-portal-pill px-2 py-1 rounded-lg text-[10px] font-medium ms-btn-ghost shrink-0';
             });
-            btn.className = 'iptv-portal-pill px-2 py-1 rounded-lg text-[10px] font-semibold bg-indigo-600 text-white shrink-0';
+            btn.className = 'iptv-portal-pill px-2 py-1 rounded-lg text-[10px] font-semibold ms-btn-primary shrink-0';
             state.iptvActivePortal = btn.getAttribute('data-portal') || 'ALL';
             try { localStorage.setItem('ms_iptv_portal', state.iptvActivePortal); } catch (e) {}
             state.iptvSelectedCategory = 'ALL';
@@ -377,8 +377,8 @@
           const updateGrpBtnUi = () => {
             grpVarBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-medium border mac-transition ' +
               (state.iptvGroupVariants
-                ? 'bg-white/10 text-slate-100 border-white/15'
-                : 'bg-transparent text-slate-400 border-white/5');
+                ? 'bg-white/10 ms-text-ink border-white/15'
+                : 'bg-transparent ms-text-muted border-white/5');
             grpVarBtn.textContent = state.iptvGroupVariants ? '🔗 Agrupados' : '☰ Separados';
           };
           updateGrpBtnUi();
