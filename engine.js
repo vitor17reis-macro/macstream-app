@@ -1376,18 +1376,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');
 
-  return {
+  const engineApi = {
     port,
     server,
-    _testHooks: {
-      cacheManifest,
-      deferredRemuxQueue,
-      evictCacheEntry,
-      scheduleDeferredRemux,
-      drainDeferredRemuxOnce,
-      getClient,
-      getClientIfAny: () => client
-    },
     injectTorrent(hash, buf) {
       return injectMetadataIntoTorrent(getClient(), hash, buf);
     },
@@ -1414,6 +1405,18 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     }
   };
+  if (isTestEnv || process.env.MACSTREAM_TEST_HOOKS === '1') {
+    engineApi._testHooks = {
+      cacheManifest,
+      deferredRemuxQueue,
+      evictCacheEntry,
+      scheduleDeferredRemux,
+      drainDeferredRemuxOnce,
+      getClient,
+      getClientIfAny: () => client
+    };
+  }
+  return engineApi;
 }
 
 function shouldFallbackFromAacAt(code, aacEnc, errTail) {

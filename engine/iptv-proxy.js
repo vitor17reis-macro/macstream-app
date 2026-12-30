@@ -97,7 +97,9 @@ function createIptvHandler({
           let len = 0;
           upRes.on('error', () => {
             if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-            if (!res.headersSent) json(res, 502, { ok: false });
+            try { upReq.destroy(); } catch (_) {}
+            if (!res.headersSent && !res.writableEnded) json(res, 502, { ok: false });
+            else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
           });
           upRes.on('data', d => {
             len += d.length;
@@ -190,13 +192,14 @@ function createIptvHandler({
       if (!isSeg) iptvProxyReqs.set(screenId, upReq);
       upReq.on('error', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        if (!res.headersSent) json(res, 502, { ok: false });
-        else if (!res.destroyed) { try { res.destroy(); } catch (_) {} }
+        if (!res.headersSent && !res.writableEnded) json(res, 502, { ok: false });
+        else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });
       upReq.on('timeout', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        upReq.destroy();
-        if (!res.headersSent) json(res, 504, { ok: false });
+        try { upReq.destroy(); } catch (_) {}
+        if (!res.headersSent && !res.writableEnded) json(res, 504, { ok: false });
+        else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });
     };
     proxyFetch(rawTarget);
@@ -221,13 +224,19 @@ function createIptvHandler({
 
     let clientClosed = false;
     let currentRemuxReq = null;
-    res.on('close', () => {
+    let currentRemuxRes = null;
+    const cleanupRemuxClient = () => {
       clientClosed = true;
       if (currentRemuxReq) {
         if (iptvProxyReqs.get(screenId) === currentRemuxReq) iptvProxyReqs.delete(screenId);
         try { currentRemuxReq.destroy(); } catch (_) {}
       }
-    });
+      if (currentRemuxRes) {
+        try { currentRemuxRes.destroy(); } catch (_) {}
+      }
+    };
+    res.on('close', cleanupRemuxClient);
+    res.on('error', cleanupRemuxClient);
 
     const startFfmpegRemux = (sourceArg, pipeFromStream, activeUpReq, activeUpRes) => {
       if (clientClosed || res.writableEnded) {
@@ -276,11 +285,21 @@ function createIptvHandler({
       };
       if (pipeFromStream) {
         ff.stdin.on('error', () => {});
-        pipeFromStream.on('error', () => { try { ff.kill('SIGKILL'); } catch (_) {} });
+        pipeFromStream.on('error', (err) => {
+          if (typeof log === 'function' && err && err.code !== 'ECONNRESET') {
+            log('iptv-remux', `erro upstream stream: ${err.message || err}`);
+          }
+          cleanIptv();
+          if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
+            try { json(res, 502, { ok: false, error: 'Falha no remux IPTV.' }); } catch (_) {}
+          } else if (!res.destroyed && !res.writableEnded) {
+            try { res.destroy(); } catch (_) {}
+          }
+        });
         pipeFromStream.pipe(ff.stdin);
       }
       ff.stdout.once('data', (firstChunk) => {
-        if (cleaned || res.writableEnded) return;
+        if (cleaned || clientClosed || res.writableEnded) return;
         started = true;
         cors(res);
         res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
@@ -288,19 +307,24 @@ function createIptvHandler({
         ff.stdout.pipe(res);
       });
       ff.on('close', () => {
-        if (!started && !res.headersSent) {
+        if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
           if (stderrTail.trim()) log('iptv-remux', stderrTail.replace(/https?:\/\/\S+/gi, '[url]').trim().slice(0, 300));
           json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
-        } else if (!res.writableEnded) {
+        } else if (!res.writableEnded && !res.destroyed) {
           try { res.end(); } catch (_) {}
         }
         cleanIptv();
       });
       ff.on('error', () => {
-        if (!started && !res.headersSent) json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
+        if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
+          json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
+        } else if (!res.destroyed && !res.writableEnded) {
+          try { res.destroy(); } catch (_) {}
+        }
         cleanIptv();
       });
       res.on('close', cleanIptv);
+      res.on('error', cleanIptv);
     };
 
     if (/\.m3u8(\?|$)/i.test(inputUrl)) {
@@ -320,17 +344,36 @@ function createIptvHandler({
         'Connection': 'keep-alive'
       };
       const upReq = mod.get(urlStr, { headers, timeout: 12000, lookup: createSafeDnsLookup(isTestEnv && !isRedirect) }, (upRes) => {
+        currentRemuxRes = upRes;
+        let handedOff = false;
+        upRes.on('error', () => {
+          if (handedOff) return;
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+          try { upReq.destroy(); } catch (_) {}
+          if (!res.headersSent && !res.writableEnded && !clientClosed) {
+            try { json(res, 502, { ok: false }); } catch (_) {}
+          } else if (!res.destroyed && !res.writableEnded) {
+            try { res.destroy(); } catch (_) {}
+          }
+        });
+        if (clientClosed || res.writableEnded) {
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+          try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+          return;
+        }
         if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
           upRes.resume();
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
           let nextUrl = upRes.headers.location;
-          try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (err) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
-          if (!isSafeIptvUrl(nextUrl, true)) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
+          try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (err) { if (!res.headersSent && !res.writableEnded) json(res, 502, { ok: false }); return; }
+          if (!isSafeIptvUrl(nextUrl, true)) { if (!res.headersSent && !res.writableEnded) json(res, 400, { ok: false }); return; }
           return remuxFetch(nextUrl, redirectsLeft - 1, true);
         }
         if (upRes.statusCode !== 200 && upRes.statusCode !== 206) {
           upRes.resume();
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
           log('iptv-remux', `upstream HTTP ${upRes.statusCode}`);
-          if (!res.headersSent) json(res, upRes.statusCode || 502, { ok: false, status: upRes.statusCode });
+          if (!res.headersSent && !res.writableEnded) json(res, upRes.statusCode || 502, { ok: false, status: upRes.statusCode });
           return;
         }
         const ct = String(upRes.headers['content-type'] || '').toLowerCase();
@@ -339,18 +382,21 @@ function createIptvHandler({
           try { upReq.destroy(); upRes.destroy(); } catch (_) {}
           return startFfmpegRemux(urlStr, null, null, null);
         }
+        handedOff = true;
         return startFfmpegRemux('pipe:0', upRes, upReq, upRes);
       });
       currentRemuxReq = upReq;
       iptvProxyReqs.set(screenId, upReq);
       upReq.on('error', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        if (!res.headersSent) json(res, 502, { ok: false });
+        if (!res.headersSent && !res.writableEnded && !clientClosed) json(res, 502, { ok: false });
+        else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });
       upReq.on('timeout', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
         try { upReq.destroy(); } catch (_) {}
-        if (!res.headersSent) json(res, 504, { ok: false });
+        if (!res.headersSent && !res.writableEnded && !clientClosed) json(res, 504, { ok: false });
+        else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });
     };
     remuxFetch(inputUrl);

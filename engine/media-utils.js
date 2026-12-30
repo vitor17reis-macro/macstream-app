@@ -315,8 +315,21 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
   return new Promise((resolve) => {
     if (redirectsLeft < 0) return resolve(null);
     let settled = false;
-    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
-    const timer = setTimeout(() => done(null), timeoutMs);
+    let activeReq = null;
+    let activeRes = null;
+    let timer = null;
+    const done = (val) => {
+      if (settled) return;
+      settled = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      resolve(val);
+    };
+    const abortAndFinish = () => {
+      try { if (activeRes) activeRes.destroy(); } catch (_) {}
+      try { if (activeReq) activeReq.destroy(); } catch (_) {}
+      done(null);
+    };
+    timer = setTimeout(abortAndFinish, timeoutMs);
     try {
       const mod = urlStr.startsWith('https:') ? https : http;
       const req = mod.get(urlStr, {
@@ -326,27 +339,34 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
         },
         timeout: timeoutMs
       }, (res) => {
+        activeRes = res;
+        res.on('error', abortAndFinish);
+        if (settled) {
+          try { res.destroy(); req.destroy(); } catch (_) {}
+          return;
+        }
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
-          clearTimeout(timer);
+          if (timer) { clearTimeout(timer); timer = null; }
+          if (redirectsLeft <= 0) return abortAndFinish();
           let nextUrl = res.headers.location;
           try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (e) { return done(null); }
           return httpGetFollowRedirects(nextUrl, timeoutMs, redirectsLeft - 1).then(done);
         }
         if (res.statusCode !== 200) {
           res.resume();
-          clearTimeout(timer);
           return done(null);
         }
         const chunks = [];
         let len = 0;
         res.on('data', (d) => {
+          if (settled) return;
           len += d.length;
-          if (len > 6 * 1024 * 1024) { req.destroy(); clearTimeout(timer); return done(null); }
+          if (len > 6 * 1024 * 1024) return abortAndFinish();
           chunks.push(d);
         });
         res.on('end', () => {
-          clearTimeout(timer);
+          if (settled) return;
           try {
             let buf = Buffer.concat(chunks);
             if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
@@ -354,15 +374,17 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
             }
             done(isValidTorrentBuffer(buf) ? buf : null);
           } catch (e) {
+            console.warn('[media-utils] falha ao descodificar .torrent:', e && e.message ? e.message : e);
             done(null);
           }
         });
       });
-      req.on('error', () => { clearTimeout(timer); done(null); });
-      req.on('timeout', () => { req.destroy(); clearTimeout(timer); done(null); });
+      activeReq = req;
+      req.on('error', () => done(null));
+      req.on('timeout', abortAndFinish);
     } catch (e) {
-      clearTimeout(timer);
-      done(null);
+      console.warn('[media-utils] erro em httpGetFollowRedirects:', e && e.message ? e.message : e);
+      abortAndFinish();
     }
   });
 }

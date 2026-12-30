@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require('crypto');
+const { getBoundedRecord } = require('./bounded-cache');
 const SILERO_VAD_URL = 'https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx';
 const SILERO_VAD_SHA256 = '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f';
 const ALLOWED_MODEL_HOSTS = new Set(['raw.githubusercontent.com', 'github.com', 'objects.githubusercontent.com']);
@@ -255,7 +256,7 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       if (!session) {
         return json(res, 200, { ok: false, engine: 'unavailable', fallback: 'silencedetect', intervals: [] });
       }
-      let cached = tracksCache[cacheKey];
+      let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
         try { cached = await probeTracks(hash, idx); } catch (e) {}
       }

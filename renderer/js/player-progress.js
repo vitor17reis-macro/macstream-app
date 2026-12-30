@@ -61,8 +61,13 @@
               (async () => {
                 for (const { rh, rIdx } of targets) {
                   try {
-                    await fetch(`${app.engineUrl}/cache-remove/${encodeURIComponent(rh)}/${rIdx}`, { method: 'POST' });
-                  } catch (e) {}
+                    const r = await fetch(`${app.engineUrl}/cache-remove/${encodeURIComponent(rh)}/${rIdx}`, { method: 'POST' });
+                    if (r && !r.ok && r.status !== 409) {
+                      console.warn('[cache] falha ao remover episódio anterior:', rh, rIdx, r.status);
+                    }
+                  } catch (e) {
+                    console.warn('[cache] erro de rede em /cache-remove:', e && e.message ? e.message : e);
+                  }
                 }
                 if (typeof refreshEpisodeCacheList === 'function') refreshEpisodeCacheList();
               })();
@@ -275,7 +280,15 @@
             (hasExplicitTorrent && (pickHash !== prevHash || pickIdx !== prevIdx))
           );
           if (E && resolvedDistinct) {
-            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
+            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' })
+              .then(r => {
+                if (r && !r.ok && r.status !== 409) {
+                  console.warn('[cache] falha ao remover episódio anterior em playEpisodeTarget:', prevHash, prevIdx, r.status);
+                }
+              })
+              .catch(e => {
+                console.warn('[cache] erro de rede ao remover episódio anterior:', e && e.message ? e.message : e);
+              });
           }
         }
       }

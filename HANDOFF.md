@@ -1,3 +1,22 @@
+# HANDOFF — MacStream v5.0 Hardening IPTV/HTTP, Encapsulamento `_testHooks`, LRU Suave & Tokens CSS (2026-12-30)
+
+## Resumo Atual (v5.0 — Pós-`864b9b5`)
+- **Fase 1 — Estabilidade de Rede, IPTV & Streaming (P1):**
+  - `engine/iptv-proxy.js`: adicionados listeners `res.on('error')` em `handleIptvRemux` e `startFfmpegRemux`, guarda `upRes.on('error')` pré-handoff e durante o pipe `pipeFromStream` (destruindo `ff`, `upReq`, `upRes` e limpando `iptvProxyReqs`), além de guardas `!res.headersSent && !res.writableEnded` nos ramos de erro/timeout de `handleIptvProxy` e `handleIptvRemux`.
+  - `engine/media-utils.js`: `httpGetFollowRedirects` reforçado com guarda única `settled`/`done`, `res.on('error', abortAndFinish)`, destruição do socket em timeout/excesso de tamanho (>6 MB) ou redirects esgotados e limpeza consistente de `timer`.
+- **Fase 2 — Segurança, Encapsulamento & Eficiência LRU (P2):**
+  - `engine.js`: `_testHooks` exposto apenas quando `isTestEnv || process.env.MACSTREAM_TEST_HOOKS === '1'` (oculto em produção).
+  - `engine/ssrf-guard.js`: `dohCache` migrado de `.clear()` brusco (`> 500`) para eviction LRU suave (`getBoundedMap`/`setBoundedMap`, teto 250).
+  - `engine/vad-probe.js`, `engine/whisper-anchor.js` & `engine/audio-probe.js`: leituras de `tracksCache` migradas para `getBoundedRecord` (renovação LRU); guardas `res.headersSent` adicionadas em `serveEnvelope` e `serveSilencedetect`.
+- **Fase 3 — Observabilidade & Feedback Seguro (P2):**
+  - `renderer/js/player-progress.js`: `console.warn` contextual em falhas de `/cache-remove` (`!res.ok && res.status !== 409` ou erro de rede), mantendo `409` silencioso.
+  - `main.js`: `sanitizeBackupObject` aplicado também em `save-user-state-sync` e `icloud-export-backup` (além de `icloud-restore-backup`), preservando `warnSafeStorageUnavailable()`.
+- **Fase 4 — Design System & Testes Comportamentais `[94]`–`[98]` (P3):**
+  - `renderer/styles/views.css`: migração cirúrgica de hexes com equivalente direto em `tokens.css` (`--ms-accent`, `--ms-accent-ink`, `--ms-ok`, `--ms-warn`) preservando integralmente o `#000000` cinema-scope do player e zero `!important`/`backdrop-filter: blur`.
+  - Validação: `98/98` (`node tests/run.js`), `50/50` (`node tests/suite50.js`), `58/58` (`node tests/extra.js`). Pendente no macOS local: `npx playwright test`, `npm run dist`, `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v4.9 Estabilidade P1 (DoH/VAD/Streams), Caches LRU & Timer Cleanup (2026-12-30)
 
 ## Resumo Atual (v4.9 — Pós-`d577331`)

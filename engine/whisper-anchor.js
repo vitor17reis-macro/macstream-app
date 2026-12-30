@@ -1,6 +1,7 @@
 "use strict";
 
 const os = require('os');
+const { getBoundedRecord } = require('./bounded-cache');
 
 function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk }) {
   const whisperCache = {};
@@ -86,7 +87,7 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
     };
 
     (async () => {
-      let cached = tracksCache[cacheKey];
+      let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
         try { cached = await probeTracks(hash, idx); } catch (e) {}
       }

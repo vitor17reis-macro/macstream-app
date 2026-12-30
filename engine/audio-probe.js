@@ -33,11 +33,12 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     const cacheKey = makeCacheKey(hash, idx);
 
     (async () => {
-      let cached = tracksCache[cacheKey];
+      let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
         try { cached = await probeTracks(hash, idx); } catch (e) {}
       }
       if (res.destroyed) return;
+      if (res.headersSent) return;
       let approxByte = 0;
       if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
         approxByte = Math.floor(Math.min(0.99, startSec / cached.duration) * found.file.length);
@@ -71,6 +72,8 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       if ((!r || !hasAudioSignal(r.buf)) && !res.destroyed) {
         r = await run(band);
       }
+      if (res.destroyed) return;
+      if (res.headersSent) return;
       if (!hasAudioSignal(r.buf)) return json(res, 502, { ok: false, error: 'Sem áudio suficiente para analisar.' });
       const x = new Int16Array(r.buf.buffer, r.buf.byteOffset, Math.floor(r.buf.length / 2));
       const fr = 80, n = Math.floor(x.length / fr), out = Buffer.alloc(n);
@@ -82,8 +85,8 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       }
       const b64 = out.toString('base64');
       setBoundedRecord(envelopeCache, envKey, b64, AUDIO_CACHE_MAX);
-      json(res, 200, { ok: true, rate: 100, start: startSec, env: b64 });
-    })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
+      if (!res.destroyed && !res.headersSent) json(res, 200, { ok: true, rate: 100, start: startSec, env: b64 });
+    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} } });
   }
 
   const silenceCache = {};
@@ -101,11 +104,12 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     const cacheKey = makeCacheKey(hash, idx);
 
     (async () => {
-      let cached = tracksCache[cacheKey];
+      let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
         try { cached = await probeTracks(hash, idx); } catch (e) {}
       }
       if (res.destroyed) return;
+      if (res.headersSent) return;
       let approxByte = 0;
       if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
         approxByte = Math.floor(Math.min(0.99, startSec / cached.duration) * found.file.length);
@@ -145,8 +149,10 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       if (intervals.length >= 3) {
         setBoundedRecord(silenceCache, sKey, intervals, AUDIO_CACHE_MAX);
       }
-      json(res, 200, { ok: intervals.length >= 2, start: startSec, dur, intervals, centerChannel: usedCenterChannel });
-    })().catch((e) => { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} });
+      if (!res.destroyed && !res.headersSent) {
+        json(res, 200, { ok: intervals.length >= 2, start: startSec, dur, intervals, centerChannel: usedCenterChannel });
+      }
+    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} } });
   }
 
   function serveTranscode(req, res, hash, idx, startSec, audioN, found, useHwVideo = false) {
@@ -154,7 +160,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     killGroup(transcodeProcs);
 
     const cacheKey = makeCacheKey(hash, idx);
-    const cached = tracksCache[cacheKey];
+    const cached = getBoundedRecord(tracksCache, cacheKey);
     let approxByte = 0;
     if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
       approxByte = Math.floor(Math.min(0.995, startSec / cached.duration) * found.file.length);
@@ -226,7 +232,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       activeFf = ff;
       let hdrStderr = '';
       let errTail = '';
-      let hdrParsed = Boolean(tracksCache[cacheKey]);
+      let hdrParsed = Boolean(getBoundedRecord(tracksCache, cacheKey));
       ff.stderr.on('data', d => {
         const s = String(d);
         errTail = (errTail + s).slice(-2048);

@@ -322,9 +322,10 @@ app.whenReady().then(() => {
       if (typeof payloadStr === 'string' && payloadStr.length < 10000000) {
         const parsed = JSON.parse(payloadStr);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { e.returnValue = false; return; }
+        const safeParsed = sanitizeBackupObject(parsed);
         const userStatePath = path.join(episodeCacheDir, 'user-state.json');
         const tmp = userStatePath + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify(parsed), { mode: 0o600 });
+        fs.writeFileSync(tmp, JSON.stringify(safeParsed), { mode: 0o600 });
         fs.renameSync(tmp, userStatePath);
         e.returnValue = true;
         return;
@@ -419,7 +420,7 @@ app.whenReady().then(() => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return { ok: false, error: 'Dados de backup inválidos.' };
       }
-      const clean = { ...payload };
+      const clean = sanitizeBackupObject({ ...payload });
       delete clean.tmdbApiKey;
       delete clean.subdlApiKey;
       delete clean.debridProvider;

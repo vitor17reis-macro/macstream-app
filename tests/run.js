@@ -2373,6 +2373,236 @@ function get(port, p, headers) {
     }
   });
 
+
+  await test('[94] handleIptvRemux em res.error e upRes.error destrói ff/upstream e limpa iptvProxyReqs sem crash', async () => {
+    const { EventEmitter } = require('events');
+    const { PassThrough } = require('stream');
+    const { createIptvHandler } = require('../engine/iptv-proxy');
+    let upstreamClosedCount = 0;
+    const upServer = http.createServer((req, res) => {
+      res.on('close', () => { upstreamClosedCount++; });
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      res.write(Buffer.alloc(1024, 0x47));
+      if (req.url === '/reset') {
+        setTimeout(() => { try { res.socket.destroy(); } catch (_) {} }, 35);
+      }
+    });
+    await new Promise(r => upServer.listen(0, '127.0.0.1', r));
+    const upPort = upServer.address().port;
+    const iptvProcs = new Map();
+    const iptvProxyReqs = new Map();
+    let killCount = 0;
+    const handler = createIptvHandler({
+      SELF: 'http://127.0.0.1:0',
+      ffmpegPath: '/fake/ffmpeg',
+      runFF: () => {
+        const ff = new EventEmitter();
+        ff.stdin = new PassThrough();
+        ff.stdout = new PassThrough();
+        ff.stderr = new PassThrough();
+        ff.kill = () => { killCount++; };
+        return ff;
+      },
+      iptvProcs,
+      iptvProxyReqs,
+      closeIptvScreen: () => {},
+      isSafeIptvUrl: (raw) => {
+        try {
+          const parsed = new URL(raw);
+          return parsed.hostname === '127.0.0.1' && Number(parsed.port) === upPort;
+        } catch (_) { return false; }
+      },
+      createSafeDnsLookup: () => (host, opts, cb) => {
+        const fn = typeof opts === 'function' ? opts : cb;
+        fn(null, '127.0.0.1', 4);
+      },
+      isTestEnv: true,
+      cors: () => {},
+      json: (r, code, obj) => { r.statusCode = code; r.body = obj; r.headersSent = true; r.writableEnded = true; },
+      log: () => {}
+    });
+
+    try {
+      // 1) Cliente emite res.error a meio do remux -> mata ff, limpa iptvProxyReqs e fecha upstream
+      const res1 = Object.assign(new EventEmitter(), {
+        headersSent: false, writableEnded: false, destroyed: false, statusCode: 0,
+        writeHead(c) { this.statusCode = c; this.headersSent = true; },
+        write() {}, end() { this.writableEnded = true; }, destroy() { this.destroyed = true; }
+      });
+      const u1 = new URL(`http://127.0.0.1:1/tok/iptv-remux?screen=1&url=${encodeURIComponent(`http://127.0.0.1:${upPort}/hang`)}`);
+      handler.handleIptvRemux({ method: 'GET' }, res1, u1);
+      await new Promise(r => setTimeout(r, 90));
+      res1.emit('error', new Error('EPIPE'));
+      await new Promise(r => setTimeout(r, 90));
+      assert.ok(killCount >= 1, 'res.error em handleIptvRemux deve matar o processo FFmpeg');
+      assert.strictEqual(iptvProxyReqs.has('1'), false, 'res.error deve limpar iptvProxyReqs');
+      assert.strictEqual(iptvProcs.has('1'), false, 'res.error deve limpar iptvProcs');
+      assert.ok(upstreamClosedCount >= 1, 'res.error deve fechar o socket upstream');
+
+      // 2) Upstream sofre reset abrupto (upRes.error) -> mata ff e limpa mapas sem exceção
+      const prevKills = killCount;
+      const res2 = Object.assign(new EventEmitter(), {
+        headersSent: false, writableEnded: false, destroyed: false, statusCode: 0,
+        writeHead(c) { this.statusCode = c; this.headersSent = true; },
+        write() {}, end() { this.writableEnded = true; }, destroy() { this.destroyed = true; }
+      });
+      const u2 = new URL(`http://127.0.0.1:1/tok/iptv-remux?screen=2&url=${encodeURIComponent(`http://127.0.0.1:${upPort}/reset`)}`);
+      handler.handleIptvRemux({ method: 'GET' }, res2, u2);
+      await new Promise(r => setTimeout(r, 150));
+      assert.ok(killCount > prevKills, 'Reset abrupto do upstream deve matar FFmpeg em handleIptvRemux');
+      assert.strictEqual(iptvProxyReqs.has('2'), false, 'Reset abrupto deve limpar iptvProxyReqs');
+    } finally {
+      try { upServer.close(); } catch (_) {}
+    }
+  });
+
+  await test('[95] httpGetFollowRedirects resolve uma única vez com null em timeout e em reset abrupto (res.error)', async () => {
+    const { httpGetFollowRedirects } = require('../engine/media-utils');
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/hang') {
+        return; // nunca responde -> força timeout
+      }
+      if (req.url === '/reset') {
+        res.writeHead(200, { 'Content-Type': 'application/x-bittorrent', 'Content-Length': '65536' });
+        res.write(Buffer.from('d8:announce10:http://a.b'));
+        setTimeout(() => { try { res.socket.destroy(); } catch (_) {} }, 25);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const port95 = srv.address().port;
+    try {
+      const rTimeout = await httpGetFollowRedirects(`http://127.0.0.1:${port95}/hang`, 90);
+      assert.strictEqual(rTimeout, null, 'Timeout em httpGetFollowRedirects deve devolver null');
+      const rReset = await httpGetFollowRedirects(`http://127.0.0.1:${port95}/reset`, 1000);
+      assert.strictEqual(rReset, null, 'Reset abrupto de upstream em httpGetFollowRedirects deve devolver null sem crash');
+    } finally {
+      try { srv.close(); } catch (_) {}
+    }
+  });
+
+  await test('[96] _testHooks fica oculto em produção (cacheDir fora de ms-*) e disponível em ambiente de teste', async () => {
+    const prevEnv = process.env.MACSTREAM_TEST_HOOKS;
+    delete process.env.MACSTREAM_TEST_HOOKS;
+    const dProd = fs.mkdtempSync(path.join(os.tmpdir(), 'prod-hooks-v50-'));
+    const dTest = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-hooks-v50-'));
+    const pProd = 28000 + Math.floor(Math.random() * 6000);
+    const pTest = pProd + 1;
+    const engProd = startEngine({ port: pProd, token: 'tok96a', cacheDir: dProd });
+    const engTest = startEngine({ port: pTest, token: 'tok96b', cacheDir: dTest });
+    try {
+      assert.strictEqual(engProd._testHooks, undefined, 'Em produção (cacheDir fora de ms-*), _testHooks deve ser undefined');
+      assert.ok(engTest._testHooks && typeof engTest._testHooks.deferredRemuxQueue === 'object', 'Em ambiente de teste (ms-*), _testHooks deve estar disponível');
+    } finally {
+      engProd.stop();
+      engTest.stop();
+      if (prevEnv !== undefined) process.env.MACSTREAM_TEST_HOOKS = prevEnv;
+      try { fs.rmSync(dProd, { recursive: true, force: true }); } catch (_) {}
+      try { fs.rmSync(dTest, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[97] dohCache em engine/ssrf-guard.js aplica eviction LRU suave (teto 250 sem clear total)', async () => {
+    const httpsMod = require('https');
+    const { EventEmitter } = require('events');
+    const { createSsrfGuard } = require('../engine/ssrf-guard');
+    const origGet = httpsMod.get;
+    httpsMod.get = (_url, _opts, cb) => {
+      const req = new EventEmitter();
+      req.destroy = () => {};
+      setImmediate(() => {
+        const res = new EventEmitter();
+        cb(res);
+        res.emit('data', Buffer.from(JSON.stringify({ Answer: [{ type: 1, data: '93.184.216.34' }] })));
+        res.emit('end');
+      });
+      return req;
+    };
+    try {
+      const guard = createSsrfGuard({ port: 11471, isTestEnv: false });
+      const resolveHost = (h) => new Promise((resolve, reject) => {
+        guard.resolveViaDoh(h, {}, (err, ip) => err ? reject(err) : resolve(ip));
+      });
+      for (let i = 0; i < 250; i++) {
+        await resolveHost(`h${i}.example.com`);
+      }
+      assert.strictEqual(guard.dohCache.size, 250);
+      // Toca h0.example.com para o promover na ordem LRU
+      const ip0 = await resolveHost('h0.example.com');
+      assert.strictEqual(ip0, '93.184.216.34');
+      // Insere 5 novos domínios -> deve descartar h1..h5 mantendo h0 e total === 250
+      for (let i = 250; i < 255; i++) {
+        await resolveHost(`h${i}.example.com`);
+      }
+      assert.strictEqual(guard.dohCache.size, 250, 'dohCache deve manter teto suave de 250 entradas');
+      assert.strictEqual(guard.dohCache.has('h0.example.com'), true, 'Domínio quente promovido (h0) deve permanecer em dohCache');
+      assert.strictEqual(guard.dohCache.has('h1.example.com'), false, 'Domínio mais antigo não tocado (h1) deve ser descartado');
+      assert.strictEqual(guard.dohCache.has('h254.example.com'), true, 'Domínio mais recente deve permanecer em dohCache');
+    } finally {
+      httpsMod.get = origGet;
+    }
+  });
+
+  await test('[98] Leitura de tracksCache em serveEnvelope promove recência LRU e evita eviction prematura', async () => {
+    const { EventEmitter } = require('events');
+    const { setBoundedRecord } = require('../engine/bounded-cache');
+    const { createAudioProbeHelpers } = require('../engine/audio-probe');
+    const tracksCache = {};
+    for (let i = 0; i < 60; i++) {
+      const h = String(i).padStart(40, '0');
+      setBoundedRecord(tracksCache, `${h}:0`, { ok: true, duration: 1800, audio: [{ ch: 'stereo' }] }, 60);
+    }
+    const helpers = createAudioProbeHelpers({
+      spawn: () => {},
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:0',
+      transcodeProcs: new Set(),
+      envelopeProcs: new Set(),
+      runFF: () => {
+        const ff = new EventEmitter();
+        ff.stdout = new EventEmitter();
+        ff.stderr = new EventEmitter();
+        ff.kill = () => {};
+        setImmediate(() => ff.emit('close', 0));
+        return ff;
+      },
+      killGroup: () => {},
+      tracksCache,
+      parseSilencedetectToSpeech: () => [],
+      parseTracksFromStderr: () => ({ ok: false }),
+      makeCacheKey: (h, i) => `${h.toLowerCase()}:${i}`,
+      probeTracks: async () => ({ ok: false }),
+      probeKeyframe: async () => 0,
+      cors: () => {},
+      json: (r, code, obj) => { r.statusCode = code; r.body = obj; r.headersSent = true; r.emit('done'); },
+      findFile: () => null,
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false,
+      isFileRangeOnDisk: () => null,
+      prioritizeFilePieces: () => {},
+      startReadAheadPump: () => {},
+      kickTorrentWires: () => {},
+      activeMuxStart: {},
+      port: 0,
+      token: 't'
+    });
+    const h0 = '0'.repeat(40);
+    const h1 = '1'.padStart(40, '0');
+    const h60 = '60'.padStart(40, '0');
+    await new Promise((resolve) => {
+      const res = Object.assign(new EventEmitter(), { destroyed: false, headersSent: false });
+      res.once('done', resolve);
+      helpers.serveEnvelope({}, res, h0, 0, 0, 30, 0);
+    });
+    // Ao inserir a 61.ª chave, h0 (recém-lida por serveEnvelope) deve manter-se e h1 deve sair
+    setBoundedRecord(tracksCache, `${h60}:0`, { ok: true, duration: 1200, audio: [] }, 60);
+    assert.strictEqual(Object.keys(tracksCache).length, 60);
+    assert.ok(tracksCache[`${h0}:0`], 'Chave lida em serveEnvelope (h0) deve ter sido promovida na LRU');
+    assert.strictEqual(tracksCache[`${h1}:0`], undefined, 'Chave mais antiga não tocada (h1) deve ser descartada');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

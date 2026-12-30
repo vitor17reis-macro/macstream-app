@@ -2,6 +2,7 @@
 
 const https = require('https');
 const dns = require('dns');
+const { getBoundedMap, setBoundedMap } = require('./bounded-cache');
 
 /**
  * Proteção SSRF e resolução DNS segura (com fallback DoH) para pedidos IPTV externos.
@@ -68,6 +69,7 @@ function createSsrfGuard({ port, isTestEnv }) {
   }
 
   const dohCache = new Map();
+  const DOH_CACHE_MAX = 250;
   function resolveViaDoh(hostname, opts, cb) {
     let done = false;
     const finish = (err, address, family) => {
@@ -79,8 +81,11 @@ function createSsrfGuard({ port, isTestEnv }) {
       if (opts && opts.all) return finish(null, [{ address: ip, family: 4 }]);
       return finish(null, ip, 4);
     };
-    const hit = dohCache.get(hostname);
-    if (hit && hit.exp > Date.now()) return replyIp(hit.ip);
+    const hit = getBoundedMap(dohCache, hostname);
+    if (hit) {
+      if (hit.exp > Date.now()) return replyIp(hit.ip);
+      dohCache.delete(hostname);
+    }
     const req = https.get(`https://1.1.1.1/dns-query?name=${encodeURIComponent(hostname)}&type=A`, {
       headers: { Accept: 'application/dns-json' },
       timeout: 2500
@@ -99,8 +104,7 @@ function createSsrfGuard({ port, isTestEnv }) {
             const ip = a && Number(a.type) === 1 ? String(a.data || '').trim() : '';
             if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) continue;
             if (isPrivateOrLoopbackIp(ip, false)) { blockedPrivate = true; continue; }
-            if (dohCache.size > 500) dohCache.clear();
-            dohCache.set(hostname, { ip, exp: Date.now() + 300000 });
+            setBoundedMap(dohCache, hostname, { ip, exp: Date.now() + 300000 }, DOH_CACHE_MAX);
             return replyIp(ip);
           }
           return finish(new Error(blockedPrivate ? 'DNS Rebinding bloqueado para IP privado/loopback.' : 'Falha na resolução DNS (DoH).'));
@@ -172,7 +176,8 @@ function createSsrfGuard({ port, isTestEnv }) {
     isPrivateOrLoopbackIp,
     createSafeDnsLookup,
     isSafeIptvUrl,
-    resolveViaDoh
+    resolveViaDoh,
+    dohCache
   };
 }
 
