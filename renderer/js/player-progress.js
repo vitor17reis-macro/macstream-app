@@ -598,7 +598,8 @@
               const st = rep.streams || {};
               const fp = rep.ffmpegProcs || {};
               const ffTotal = Object.values(fp).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
-              const netState = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 'Offline' : 'Online';
+              const isNetOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) || Boolean(typeof state !== 'undefined' && state && state.isOffline);
+              const netState = isNetOffline ? 'Offline' : 'Online';
               L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal} | Rede: ${netState}`);
               if (typeof rep.cacheDir === 'string') {
                 rep.cacheDir = rep.cacheDir.replace(/\/Users\/[^/\s"'`]+\//g, '~/');

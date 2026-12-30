@@ -13,7 +13,7 @@
     return fallback ? fallback.source : null;
   }
 
-  async function resolveTrailerId(item, tmdbApiKey) {
+  async function resolveTrailerId(item, tmdbApiKey, opts) {
     if (!item) return null;
     const cacheKey = item.imdbId || (item.tmdbId ? `tmdb-${item.type}-${item.tmdbId}` : null);
     if (cacheKey && trailerCache.has(cacheKey)) {
@@ -24,6 +24,15 @@
     }
 
     let ytId = pickYouTubeId(item.trailers) || pickYouTubeId(item.trailerStreams);
+
+    const isOffline = Boolean(
+      (opts && opts.offline === true)
+      || (typeof state !== 'undefined' && state && state.isOffline)
+      || (typeof window !== 'undefined' && window.state && window.state.isOffline)
+    );
+    if (isOffline) {
+      return ytId || null;
+    }
 
     if (!ytId && item.imdbId && item.imdbId.startsWith('tt')) {
       try {

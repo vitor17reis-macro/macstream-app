@@ -257,6 +257,10 @@
 .ms-dot-ok { background: var(--ms-ok); }
 .ms-dot-warn { background: var(--ms-warn); }
 .ms-dot-danger { background: var(--ms-danger); }
+.ms-dot-accent { background: var(--ms-accent); }
+.ms-border-accent { border-color: var(--ms-accent-border); }
+.ms-border-warn { border-color: var(--ms-warn-border); }
+.ms-focus-accent:focus { border-color: var(--ms-accent); }
 
 /* --- Form Inputs & Selects --- */
 .ms-input,

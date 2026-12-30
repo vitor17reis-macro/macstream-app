@@ -154,12 +154,12 @@
             </svg>
             <span class="sidebar-text hidden md:inline truncate">Continuar a Ver</span>
           </div>
-          <span id="dockContinueBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-amber-500/20 ms-text-warn">0</span>
+          <span id="dockContinueBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md ms-badge-warn">0</span>
         </button>
 
         <button type="button" data-nav="library" class="nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium ms-text-ink-2 mac-transition">
           <div class="flex items-center gap-3 truncate">
-            <svg class="w-4 h-4 shrink-0 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 shrink-0 ms-text-danger" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
             </svg>
             <span class="sidebar-text hidden md:inline truncate">A Minha Biblioteca</span>
@@ -178,7 +178,7 @@
         </button>
 
         <div class="pt-2 mt-2 border-t mac-border">
-          <button id="dockJumpToLiveTvBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold ms-text-accent bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 mac-transition">
+          <button id="dockJumpToLiveTvBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold ms-badge-accent border mac-transition">
             <div class="flex items-center gap-3 truncate">
               <span class="w-2 h-2 rounded-full ms-dot-ok shrink-0"></span>
               <span class="sidebar-text hidden md:inline truncate">TV Direto (IPTV)</span>
@@ -222,7 +222,7 @@
               <option value="pause">⏸ Pausar ao sair</option>
               <option value="continue">⬇ Continuar até 100%</option>
             </select>
-            <button id="sidebarClearHistoryBtn" type="button" class="w-full py-1.5 ms-inset-card hover:bg-rose-950/60 text-[10px] font-mono uppercase tracking-wider ms-text-ink-2 hover:text-rose-200 border mac-border mac-transition">Limpar Histórico</button>
+            <button id="sidebarClearHistoryBtn" type="button" class="w-full py-1.5 ms-btn-danger rounded-xl text-[10px] font-mono uppercase tracking-wider border mac-transition">Limpar Histórico</button>
             <button id="copyReportBtn" type="button" class="w-full py-1 rounded-xl ms-inset-card hover:ms-kbd text-[10px] font-medium ms-text-ink-2 border mac-border mac-transition">📋 Copiar relatório</button>
             <button id="clearCacheBtn" type="button" class="hidden w-full py-1 rounded-xl ms-inset-card hover:ms-kbd text-[10px] font-medium ms-text-ink-2 border mac-border mac-transition">Libertar espaço</button>
           </div>
@@ -257,7 +257,7 @@
               <span id="heroTag" class="font-semibold ms-text-accent">● EM DESTAQUE</span>
               <span id="heroImdbBadge" class="font-semibold">★ 8.6 IMDb</span>
               <span id="heroYearGenre" class="truncate opacity-75">2024 • Ficção Científica, Aventura</span>
-              <span id="heroCacheBadge" class="hidden font-bold text-emerald-600">⚡ Em Cache</span>
+              <span id="heroCacheBadge" class="hidden font-bold ms-text-ok">⚡ Em Cache</span>
             </div>
 
             <h1 id="heroTitle" class="text-4xl sm:text-5xl font-normal tracking-tight">Dune: Parte Dois</h1>
@@ -673,8 +673,8 @@
               </div>
 
               <!-- Auto-Healing Overlay Pill -->
-              <div id="screen1HealBadge" class="hidden absolute bottom-12 left-3 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 font-semibold text-[11px] flex items-center gap-2 z-20">
-                <span class="w-2 h-2 rounded-full bg-slate-950"></span>
+              <div id="screen1HealBadge" class="hidden absolute bottom-12 left-3 px-3 py-1 rounded-full ms-badge-warn border font-semibold text-[11px] flex items-center gap-2 z-20">
+                <span class="w-2 h-2 rounded-full ms-dot-warn"></span>
                 <span id="screen1HealText">A reconectar...</span>
               </div>
 
@@ -696,10 +696,10 @@
               </div>
 
               <!-- Banner de erro de sinal -->
-              <div id="safariBlockBanner" class="hidden absolute inset-4 p-4 rounded-xl bg-amber-950/95 border border-amber-500/50 text-amber-200 text-xs z-20 flex flex-col justify-between max-w-md m-auto max-h-40">
+              <div id="safariBlockBanner" class="hidden absolute inset-4 p-4 rounded-xl ms-modal-panel ms-border-warn ms-text-warn text-xs z-20 flex flex-col justify-between max-w-md m-auto max-h-40">
                 <div class="space-y-1">
                   <p class="font-bold text-white text-xs">⚠️ Sinal indisponível neste momento</p>
-                  <p class="text-[11px] text-amber-200/90">Tenta recarregar com Remux FFmpeg ou alternar para outro sinal do canal:</p>
+                  <p class="text-[11px] ms-text-ink-2">Tenta recarregar com Remux FFmpeg ou alternar para outro sinal do canal:</p>
                 </div>
                 <div class="flex flex-wrap gap-2 pt-2">
                   <button id="tryTsEngineBtn" type="button" class="px-3 py-1.5 rounded-lg ms-btn-primary text-[11px] font-semibold">↻ Tentar Remux</button>
@@ -710,7 +710,7 @@
             </div>
 
             <!-- SECONDARY IPTV PLAYER (ECRÃ 2 - DUPLO ECRÃ QUANDO ATIVADO) -->
-            <div id="iptvSecondaryPlayerCard" class="hidden relative w-full h-full flex-col items-center justify-center bg-slate-950 border-t lg:border-t-0 lg:border-l mac-border overflow-hidden">
+            <div id="iptvSecondaryPlayerCard" class="hidden relative w-full h-full flex-col items-center justify-center bg-black border-t lg:border-t-0 lg:border-l mac-border overflow-hidden">
               <video id="iptvSecondaryVideo" class="w-full h-full object-contain bg-black" playsinline muted controls></video>
               <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 px-2 py-1 rounded-xl bg-black/80 border border-white/10 z-10">
                 <div class="flex items-center gap-1 min-w-0">
@@ -721,12 +721,12 @@
                   <select id="secondaryChannelSelect" class="ms-select rounded-lg px-1.5 py-0.5 text-[10px] max-w-[120px]">
                     <option value="">2.º Canal...</option>
                   </select>
-                  <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-indigo-600/30 text-[10px] text-indigo-200" title="Recarregar 2.º Ecrã" aria-label="Recarregar segundo ecrã">↻</button>
+                  <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-badge-accent text-[10px]" title="Recarregar 2.º Ecrã" aria-label="Recarregar segundo ecrã">↻</button>
                   <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded ms-btn-ok text-[10px]" title="Sinal Leve" aria-label="Otimizar qualidade do segundo ecrã">⚡</button>
                   <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-kbd text-[10px] ms-text-ink" title="Alternar Áudio">🔇 Som 2</button>
                 </div>
               </div>
-              <div id="screen2HealBadge" class="hidden absolute bottom-10 left-2 right-2 px-2.5 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[10px] z-20">
+              <div id="screen2HealBadge" class="hidden absolute bottom-10 left-2 right-2 px-2.5 py-1 rounded-xl ms-badge-warn border font-semibold text-[10px] z-20">
                 <span id="screen2HealText">Auto-Cura Ecrã 2...</span>
               </div>
             </div>
@@ -923,7 +923,7 @@
             id="inlineMagnetInput"
             type="text"
             placeholder="Colar Magnet Link ou URL direto (.mp4/.m3u8) para este título..."
-            class="flex-1 ms-inset-card border mac-border focus:border-indigo-500 rounded-xl px-3 py-1.5 text-[11px] font-mono ms-text-ink placeholder-slate-500 focus:outline-none"
+            class="flex-1 ms-inset-card border mac-border ms-focus-accent rounded-xl px-3 py-1.5 text-[11px] font-mono ms-text-ink placeholder-slate-500 focus:outline-none"
           />
           <button id="inlineMagnetPlayBtn" type="button" class="px-3 py-1.5 rounded-xl ms-btn ms-btn-primary text-[11px] font-semibold shrink-0 mac-transition">
             Abrir P2P
@@ -959,7 +959,7 @@
       </div>
 
       <!-- Center: Seletor de motor de reprodução (sem Python) -->
-      <div id="playModePills" class="flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border mac-border">
+      <div id="playModePills" class="flex items-center gap-1 ms-inset-card p-1 rounded-xl border mac-border">
         <button type="button" data-playmode="direct" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:text-white mac-transition shrink-0" title="Link direto HTTP/HLS (Debrid ou add-on com URL direto) — a opção mais fiável">
           ☁️ Link Direto
         </button>
@@ -973,7 +973,7 @@
 
       <!-- Right: Real P2P Telemetry + Episode Nav + Script Downloader -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <div id="playerEpisodeNavGroup" class="hidden items-center gap-1 bg-slate-900/90 p-1 rounded-xl border mac-border">
+        <div id="playerEpisodeNavGroup" class="hidden items-center gap-1 ms-inset-card p-1 rounded-xl border mac-border">
           <button id="playerPrevEpBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/15 ms-text-ink text-[11px] font-semibold mac-transition" title="Episódio Anterior">
             ⏮ Ant.
           </button>
@@ -987,15 +987,15 @@
         </div>
 
         <!-- 100% REAL P2P Telemetry Pill -->
-        <div class="px-2.5 py-1 rounded-xl bg-slate-900/90 border mac-border flex items-center gap-2 font-mono text-[11px]">
-          <span id="p2pStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <div class="px-2.5 py-1 rounded-xl ms-inset-card border mac-border flex items-center gap-2 font-mono text-[11px]">
+          <span id="p2pStatusDot" class="w-2 h-2 rounded-full ms-dot-warn"></span>
           <span id="p2pEngineModeBadge" class="ms-player-mode-txt font-semibold">P2P Sequencial</span>
           <span class="ms-text-muted">|</span>
           <span id="p2pDownSpeed" class="ms-text-ok">↓ 0.00 MB/s</span>
           <span class="ms-text-muted">|</span>
-          <span id="p2pPeersCount" class="text-blue-300">👤 0 Peers</span>
+          <span id="p2pPeersCount" class="ms-text-accent">👤 0 Peers</span>
           <span class="ms-text-muted hidden sm:inline">|</span>
-          <span id="p2pBufferPct" class="text-amber-300 hidden sm:inline">0%</span>
+          <span id="p2pBufferPct" class="ms-text-warn hidden sm:inline">0%</span>
         </div>
       </div>
     </div>
@@ -1021,21 +1021,21 @@
           <p id="playerLoadingText" class="text-sm sm:text-base font-bold text-white">A iniciar download P2P sequencial do episódio...</p>
           <p id="playerLoadingSub" class="text-xs font-mono ms-text-muted">A ligar aos seeders e a preparar os primeiros pedaços do vídeo para reprodução imediata</p>
           <div id="loadingQuickActions" class="pt-1 flex items-center justify-center gap-2">
-            <button id="loadingNextSourceBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-600 ms-text-ink hover:text-white border border-white/15 text-xs font-semibold mac-transition">
+            <button id="loadingNextSourceBtn" type="button" class="px-3 py-1.5 rounded-xl ms-btn ms-btn-primary text-xs font-semibold mac-transition">
               ⏭ Trocar para outra fonte mais rápida
             </button>
           </div>
         </div>
 
         <!-- Box shown when Local Python P2P Engine (127.0.0.1:8888) is not yet running -->
-        <div id="localEngineMissingCard" class="hidden w-full max-w-xl p-4 rounded-2xl bg-[#131825] border border-amber-500/40 text-left space-y-3 shadow-2xl">
+        <div id="localEngineMissingCard" class="hidden w-full max-w-xl p-4 rounded-2xl bg-[#131825] border ms-border-warn text-left space-y-3 shadow-2xl">
           <p id="engineHelpText" class="text-xs ms-text-ink leading-relaxed"></p>
           <div class="flex flex-wrap items-center gap-2">
             <button id="helpRetryBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">↻ Tentar outra vez</button>
             <button id="helpNextSourceBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn border mac-border text-xs font-semibold mac-transition">⏭ Outra fonte</button>
             <button id="helpTryWebtorrentBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">🌐 Tentar WebTorrent</button>
             <button id="helpRetryStremioBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn border mac-border text-xs font-semibold mac-transition">🖥️ Tentar Stremio Local</button>
-            <button id="helpCompatBtn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 text-xs font-semibold mac-transition">🔊 Modo compatibilidade (converter áudio)</button>
+            <button id="helpCompatBtn" type="button" class="hidden px-3.5 py-2 rounded-xl ms-btn-warn border text-xs font-semibold mac-transition">🔊 Modo compatibilidade (converter áudio)</button>
             <button id="helpOpenSettingsBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-ok border text-xs font-semibold mac-transition">⚙️ Configurar Add-ons / Debrid</button>
           </div>
         </div>
@@ -1049,7 +1049,7 @@
 
       <!-- Subtle Non-Blocking Fast Seek Pill -->
       <div id="playerFastSeekBadge" class="hidden">
-        <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+        <span class="w-2 h-2 rounded-full ms-dot-accent"></span>
         <span id="playerFastSeekText">⚡ A saltar na cache…</span>
       </div>
 
@@ -1063,7 +1063,7 @@
       </div>
 
       <!-- UP-NEXT EPISODE AUTOMATION FLOATING CARD (Triggers when <= 2 min remaining) -->
-      <div id="upNextEpisodeCard" class="hidden absolute bottom-24 right-6 z-30 w-80 p-4 rounded-2xl mac-glass-heavy border border-indigo-500/50 shadow-2xl space-y-2.5">
+      <div id="upNextEpisodeCard" class="hidden absolute bottom-24 right-6 z-30 w-80 p-4 rounded-2xl mac-glass-heavy border ms-border-accent shadow-2xl space-y-2.5">
         <div class="flex items-center justify-between text-[11px]">
           <span class="font-bold uppercase tracking-wider ms-text-ok flex items-center gap-1">
             <span>✓ Episódio Marcado como Visto</span>
@@ -1230,7 +1230,7 @@
             id="directMagnetTextarea"
             rows="3"
             placeholder="magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel..."
-            class="w-full ms-inset-card border mac-border rounded-xl p-3 font-mono text-xs ms-text-ink focus:outline-none focus:border-indigo-500"
+            class="w-full ms-inset-card border mac-border rounded-xl p-3 font-mono text-xs ms-text-ink focus:outline-none ms-focus-accent"
           ></textarea>
         </div>
 
@@ -1285,20 +1285,20 @@
       <form id="xtreamForm" class="ms-modal-body ms-stack-md">
         <div>
           <label class="block text-xs font-medium ms-text-ink-2 mb-1">Nome do Perfil</label>
-          <input id="xtreamProfileName" type="text" value="Servidor Principal Mac" class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs ms-text-ink focus:outline-none focus:border-indigo-500" />
+          <input id="xtreamProfileName" type="text" value="Servidor Principal Mac" class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs ms-text-ink focus:outline-none ms-focus-accent" />
         </div>
         <div>
           <label class="block text-xs font-medium ms-text-ink-2 mb-1">URL do Servidor (ex: http://servidor.com:8080)</label>
-          <input id="xtreamServerInput" type="text" placeholder="http://..." required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none focus:border-indigo-500" />
+          <input id="xtreamServerInput" type="text" placeholder="http://..." required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none ms-focus-accent" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-medium ms-text-ink-2 mb-1">Utilizador</label>
-            <input id="xtreamUserInput" type="text" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none focus:border-indigo-500" />
+            <input id="xtreamUserInput" type="text" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none ms-focus-accent" />
           </div>
           <div>
             <label class="block text-xs font-medium ms-text-ink-2 mb-1">Password</label>
-            <input id="xtreamPassInput" type="password" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none focus:border-indigo-500" />
+            <input id="xtreamPassInput" type="password" required class="w-full ms-inset-card border mac-border rounded-xl px-3 py-2 text-xs font-mono ms-text-ink focus:outline-none ms-focus-accent" />
           </div>
         </div>
 
@@ -1319,7 +1319,7 @@
         </div>
         <div>
           <label class="block text-xs font-medium ms-text-ink-2 mb-1">Ou colar texto #EXTM3U</label>
-          <textarea id="m3uRawTextarea" rows="4" placeholder="#EXTM3U..." class="w-full ms-inset-card border mac-border rounded-xl p-3 text-xs font-mono ms-text-ink focus:outline-none focus:border-indigo-500"></textarea>
+          <textarea id="m3uRawTextarea" rows="4" placeholder="#EXTM3U..." class="w-full ms-inset-card border mac-border rounded-xl p-3 text-xs font-mono ms-text-ink focus:outline-none ms-focus-accent"></textarea>
         </div>
         <div class="flex justify-end">
           <button id="parseM3uBtn" type="button" class="px-4 py-2 rounded-xl ms-btn ms-btn-primary text-xs font-semibold mac-transition">
@@ -1371,7 +1371,7 @@
               id="tmdbApiKeyInput"
               type="text"
               placeholder="Introduz a tua TMDB API Key (v3 auth) opcional..."
-              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs ms-text-ink focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs ms-text-ink focus:outline-none ms-focus-accent"
             />
             <button id="saveTmdbKeyBtn" type="button" class="px-4 py-2 rounded-xl ms-btn ms-btn-primary font-semibold mac-transition">
               Guardar
@@ -1395,7 +1395,7 @@
               id="subdlApiKeyInput"
               type="text"
               placeholder="Introduz a tua SubDL API Key opcional..."
-              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs ms-text-ink focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-2 font-mono text-xs ms-text-ink focus:outline-none ms-focus-accent"
             />
             <button id="saveSubdlKeyBtn" type="button" class="px-4 py-2 rounded-xl ms-btn ms-btn-primary font-semibold mac-transition">
               Guardar
@@ -1457,7 +1457,7 @@
               id="customAddonUrlInput"
               type="text"
               placeholder="Ou colar URL de manifesto (https://.../manifest.json ou stremio://...)"
-              class="flex-1 ms-card border mac-border rounded-xl px-3 py-1.5 font-mono text-xs ms-text-ink focus:outline-none focus:border-indigo-500"
+              class="flex-1 ms-card border mac-border rounded-xl px-3 py-1.5 font-mono text-xs ms-text-ink focus:outline-none ms-focus-accent"
             />
             <button id="installAddonBtn" type="button" class="px-3 py-1.5 rounded-xl ms-kbd ms-text-accent border mac-border font-semibold">
               + Instalar
@@ -1604,8 +1604,8 @@
   </div>
 
   <!-- TOAST NOTIFICATION -->
-  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl mac-glass border border-indigo-500/40 text-xs font-semibold ms-text-ink shadow-2xl flex items-center gap-2">
-    <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl mac-glass border ms-border-accent text-xs font-semibold ms-text-ink shadow-2xl flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full ms-dot-accent"></span>
     <span id="toastMessage">Pronto</span>
   </div>
 

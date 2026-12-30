@@ -1,3 +1,22 @@
+# HANDOFF — MacStream v6.2 Curto-Circuito Offline em Trailers, Zero Tailwind Hardcoded em `index.html` & Alinhamento de Telemetria (2026-12-30)
+
+## Resumo Atual (v6.2 — Pós-`fbbc64d`)
+- **Fase 1 — Curto-Circuito Offline em Trailers (Dim 7 — P1):**
+  - `renderer/js/catalog-trailer.js` (`resolveTrailerId`): aceita `opts` opcional e consulta `state.isOffline` / `window.state.isOffline`; quando offline devolve imediatamente o `ytId` em cache ou embutido (`item.trailers` / `item.trailerStreams`) ou `null` sem disparar `fetch()` ao Cinemeta nem ao TMDB (sem poluir a cache LRU com `null` offline).
+- **Fase 2 — 2.ª Vaga de Tokens Semânticos em `renderer/index.html` (Dim 6 — P1):**
+  - `renderer/styles/components.css`: adicionadas classes utilitárias semânticas puras (`.ms-dot-accent`, `.ms-border-accent`, `.ms-border-warn`, `.ms-focus-accent:focus`) sem `!important` nem hex hardcoded.
+  - `renderer/index.html`: redução de classes Tailwind de cor hardcoded **`46 → 0`** (`-46`, **-100%**, meta `<= 15`), eliminando todas as 10 ocorrências de `focus:border-indigo-500`, HUD do player (`ms-inset-card`), badges de alerta/cura (`ms-badge-warn`, `ms-dot-warn`), botões (`ms-btn-danger`, `ms-btn-warn`, `ms-badge-accent`, `ms-btn-primary`) e bordas (`ms-border-accent`, `ms-border-warn`), preservando integralmente `#000000` no cinema-scope e todos os IDs `el.*`.
+- **Fase 3 — Consistência `state.isOffline` em Diagnóstico (Dim 8 — P2):**
+  - `renderer/js/player-progress.js` (`copyDiagnosticReport`): `isNetOffline` combina `navigator.onLine === false` com `Boolean(state && state.isOffline)`, garantindo `Rede: Offline` consistente no relatório `/report` sem afetar as redações de segredos nem `/Users/<nome>/ → ~/`.
+- **Fase 4 — Testes Comportamentais `[154]`–`[158]` & Validação:**
+  - `node tests/run.js`: **`158/158`** (`0` falhas — novos `[154]`–`[158]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, **`0`** Tailwind de cor hardcoded em `renderer/js/` e **`0`** em `renderer/index.html`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v6.1 Curto-Circuito Offline Completo & 1.ª Vaga de Tokens em `index.html` (2026-12-30)
 
 ## Resumo Atual (v6.1 — Pós-`996ee4c`)

@@ -5328,6 +5328,223 @@ function get(port, p, headers) {
     assert.deepStrictEqual(missing, [], `IDs de core.js ausentes em renderer/index.html: ${missing.join(', ')}`);
   });
 
+
+  await test('[154] resolveTrailerId em modo offline não chama fetch()', async () => {
+    const trSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-trailer.js'), 'utf8');
+    let fetchCalls = 0;
+    const mockWin = {};
+    const mockDoc = { readyState: 'complete', getElementById: () => null, addEventListener() {} };
+    const mockState = { isOffline: true };
+    new Function('window', 'document', 'state', 'fetch', trSrc)(
+      mockWin, mockDoc, mockState,
+      async () => { fetchCalls++; return { ok: true, json: async () => ({}) }; }
+    );
+    const { resolveTrailerId } = mockWin.MacStreamTrailer;
+    assert.strictEqual(typeof resolveTrailerId, 'function');
+
+    // (a) Item com ytId embutido devolve ID com 0 fetch
+    const rEmbedded = await resolveTrailerId({
+      imdbId: 'tt0133093', type: 'movie',
+      trailers: [{ source: 'dQw4w9WgXcQ', type: 'Trailer' }]
+    }, 'tmdb_key_1234567890');
+    assert.strictEqual(rEmbedded, 'dQw4w9WgXcQ', 'Item com ytId embutido deve devolver o ID em modo offline');
+    assert.strictEqual(fetchCalls, 0, 'Item com ytId embutido offline não deve chamar fetch()');
+
+    // (b) Item sem ytId devolve null com 0 fetch (nem Cinemeta nem TMDB)
+    const rMissing = await resolveTrailerId({
+      imdbId: 'tt0111161', tmdbId: 278, type: 'movie'
+    }, 'tmdb_key_1234567890');
+    assert.strictEqual(rMissing, null, 'Item sem ytId em modo offline deve devolver null');
+    assert.strictEqual(fetchCalls, 0, 'Item sem ytId offline não deve chamar fetch()');
+  });
+
+  await test('[155] copyDiagnosticReport reflete Rede: Offline quando state.isOffline === true mesmo com navigator.onLine === true', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    assert.ok(startIdx > 0, 'copyDiagnosticReport deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    let copied = '';
+    const mockNav = {
+      userAgent: 'MacStreamTest/6.2',
+      onLine: true,
+      clipboard: { writeText: async (t) => { copied = t; } }
+    };
+    const mockWin = {
+      macstreamApp: { version: '6.2.0', engineUrl: 'http://127.0.0.1:49999/secretToken1234567890' },
+      __msLog: ['[boot] ok']
+    };
+    const mockState = {
+      isOffline: true,
+      tmdbApiKey: 'TMDB_SECRET_KEY_999',
+      subdlApiKey: 'SUBDL_SECRET_KEY_888',
+      playingContext: null
+    };
+    const copyFn = new Function(
+      'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast',
+      `${fnSrc}
+return copyDiagnosticReport;`
+    )(
+      mockWin, mockNav,
+      async () => ({
+        json: async () => ({
+          memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 45 * 1024 * 1024 },
+          battery: true,
+          streams: { activeStreamRefs: 0, activePumps: 0, deferredRemux: 0 },
+          ffmpegProcs: { remux: 0 },
+          cacheDir: '/Users/vitorreis/Library/Caches/macstream'
+        })
+      }),
+      mockState, {}, () => 0, () => 0, () => {}
+    );
+
+    await copyFn();
+    assert.ok(copied.includes('| Rede: Offline'), 'Relatório deve indicar Rede: Offline quando state.isOffline === true');
+    assert.ok(copied.includes('~/Library/Caches/macstream'), 'Caminho /Users/<nome>/ deve ser redigido para ~/');
+    assert.strictEqual(copied.includes('/Users/vitorreis/'), false, 'Não deve vazar /Users/<nome>/');
+    assert.strictEqual(copied.includes('TMDB_SECRET_KEY_999'), false, 'Não deve vazar tmdbApiKey');
+    assert.strictEqual(copied.includes('SUBDL_SECRET_KEY_888'), false, 'Não deve vazar subdlApiKey');
+  });
+
+  await test('[156] renderer/index.html reduz classes Tailwind de cor hardcoded para <= 15 preservando IDs el.*', async () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+    const re = /\b(?:text|bg|border|from|to|via)-(?:amber|emerald|indigo|slate|rose|red|green|blue|purple|cyan|yellow|zinc|gray|neutral)-\d{2,3}(?:\/\d{1,3})?\b/g;
+    const matches = html.match(re) || [];
+    assert.ok(matches.length <= 15, `renderer/index.html deve ter <= 15 classes Tailwind de cor hardcoded (atual: ${matches.length})`);
+
+    const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'core.js'), 'utf8');
+    const idRe = /document\.getElementById\(['"]([A-Za-z0-9_-]+)['"]\)/g;
+    const missing = [];
+    let m;
+    while ((m = idRe.exec(coreSrc)) !== null) {
+      if (!html.includes(`id="${m[1]}"`)) missing.push(m[1]);
+    }
+    assert.deepStrictEqual(missing, [], `IDs de core.js ausentes em renderer/index.html: ${missing.join(', ')}`);
+  });
+
+  await test('[157] resolveTrailerId continua a respeitar o teto LRU TRAILER_CACHE_MAX = 100 em cache hits', async () => {
+    const trSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-trailer.js'), 'utf8');
+    let fetchCalls = 0;
+    const mockWin = {};
+    const mockDoc = { readyState: 'complete', getElementById: () => null, addEventListener() {} };
+    const mockState = { isOffline: false };
+    new Function('window', 'document', 'state', 'fetch', trSrc)(
+      mockWin, mockDoc, mockState,
+      async (url) => {
+        fetchCalls++;
+        const m = String(url).match(/tt(\d+)/);
+        const idNum = m ? m[1] : '0000000';
+        return { ok: true, json: async () => ({ meta: { trailers: [{ source: ('yt_' + idNum).slice(0, 11).padEnd(11, 'x'), type: 'Trailer' }] } }) };
+      }
+    );
+    const { resolveTrailerId } = mockWin.MacStreamTrailer;
+
+    // Inserir 101 itens distintos (tt0000001..tt0000101) -> tt0000001 deve ser evictado
+    for (let i = 1; i <= 101; i++) {
+      const imdbId = 'tt' + String(i).padStart(7, '0');
+      const yt = await resolveTrailerId({ imdbId, type: 'movie' });
+      assert.ok(yt && yt.length === 11, `Item ${imdbId} deve resolver ytId válido`);
+    }
+    assert.strictEqual(fetchCalls, 101, '101 itens distintos devem fazer 101 chamadas a fetch');
+
+    // Hit no mais recente (tt0000101) -> não dispara novo fetch
+    await resolveTrailerId({ imdbId: 'tt0000101', type: 'movie' });
+    assert.strictEqual(fetchCalls, 101, 'Item mais recente deve permanecer em cache (0 novos fetch)');
+
+    // Item mais antigo (tt0000001) foi evictado pelo teto LRU=100 -> dispara novo fetch
+    await resolveTrailerId({ imdbId: 'tt0000001', type: 'movie' });
+    assert.strictEqual(fetchCalls, 102, 'Item mais antigo deve ter sido evictado ao ultrapassar TRAILER_CACHE_MAX=100');
+  });
+
+  await test('[158] clearSubtitleTracks + loadOnlineSubtitles offline preservam legendas locais sem chamadas externas', async () => {
+    const playerSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player.js'), 'utf8');
+    const startP = playerSrc.indexOf('function clearSubtitleTracks(');
+    assert.ok(startP > 0, 'clearSubtitleTracks deve existir em player.js');
+    let depth = 0, started = false, endP = startP;
+    for (let i = startP; i < playerSrc.length; i++) {
+      if (playerSrc[i] === '{') { depth++; started = true; }
+      else if (playerSrc[i] === '}') { depth--; if (started && depth === 0) { endP = i + 1; break; } }
+    }
+    const clearFnSrc = playerSrc.slice(startP, endP);
+
+    const subSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const startS = subSrc.indexOf('async function loadOnlineSubtitles(');
+    assert.ok(startS > 0, 'loadOnlineSubtitles deve existir em subtitles.js');
+    depth = 0; started = false; let endS = startS;
+    for (let i = startS; i < subSrc.length; i++) {
+      if (subSrc[i] === '{') { depth++; started = true; }
+      else if (subSrc[i] === '}') { depth--; if (started && depth === 0) { endS = i + 1; break; } }
+    }
+    const loadFnSrc = subSrc.slice(startS, endS);
+
+    const selMock = { innerHTML: '', value: 'off', children: [], appendChild(c) { this.children.push(c); } };
+    const mockState = {
+      isOffline: true,
+      subToken: 0,
+      subtitleUrls: [],
+      subtitleTracks: [],
+      lastSubCands: null,
+      engineInfo: { infoHash: 'a'.repeat(40), name: 'Show.S01E01.mkv' },
+      episodesCache: {},
+      cwMaps: {},
+      subdlApiKey: 'key123'
+    };
+    const clearFn = new Function('state', 'el', 'setSubCalibBadge', 'URL', 'clearTimeout', `${clearFnSrc}
+return clearSubtitleTracks;`)
+      (mockState, { cineVideoPlayer: { querySelectorAll: () => [] }, subtitleTrackSelect: selMock }, () => {}, { revokeObjectURL() {} }, () => {});
+
+    let localFetchCalls = 0;
+    let externalFetchCalls = 0;
+    const appended = [];
+    const sampleVtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nUm\n\n00:00:03.000 --> 00:00:04.000\nDois\n\n00:00:05.000 --> 00:00:06.000\nTrês\n\n00:00:07.000 --> 00:00:08.000\nQuatro\n\n00:00:09.000 --> 00:00:10.000\nCinco';
+    const loadFn = new Function(
+      'window', 'state', 'el', 'fetch', 'clearSubtitleTracks', 'getSeriesEpisodesMap', 'ssResolveEpisodeMapping',
+      'pad2', 'ssInspectEpisode', 'decodeSubtitleBuffer', 'convertSrtToVtt', 'ssParseCues', 'ssScoreSubtitle',
+      'appendSubtitleTrack', 'OPENSUBS_URL',
+      `${loadFnSrc}
+return loadOnlineSubtitles;`
+    )(
+      { macstreamApp: { engineUrl: 'http://127.0.0.1:49999/tok12345678901234' } },
+      mockState,
+      { subtitleTrackSelect: selMock },
+      async (url) => {
+        if (String(url).startsWith('http://127.0.0.1:49999/')) {
+          localFetchCalls++;
+          return { ok: true, arrayBuffer: async () => Buffer.from(sampleVtt, 'utf8') };
+        }
+        externalFetchCalls++;
+        return { ok: true, json: async () => ({ subtitles: [] }) };
+      },
+      clearFn,
+      async () => ({}),
+      () => ({ dvdEp: 1, allowedEps: [1], baseTitle: 'Pilot', otherBaseTitles: [], isMergedPair: false }),
+      (n) => String(n).padStart(2, '0'),
+      () => ({ wrongEpisode: false }),
+      (buf) => Buffer.from(buf).toString('utf8'),
+      (s) => s,
+      () => [{ s: 1, e: 2 }, { s: 3, e: 4 }, { s: 5, e: 6 }, { s: 7, e: 8 }, { s: 9, e: 10 }],
+      () => ({ totalScore: 50, wrongEpisode: false }),
+      (label, code) => appended.push({ label, code }),
+      'https://opensubtitles-v3.strem.io'
+    );
+
+    await loadFn(
+      { item: { imdbId: 'tt0386676', type: 'series', title: 'The Office' }, season: 1, episode: 1, episodeTitle: 'Pilot', stream: { infoHash: 'a'.repeat(40) } },
+      { filename: 'Show.S01E01.mkv', externalSubs: [{ fileIdx: 2, name: 'Show.S01E01.pt.srt' }] }
+    );
+
+    assert.ok(selMock.innerHTML.includes('value="off"') && selMock.innerHTML.includes('Sem legendas'), 'Opção "Sem legendas" deve permanecer selecionável');
+    assert.strictEqual(localFetchCalls, 1, 'Legenda local do torrent (/extsub) deve ser carregada mesmo offline');
+    assert.strictEqual(externalFetchCalls, 0, '0 pedidos externos devem ser disparados em modo offline');
+    assert.strictEqual(appended.length, 1, 'Legenda local do torrent deve ser montada no seletor');
+    assert.strictEqual(appended[0].code, 'tor-2', 'Código da legenda local deve ser tor-2');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
