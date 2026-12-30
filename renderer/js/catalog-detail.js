@@ -181,6 +181,20 @@
         renderSeasonTabsAndEpisodes();
       }
 
+      function bindButtonKeyboard(el) {
+        if (!el) return;
+        if (!el.getAttribute || el.getAttribute('tabindex') == null) {
+          if (typeof el.setAttribute === 'function') el.setAttribute('tabindex', '0');
+        }
+        el.addEventListener('keydown', (ev) => {
+          if (!ev || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+          const t = ev.target;
+          if (t && t !== el && /^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/i.test(String(t.tagName || ''))) return;
+          if (ev.key === ' ' && typeof ev.preventDefault === 'function') ev.preventDefault();
+          if (typeof el.click === 'function') el.click();
+        });
+      }
+
       function renderSeasonTabsAndEpisodes() {
         const seasons = Object.keys(state.seriesEpisodesBySeason).map(Number).sort((a, b) => a - b);
         if (!seasons.includes(state.selectedSeason)) {
@@ -255,6 +269,7 @@
           row.title = 'Clique direito: marcar como visto / por ver';
           row.setAttribute('role', 'button');
           row.setAttribute('aria-label', `Episódio ${ep.episode}: ${ep.title}${isWatched ? ' (visto)' : ''}`);
+          bindButtonKeyboard(row);
           row.addEventListener('contextmenu', (ev) => {
             ev.preventDefault();
             setEpisodeWatched(state.selectedItem, ep, !isEpisodeWatched(state.selectedItem.imdbId, ep.season, ep.episode));
@@ -660,6 +675,7 @@
           card.className = `ms-stream-card space-y-2 group ${inCache ? 'border-emerald-500/45' : ''}`;
           card.setAttribute('role', 'button');
           card.setAttribute('aria-label', `Reproduzir ${st.resolution || ''} via ${st.addon || 'fonte'}${inCache ? ' (em cache)' : ''}`);
+          bindButtonKeyboard(card);
 
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">

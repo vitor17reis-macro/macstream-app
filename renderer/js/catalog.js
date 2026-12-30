@@ -325,8 +325,8 @@
                 ${cInfo ? `<span class="ms-cw-cache-pill">⚡ ${cachePct}%</span>` : ''}
               </div>
               <div class="absolute top-2 right-2 flex items-center gap-1 opacity-85 hover:opacity-100 transition-opacity">
-                <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 text-emerald-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto">✓</button>
-                <button type="button" class="remove-progress-btn w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 text-slate-300 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Remover de Continuar a Ver">✕</button>
+                <button type="button" class="mark-watched-card-btn w-6 h-6 rounded-full bg-black/70 hover:bg-emerald-600 ms-text-ok hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Marcar como Visto" aria-label="Marcar como visto">✓</button>
+                <button type="button" class="remove-progress-btn w-6 h-6 rounded-full bg-black/70 hover:bg-rose-600 ms-text-ink-2 hover:text-white text-xs flex items-center justify-center border border-white/10 shadow-sm mac-transition" title="Remover de Continuar a Ver" aria-label="Remover de Continuar a Ver">✕</button>
               </div>
 
               <!-- Barra de Progresso colada à base do thumbnail -->
@@ -356,7 +356,7 @@
               </div>
               <div class="flex items-center gap-1.5">
                 <button type="button" class="cw-pop-play flex-1 ms-btn ms-btn-primary text-[11px] py-1">▶ Reproduzir</button>
-                <button type="button" class="cw-pop-cache px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold" title="Guardar na Cache">⚡ Cache</button>
+                <button type="button" class="cw-pop-cache px-2 py-1 rounded-lg ms-btn ms-btn-ok text-[11px] font-bold" title="Guardar na Cache">⚡ Cache</button>
               </div>
             </div>
           `;
@@ -575,9 +575,9 @@
         const stat = (label, val, color) => `<div class="ms-stat-card"><p class="text-[10px] uppercase tracking-wider ms-text-muted">${label}</p><p class="text-lg font-bold ${color}">${val}</p></div>`;
         document.getElementById('profileStats').innerHTML =
           stat('Filmes vistos', movies.filter(x => x._profileStatus === 'watched').length, 'ms-text-ink') +
-          stat('Séries terminadas', series.filter(x => x._profileStatus === 'watched').length, 'text-emerald-300') +
-          stat('Em visualização', all.filter(x => x._profileStatus === 'watching').length, 'text-amber-300') +
-          stat('Episódios vistos', totalEps, 'text-indigo-300');
+          stat('Séries terminadas', series.filter(x => x._profileStatus === 'watched').length, 'ms-text-ok') +
+          stat('Em visualização', all.filter(x => x._profileStatus === 'watching').length, 'ms-text-warn') +
+          stat('Episódios vistos', totalEps, 'ms-text-accent');
         const tab = state.profileTab || 'all';
         document.querySelectorAll('.profile-tab-btn').forEach(b => {
           const on = b.getAttribute('data-profile-tab') === tab;

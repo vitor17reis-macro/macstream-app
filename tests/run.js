@@ -4195,6 +4195,213 @@ function get(port, p, headers) {
     assert.strictEqual(skipBtn.getAttribute('aria-label'), 'Saltar introdução para 00:42', 'aria-label em pt-PT deve indicar o tempo de destino');
   });
 
+
+  await test('[129] Ativação por teclado (Enter/Space) em cartões role="button" de catalog-detail.js', async () => {
+    const cdSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-detail.js'), 'utf8');
+    const startIdx = cdSrc.indexOf('function bindButtonKeyboard(');
+    assert.ok(startIdx > 0, 'bindButtonKeyboard deve existir em catalog-detail.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < cdSrc.length; i++) {
+      if (cdSrc[i] === '{') { depth++; started = true; }
+      else if (cdSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = cdSrc.slice(startIdx, endIdx);
+    const bindButtonKeyboard = new Function(`${fnSrc}\nreturn bindButtonKeyboard;`)();
+
+    const attrs = {};
+    const listeners = {};
+    let clicks = 0;
+    const card = {
+      tagName: 'DIV',
+      getAttribute: (k) => (k in attrs ? attrs[k] : null),
+      setAttribute: (k, v) => { attrs[k] = v; },
+      addEventListener: (ev, fn) => { listeners[ev] = fn; },
+      click: () => { clicks++; }
+    };
+
+    bindButtonKeyboard(card);
+    assert.strictEqual(attrs.tabindex, '0', 'bindButtonKeyboard deve definir tabindex="0"');
+    assert.strictEqual(typeof listeners.keydown, 'function', 'bindButtonKeyboard deve registar listener keydown');
+
+    // Enter no cartão -> ativa click()
+    listeners.keydown({ key: 'Enter', target: card, preventDefault() {} });
+    assert.strictEqual(clicks, 1, 'Enter deve disparar click()');
+
+    // Space no cartão -> preventDefault() + click()
+    let prevented = false;
+    listeners.keydown({ key: ' ', target: card, preventDefault() { prevented = true; } });
+    assert.strictEqual(prevented, true, 'Space deve chamar preventDefault()');
+    assert.strictEqual(clicks, 2, 'Space deve disparar click()');
+
+    // Enter num <button> filho -> não dispara click() do cartão pai
+    const childBtn = { tagName: 'BUTTON' };
+    listeners.keydown({ key: 'Enter', target: childBtn, preventDefault() {} });
+    assert.strictEqual(clicks, 2, 'Evento vindo de um <button> filho deve ser ignorado');
+
+    // Tecla não-ativadora -> ignorada
+    listeners.keydown({ key: 'ArrowDown', target: card, preventDefault() {} });
+    assert.strictEqual(clicks, 2, 'Outras teclas não devem disparar click()');
+  });
+
+  await test('[130] beforeunload limpa state.upNextTimer e state.home.heroTimer', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const anchor = eiSrc.indexOf("window.addEventListener('beforeunload',");
+    assert.ok(anchor > 0, 'Handler beforeunload deve existir em events-init.js');
+    const bodyStart = eiSrc.indexOf('{', anchor);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < eiSrc.length; i++) {
+      if (eiSrc[i] === '{') depth++;
+      else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const cbBody = eiSrc.slice(bodyStart, bodyEnd);
+
+    const cleared = [];
+    let stopWatchdogCalls = 0;
+    const mockWin = { __msEpisodeCacheInterval: 202, __msEpgPrefetchInterval: 203, macstreamApp: null };
+    const mockState = {
+      telemetryTimer: 204, progressSaveTimer: 205, upNextTimer: 206,
+      home: { heroTimer: 207 }, playingContext: null, privateMode: true
+    };
+    const handler = new Function(
+      'window', 'state', 'bootTimer', 'clearInterval', 'stopIptvWatchdogLoop', 'navigator',
+      'saveCurrentPlaybackProgress', 'buildLocalUserStatePayload', 'Blob',
+      `return () => ${cbBody};`
+    )(
+      mockWin, mockState, 201, (id) => cleared.push(id), () => { stopWatchdogCalls++; }, {},
+      () => {}, () => ({}), function() {}
+    );
+
+    handler();
+    for (const id of [201, 202, 203, 204, 205, 206, 207]) {
+      assert.ok(cleared.includes(id), `beforeunload deve limpar timer ${id}`);
+    }
+    assert.strictEqual(stopWatchdogCalls, 1, 'beforeunload deve chamar stopIptvWatchdogLoop()');
+  });
+
+  await test('[131] setSubCalibBadge em player.js alterna classes de tom semântico (ok/warn/work) e esconde badge com texto vazio', async () => {
+    const pSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player.js'), 'utf8');
+    const startIdx = pSrc.indexOf('function setSubCalibBadge(');
+    assert.ok(startIdx > 0, 'setSubCalibBadge deve existir em player.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < pSrc.length; i++) {
+      if (pSrc[i] === '{') { depth++; started = true; }
+      else if (pSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = pSrc.slice(startIdx, endIdx);
+
+    const cls = new Set(['hidden']);
+    const badge = {
+      textContent: '',
+      classList: {
+        add: (...a) => a.forEach(x => cls.add(x)),
+        remove: (...a) => a.forEach(x => cls.delete(x)),
+        contains: (x) => cls.has(x)
+      }
+    };
+    const mockDoc = { getElementById: (id) => (id === 'subCalibStatusBadge' ? badge : null) };
+    const setBadge = new Function('document', `${fnSrc}\nreturn setSubCalibBadge;`)(mockDoc);
+
+    setBadge('Sincronizado', 'ok');
+    assert.strictEqual(badge.textContent, 'Sincronizado');
+    assert.strictEqual(cls.has('hidden'), false);
+    assert.strictEqual(cls.has('ms-badge-ok'), true);
+    assert.strictEqual(cls.has('ms-badge-warn'), false);
+    assert.strictEqual(cls.has('ms-badge-accent'), false);
+
+    setBadge('A calibrar…', 'work');
+    assert.strictEqual(cls.has('ms-badge-accent'), true);
+    assert.strictEqual(cls.has('ms-badge-ok'), false, 'Não deve acumular ms-badge-ok anterior');
+
+    setBadge('Desvio alto', 'warn');
+    assert.strictEqual(cls.has('ms-badge-warn'), true);
+    assert.strictEqual(cls.has('ms-badge-accent'), false, 'Não deve acumular ms-badge-accent anterior');
+
+    setBadge('');
+    assert.strictEqual(cls.has('hidden'), true, 'Texto vazio deve esconder o badge');
+    assert.strictEqual(badge.textContent, '');
+  });
+
+  await test('[132] updatePlayModePillsUI em player.js aplica estado ativo/inativo consistente', async () => {
+    const pSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player.js'), 'utf8');
+    const startIdx = pSrc.indexOf('function updatePlayModePillsUI(');
+    assert.ok(startIdx > 0, 'updatePlayModePillsUI deve existir em player.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < pSrc.length; i++) {
+      if (pSrc[i] === '{') { depth++; started = true; }
+      else if (pSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = pSrc.slice(startIdx, endIdx);
+
+    const pills = ['auto', 'stremio', 'webtorrent'].map(mode => ({
+      mode, className: '', getAttribute: (k) => (k === 'data-playmode' ? mode : null)
+    }));
+    const mockDoc = { querySelectorAll: (sel) => (sel === '.play-mode-pill' ? pills : []) };
+    const mockState = { activePlayMode: null };
+    const updatePills = new Function('document', 'state', `${fnSrc}\nreturn updatePlayModePillsUI;`)(mockDoc, mockState);
+
+    updatePills('stremio');
+    assert.strictEqual(mockState.activePlayMode, 'stremio');
+    assert.strictEqual(pills[1].className.includes('ms-btn-primary'), true, 'Modo ativo (stremio) deve receber ms-btn-primary');
+    assert.strictEqual(pills[0].className.includes('ms-btn-primary'), false, 'Modo inativo (auto) não deve ter ms-btn-primary');
+    assert.strictEqual(pills[0].className.includes('ms-text-ink-2'), true, 'Modo inativo (auto) deve usar ms-text-ink-2');
+    assert.strictEqual(pills[2].className.includes('ms-btn-primary'), false, 'Modo inativo (webtorrent) não deve ter ms-btn-primary');
+  });
+
+  await test('[133] catLoadMore em catalog-grid.js mantém ausência de duplicados e respeita filtros ativos em O(n)', async () => {
+    const cgSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-grid.js'), 'utf8');
+    const extract = (sig) => {
+      const idx = cgSrc.indexOf(sig);
+      assert.ok(idx >= 0, `${sig} deve existir em catalog-grid.js`);
+      let depth = 0, started = false, end = idx;
+      for (let i = idx; i < cgSrc.length; i++) {
+        if (cgSrc[i] === '{') { depth++; started = true; }
+        else if (cgSrc[i] === '}') { depth--; if (started && depth === 0) { end = i + 1; break; } }
+      }
+      return cgSrc.slice(idx, end);
+    };
+    const loadMoreSrc = extract('async function catLoadMore(');
+    const applyClientSrc = extract('function catApplyClient(');
+
+    const sources = [
+      { id: 's0', done: false, err: 0, skip: 0, items: [] },
+      { id: 's1', done: false, err: 0, skip: 0, items: [] }
+    ];
+    let flatMapCalls = 0;
+    const origFlatMap = Array.prototype.flatMap;
+    sources.flatMap = function(...args) { flatMapCalls++; return origFlatMap.apply(this, args); };
+
+    const CAT = { loading: false, done: false, err: false, gen: 1, src: sources, fallbacks: [], note: '', key: 'k' };
+    const mockState = { activeGenre: 'Drama' };
+    const pages = {
+      s0: { raw: 2, last: true, items: [
+        { imdbId: 'tt100', title: 'Drama One', genres: ['Drama'], year: 2024, rating: 8.2 },
+        { imdbId: 'tt101', title: 'Action Two', genres: ['Action'], year: 2023, rating: 7.5 }
+      ]},
+      s1: { raw: 2, last: true, items: [
+        { imdbId: 'tt100', title: 'Drama One Dup', genres: ['Drama'], year: 2024, rating: 8.2 },
+        { imdbId: 'tt102', title: 'Drama Three', genres: ['Drama'], year: 2025, rating: 8.8 }
+      ]}
+    };
+    const merged = [];
+    const { catLoadMore, catApplyClient } = new Function(
+      'CAT', 'state', 'catStatus', 'catView', 'catFetchPage', 'mergeCatalogItems', 'catSearch',
+      'catParseSearch', 'catNorm', 'renderCatalogGrid', 'catFilters', 'catSeenSet',
+      `${loadMoreSrc}\n${applyClientSrc}\nreturn { catLoadMore, catApplyClient };`
+    )(
+      CAT, mockState, () => {}, () => { const out = []; for (const s of sources) out.push(...s.items); return out; },
+      async (s) => pages[s.id], (arr) => merged.push(...arr), () => '',
+      () => ({ text: '', year: null, minRating: 0 }), (x) => String(x || '').toLowerCase(), () => {},
+      () => ({ hideSeen: false, minRating: 0, decade: 'ALL' }), () => new Set()
+    );
+
+    await catLoadMore();
+    assert.strictEqual(flatMapCalls, 1, 'catLoadMore deve construir seen Set apenas 1x (O(n))');
+    assert.deepStrictEqual(merged.map(it => it.imdbId), ['tt100', 'tt101', 'tt102'], 'Sem duplicados entre fontes');
+
+    const filtered = catApplyClient(merged);
+    assert.deepStrictEqual(filtered.map(it => it.imdbId), ['tt100', 'tt102'], 'catApplyClient deve respeitar activeGenre="Drama" sem perder títulos únicos');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

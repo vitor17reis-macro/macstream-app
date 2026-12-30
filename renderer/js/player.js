@@ -88,10 +88,10 @@
           return;
         }
         b.textContent = text;
-        b.classList.remove('hidden', 'bg-emerald-500/20', 'border-emerald-500/35', 'text-emerald-300', 'bg-amber-500/20', 'border-amber-500/35', 'text-amber-300', 'bg-indigo-500/20', 'border-indigo-500/35', 'text-indigo-200');
-        if (tone === 'warn') b.classList.add('bg-amber-500/20', 'border-amber-500/35', 'text-amber-300');
-        else if (tone === 'work') b.classList.add('bg-indigo-500/20', 'border-indigo-500/35', 'text-indigo-200');
-        else b.classList.add('bg-emerald-500/20', 'border-emerald-500/35', 'text-emerald-300');
+        b.classList.remove('hidden', 'ms-badge-ok', 'ms-badge-warn', 'ms-badge-accent');
+        if (tone === 'warn') b.classList.add('ms-badge-warn');
+        else if (tone === 'work') b.classList.add('ms-badge-accent');
+        else b.classList.add('ms-badge-ok');
       }
 
       function clearSubtitleTracks() {
@@ -136,8 +136,8 @@
         document.querySelectorAll('.play-mode-pill').forEach(btn => {
           const m = btn.getAttribute('data-playmode');
           btn.className = m === activeMode
-            ? 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white shadow-sm mac-transition shrink-0'
-            : 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0';
+            ? 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-bold ms-btn-primary shadow-sm mac-transition shrink-0'
+            : 'play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 mac-transition shrink-0';
         });
       }
 

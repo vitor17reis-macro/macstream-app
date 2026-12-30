@@ -296,7 +296,7 @@
         else if (item.type === 'series' && st.ep) mark = `<div class="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-indigo-500 text-white font-bold text-[10px] pointer-events-none">▶ S${pad2(st.ep.season || 1)}E${pad2(st.ep.episode || 1)}</div>`;
 
         let typePill = item.type === 'series' ? 'Série' : 'Filme';
-        let pillColor = item.type === 'series' ? 'text-purple-300' : 'text-indigo-300';
+        let pillColor = 'ms-text-accent';
         if (item.type === 'series') {
           const finished = isSeriesFinished(item);
           if (finished === true) {
@@ -304,7 +304,7 @@
             pillColor = 'ms-text-ink-2';
           } else if (finished === false) {
             typePill = 'Série • Em curso';
-            pillColor = 'text-emerald-300';
+            pillColor = 'ms-text-ok';
           }
         }
 
@@ -316,7 +316,7 @@
               data-fb="${esc(localPosterSvg(item.title, 300, 450))}" />
             <div class="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
               <span class="px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase ${pillColor}">${typePill}</span>
-              <span class="px-1.5 py-0.5 rounded bg-black/80 text-amber-300 font-mono text-[10px] font-bold">★ ${esc(item.rating || '—')}</span>
+              <span class="px-1.5 py-0.5 rounded bg-black/80 ms-text-warn font-mono text-[10px] font-bold">★ ${esc(item.rating || '—')}</span>
             </div>
             ${mark}
             <div class="ms-clean-dock">
@@ -327,7 +327,7 @@
             </div>
           </div>
           <div class="ms-catalog-card-body">
-            <h3 class="text-xs font-bold text-slate-100 group-hover:text-indigo-300 truncate">${esc(item.title)}</h3>
+            <h3 class="text-xs font-bold ms-text-ink truncate">${esc(item.title)}</h3>
             <div class="flex items-center justify-between text-[11px] ms-text-muted mt-0.5">
               <span>${esc(item.year || '—')}</span>
               <span class="truncate max-w-[80px]">${esc(ptG((item.genres && item.genres[0]) || 'HD'))}</span>
@@ -367,7 +367,7 @@
             <div class="col-span-full py-14 text-center space-y-2">
               <p class="text-sm font-semibold ms-text-ink-2">Nenhum título encontrado para este filtro.</p>
               ${dym ? `<p class="text-xs ms-text-muted">Querias dizer <button type="button" id="dymBtn" class="ms-text-accent underline">${esc(dym)}</button>?</p>` : ''}
-              <p class="text-xs text-slate-500">Experimenta outro nome, afrouxar os filtros ou colar um Magnet Link no topo.</p>
+              <p class="text-xs ms-text-muted">Experimenta outro nome, afrouxar os filtros ou colar um Magnet Link no topo.</p>
             </div>`;
           const b = document.getElementById('dymBtn');
           if (b) b.addEventListener('click', () => { el.globalSearchInput.value = dym; el.globalSearchInput.dispatchEvent(new Event('input')); });

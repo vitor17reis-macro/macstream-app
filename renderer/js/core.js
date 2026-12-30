@@ -643,19 +643,19 @@
         if (el.toastBanner) {
           el.toastBanner.classList.remove(
             'hidden',
-            'border-indigo-500/40',
-            'border-emerald-500/50', 'bg-emerald-950/90',
-            'border-amber-500/50', 'bg-amber-950/90',
+            'ms-badge-accent',
+            'ms-badge-ok',
+            'ms-badge-warn',
             'border-rose-500/50', 'bg-rose-950/90'
           );
           if (type === 'success') {
-            el.toastBanner.classList.add('border-emerald-500/50', 'bg-emerald-950/90');
+            el.toastBanner.classList.add('ms-badge-ok');
           } else if (type === 'warn') {
-            el.toastBanner.classList.add('border-amber-500/50', 'bg-amber-950/90');
+            el.toastBanner.classList.add('ms-badge-warn');
           } else if (type === 'error') {
             el.toastBanner.classList.add('border-rose-500/50', 'bg-rose-950/90');
           } else {
-            el.toastBanner.classList.add('border-indigo-500/40');
+            el.toastBanner.classList.add('ms-badge-accent');
           }
         }
         clearTimeout(showToast._timer);

@@ -138,6 +138,8 @@
             clearInterval(window.__msEpgPrefetchInterval);
             clearInterval(state.telemetryTimer);
             clearInterval(state.progressSaveTimer);
+            clearInterval(state.upNextTimer);
+            if (state.home && state.home.heroTimer) clearInterval(state.home.heroTimer);
             if (typeof stopIptvWatchdogLoop === 'function') { try { stopIptvWatchdogLoop(); } catch (_) {} }
             try {
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();

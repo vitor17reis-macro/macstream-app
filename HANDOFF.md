@@ -1,3 +1,25 @@
+# HANDOFF — MacStream v5.7 Ativação por Teclado em Cartões, Cleanup `beforeunload` Completo & 2.ª Vaga de Tokens Semânticos (2026-12-30)
+
+## Resumo Atual (v5.7 — Pós-`5f5b651`)
+- **Fase 1 — Acessibilidade Real de Teclado em Controlos Dinâmicos (P1):**
+  - `renderer/js/catalog-detail.js`: criado helper reutilizável `bindButtonKeyboard(el)` (garante `tabindex="0"`, ativa `click()` em `Enter`/`Space` com `ev.preventDefault()` em `Space`, e ignora eventos de controlos filhos `BUTTON`/`INPUT`/`SELECT`/`TEXTAREA`/`A`); aplicado aos cartões de episódio e de fonte (`role="button"`).
+- **Fase 2 — Cleanup Completo de `beforeunload` (P2):**
+  - `renderer/js/events-init.js`: adicionada limpeza explícita de `state.upNextTimer` e `state.home.heroTimer` em `beforeunload`, juntando-se aos restantes timers já limpos na v5.6.
+- **Fase 3 — 2.ª Vaga de Tokens Semânticos em `renderer/js/` (P2):**
+  - Redução total de classes Tailwind de cor hardcoded em `renderer/js/`: **121 → 76** (`-45`, meta `<= 80`):
+    - `renderer/js/player.js`: **21 → 1** (`-20`, `setSubCalibBadge` + `updatePlayModePillsUI`)
+    - `renderer/js/core.js`: **14 → 4** (`-10`, `showToast`)
+    - `renderer/js/catalog-grid.js`: **12 → 5** (`-7`)
+    - `renderer/js/catalog.js`: **11 → 3** (`-8`, + `aria-label` nos botões `✓` e `✕` dos cartões)
+- **Fase 4 — Testes Comportamentais `[129]`–`[133]` & Validação:**
+  - `node tests/run.js`: **`133/133`** (`0` falhas — novos `[129]`–`[133]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.6 Polling/Timers em Background, Cleanup `beforeunload`, Tokens Semânticos & A11y Dinâmica (2026-12-30)
 
 ## Resumo Atual (v5.6 — Pós-`7eb9133`)
