@@ -618,35 +618,61 @@
       }
 
       function onPlayerTimeUpdate() {
+        const c = onPlayerTimeUpdate._cache || (onPlayerTimeUpdate._cache = {
+          playedBar: null, fastSeekBadge: null, curText: '', durText: '', permille: -1, bufAt: 0
+        });
         const v = el.cineVideoPlayer;
         if (v && !v.paused && !v.seeking && v.readyState >= 3) {
           clearTimeout(state.bufferStatusTimer);
-          const fBadge = document.getElementById('playerFastSeekBadge');
-          if (fBadge && !fBadge.classList.contains('hidden')) fBadge.classList.add('hidden');
+          if (!c.fastSeekBadge || c.fastSeekBadge.isConnected === false) {
+            c.fastSeekBadge = document.getElementById('playerFastSeekBadge');
+          }
+          if (c.fastSeekBadge && !c.fastSeekBadge.classList.contains('hidden')) {
+            c.fastSeekBadge.classList.add('hidden');
+          }
         }
+        const now = Date.now();
         const rawCur = (state.compat ? state.compat.offset : 0) + (v.currentTime || 0);
         if (state.seekLockUntil && state.seekTarget != null) {
-          if (Math.abs(rawCur - state.seekTarget) < 2.2 || Date.now() >= state.seekLockUntil) {
+          if (Math.abs(rawCur - state.seekTarget) < 2.2 || now >= state.seekLockUntil) {
             state.seekLockUntil = 0;
           }
         }
         const cur = pbCur(), dur = pbDur();
-        el.playerCurrentTime.textContent = formatTime(cur);
+        const curText = formatTime(cur);
+        if (curText !== c.curText) {
+          c.curText = curText;
+          el.playerCurrentTime.textContent = curText;
+        }
+        let durText;
         if (state.showFinishTime && dur > 0) {
           const rate = (el.cineVideoPlayer && el.cineVideoPlayer.playbackRate) || 1;
           const remMs = Math.max(0, ((dur - cur) * 1000) / rate);
-          const endDt = new Date(Date.now() + remMs);
-          el.playerDurationTime.textContent = `Termina ${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
+          const endDt = new Date(now + remMs);
+          durText = `Termina ${String(endDt.getHours()).padStart(2, '0')}:${String(endDt.getMinutes()).padStart(2, '0')}`;
         } else {
-          el.playerDurationTime.textContent = formatTime(dur);
+          durText = formatTime(dur);
+        }
+        if (durText !== c.durText) {
+          c.durText = durText;
+          el.playerDurationTime.textContent = durText;
         }
         if (dur > 0) {
           const frac = Math.max(0, Math.min(1, cur / dur));
-          if (!state.seeking) el.playerSeekInput.value = String(Math.round(frac * 1000));
-          document.getElementById('playerPlayedBar').style.width = (frac * 100) + '%';
+          const permille = Math.round(frac * 1000);
+          if (permille !== c.permille) {
+            c.permille = permille;
+            if (!state.seeking) el.playerSeekInput.value = String(permille);
+            if (!c.playedBar || c.playedBar.isConnected === false) {
+              c.playedBar = document.getElementById('playerPlayedBar');
+            }
+            if (c.playedBar) c.playedBar.style.width = (permille / 10) + '%';
+          }
         }
-        updateBufferBar();
-        const now = Date.now();
+        if ((v && v.paused) || (now - c.bufAt) >= 500) {
+          c.bufAt = now;
+          updateBufferBar();
+        }
         if (now - (state.lastTick || 0) < 3000) return;
         state.lastTick = now;
         const ctx = state.playingContext;
@@ -719,12 +745,20 @@
       function updateBufferBar() {
         const v = el.cineVideoPlayer;
         const dur = pbDur();
-        const bar = document.getElementById('playerBufferBar');
+        let bar = updateBufferBar._bar;
+        if (!bar || bar.isConnected === false) {
+          bar = document.getElementById('playerBufferBar');
+          updateBufferBar._bar = bar;
+        }
         if (!bar || !(dur > 0)) return;
         const off = state.compat ? state.compat.offset : 0;
         let end = 0;
         for (let i = 0; i < v.buffered.length; i++) { if (v.buffered.start(i) <= v.currentTime + 0.5 && v.buffered.end(i) >= v.currentTime) end = v.buffered.end(i); }
-        bar.style.width = Math.min(100, ((off + end) / dur) * 100) + '%';
+        const w = Math.min(100, Math.round(((off + end) / dur) * 1000) / 10) + '%';
+        if (w !== updateBufferBar._lastW) {
+          updateBufferBar._lastW = w;
+          bar.style.width = w;
+        }
       }
 
       function skipIntro() {

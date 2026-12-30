@@ -3659,6 +3659,326 @@ function get(port, p, headers) {
     }
   });
 
+
+  await test('[119] onPlayerTimeUpdate evita mutações DOM redundantes no mesmo segundo/milésimo e faz throttle de updateBufferBar (500 ms)', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('function onPlayerTimeUpdate(');
+    assert.ok(startIdx > 0, 'onPlayerTimeUpdate deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    let nowMs = 10000;
+    let curSec = 60.0;
+    const durSec = 3600;
+    let curTextWrites = 0, durTextWrites = 0, seekInputWrites = 0, playedBarWrites = 0;
+    let getByIdPlayedBar = 0, getByIdFastBadge = 0, bufCalls = 0;
+
+    const playedBar = {
+      style: {
+        _w: '',
+        set width(v) { playedBarWrites++; this._w = v; },
+        get width() { return this._w; }
+      }
+    };
+    const fastBadge = { classList: { contains: () => true, add() {} } };
+    const mockDoc = {
+      getElementById(id) {
+        if (id === 'playerPlayedBar') { getByIdPlayedBar++; return playedBar; }
+        if (id === 'playerFastSeekBadge') { getByIdFastBadge++; return fastBadge; }
+        return null;
+      }
+    };
+    const mockEl = {
+      cineVideoPlayer: { paused: false, seeking: false, readyState: 4, currentTime: 60, playbackRate: 1 },
+      playerCurrentTime: { _t: '', set textContent(v) { curTextWrites++; this._t = v; }, get textContent() { return this._t; } },
+      playerDurationTime: { _t: '', set textContent(v) { durTextWrites++; this._t = v; }, get textContent() { return this._t; } },
+      playerSeekInput: { _v: '', set value(v) { seekInputWrites++; this._v = v; }, get value() { return this._v; } }
+    };
+    const mockState = { compat: null, seekLockUntil: 0, seekTarget: null, showFinishTime: false, seeking: false, lastTick: 99999999 };
+    const MockDate = function(ms) { return new Date(ms); };
+    MockDate.now = () => nowMs;
+    const fmt = (s) => {
+      const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+      return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    };
+
+    const onTimeUpdate = new Function(
+      'el', 'state', 'document', 'Date', 'pbCur', 'pbDur', 'formatTime', 'updateBufferBar', 'clearTimeout',
+      `${fnSrc}\nreturn onPlayerTimeUpdate;`
+    )(mockEl, mockState, mockDoc, MockDate, () => curSec, () => durSec, fmt, () => { bufCalls++; }, () => {});
+
+    // 4 eventos timeupdate dentro do mesmo segundo e mesmo milésimo (permille 17) em 300ms
+    for (const t of [60.0, 60.2, 60.4, 60.6]) {
+      curSec = t;
+      mockEl.cineVideoPlayer.currentTime = t;
+      onTimeUpdate();
+      nowMs += 100;
+    }
+    assert.strictEqual(curTextWrites, 1, 'playerCurrentTime só deve escrever 1x no mesmo segundo');
+    assert.strictEqual(durTextWrites, 1, 'playerDurationTime só deve escrever 1x quando a duração não muda');
+    assert.strictEqual(seekInputWrites, 1, 'playerSeekInput só deve escrever 1x no mesmo milésimo');
+    assert.strictEqual(playedBarWrites, 1, 'playerPlayedBar só deve escrever 1x no mesmo milésimo');
+    assert.strictEqual(getByIdPlayedBar, 1, 'playerPlayedBar deve ficar em cache após o 1.º lookup');
+    assert.strictEqual(getByIdFastBadge, 1, 'playerFastSeekBadge deve ficar em cache após o 1.º lookup');
+    assert.strictEqual(bufCalls, 1, 'updateBufferBar deve fazer throttle durante 500 ms em reprodução');
+
+    // Avança 600ms e muda segundo + milésimo (65s -> permille 18)
+    nowMs += 600;
+    curSec = 65.0;
+    mockEl.cineVideoPlayer.currentTime = 65.0;
+    onTimeUpdate();
+    assert.strictEqual(curTextWrites, 2, 'Deve atualizar tempo ao mudar de segundo');
+    assert.strictEqual(seekInputWrites, 2, 'Deve atualizar seekInput ao mudar de milésimo');
+    assert.strictEqual(playedBarWrites, 2, 'Deve atualizar playedBar ao mudar de milésimo');
+    assert.strictEqual(getByIdPlayedBar, 1, 'Deve reutilizar referência em cache de playerPlayedBar');
+    assert.strictEqual(bufCalls, 2, 'updateBufferBar deve correr após >= 500 ms');
+
+    // Com vídeo em pausa, updateBufferBar corre mesmo com < 500 ms
+    mockEl.cineVideoPlayer.paused = true;
+    nowMs += 50;
+    onTimeUpdate();
+    assert.strictEqual(bufCalls, 3, 'updateBufferBar deve correr imediatamente quando v.paused é true');
+  });
+
+  await test('[120] renderIptvPortalsSidebar gera aria-label dinâmico em pt-PT em data-pin-cat e ordena pastas fixadas primeiro', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv-render.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('function renderIptvPortalsSidebar(');
+    assert.ok(startIdx > 0, 'renderIptvPortalsSidebar deve existir em iptv-render.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+
+    const mkNode = (tag) => ({
+      tag, className: '', innerHTML: '', children: [],
+      appendChild(c) { if (c && c.isFrag) this.children.push(...c.children); else this.children.push(c); return c; },
+      addEventListener() {}
+    });
+    const wsPortals = mkNode('div');
+    Object.defineProperty(wsPortals, 'innerHTML', { get() { return ''; }, set(v) { if (v === '') wsPortals.children = []; } });
+    const mockDoc = {
+      getElementById: (id) => (id === 'iptvWorkspacePortalsList' ? wsPortals : null),
+      createElement: (tag) => mkNode(tag),
+      createDocumentFragment: () => ({ isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; } })
+    };
+    const mockState = {
+      iptvActivePortal: 'ALL',
+      iptvPinnedCategories: ['Desporto'],
+      iptvPortalFilter: '',
+      iptvFavorites: ['c1', 'c2'],
+      iptvSelectedCategory: 'ALL'
+    };
+    const channels = [
+      { id: 'c1', name: 'Cine 1', category: 'Filmes' },
+      { id: 'c2', name: 'Sport 1', category: 'Desporto' },
+      { id: 'c3', name: 'Kids 1', category: 'Animação' }
+    ];
+    const renderSidebar = new Function(
+      'document', 'state', 'el', 'esc', 'getIptvSectionChannels', 'matchesIptvPortal',
+      'cleanCategoryDisplayName', 'togglePinIptvCategory', 'populateIptvCategories', 'renderIptvChannelList',
+      `${fnSrc}\nreturn renderIptvPortalsSidebar;`
+    )(mockDoc, mockState, { iptvCategorySelect: { value: '' } }, (s) => String(s || ''),
+      () => channels, () => true, (s) => String(s || ''), () => {}, () => {}, () => {});
+
+    renderSidebar();
+    // 2 botões fixos (Favoritos, Todas as Pastas) + 3 pastas
+    assert.strictEqual(wsPortals.children.length, 5, 'Deve renderizar 2 botões fixos + 3 pastas');
+    const favHtml = wsPortals.children[0].innerHTML;
+    assert.ok(favHtml.includes('ms-text-warn') && favHtml.includes('ms-badge-warn'), 'Botão Favoritos deve usar tokens semânticos ms-text-warn e ms-badge-warn');
+    assert.ok(!favHtml.includes('text-amber-400') && !favHtml.includes('bg-amber-500/20'), 'Botão Favoritos não deve manter cores Tailwind hardcoded');
+
+    const folderRows = wsPortals.children.slice(2);
+    assert.ok(folderRows[0].innerHTML.includes('Desporto'), 'Pasta fixada (Desporto) deve aparecer em 1.º lugar');
+    assert.ok(folderRows[1].innerHTML.includes('Animação'), 'Restantes pastas devem seguir ordem alfabética (Animação antes de Filmes)');
+    assert.ok(folderRows[2].innerHTML.includes('Filmes'), 'Filmes deve aparecer após Animação');
+
+    assert.ok(folderRows[0].innerHTML.includes('aria-label="Desafixar pasta"'), 'Pasta fixada deve ter aria-label="Desafixar pasta"');
+    assert.ok(folderRows[0].innerHTML.includes('ms-text-warn'), 'Pasta fixada deve usar token ms-text-warn');
+    assert.ok(folderRows[1].innerHTML.includes('aria-label="Fixar pasta no topo"'), 'Pasta não fixada deve ter aria-label="Fixar pasta no topo"');
+    assert.ok(folderRows[1].innerHTML.includes('ms-text-muted'), 'Pasta não fixada deve usar token ms-text-muted');
+    assert.ok(!folderRows[1].innerHTML.includes('text-slate-500'), 'Pasta não fixada não deve manter text-slate-500');
+  });
+
+  await test('[121] catLoadMore deduplica itens em O(n) sem perder títulos únicos entre fontes', async () => {
+    const cgSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-grid.js'), 'utf8');
+    const startIdx = cgSrc.indexOf('async function catLoadMore(');
+    assert.ok(startIdx > 0, 'catLoadMore deve existir em catalog-grid.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < cgSrc.length; i++) {
+      if (cgSrc[i] === '{') { depth++; started = true; }
+      else if (cgSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = cgSrc.slice(startIdx, endIdx);
+
+    const sources = [
+      { id: 's0', done: false, err: 0, skip: 1, items: [{ imdbId: 'tt0001', title: 'Base' }] },
+      { id: 's1', done: false, err: 0, skip: 0, items: [] },
+      { id: 's2', done: false, err: 0, skip: 0, items: [] }
+    ];
+    let flatMapCalls = 0;
+    const origFlatMap = Array.prototype.flatMap;
+    sources.flatMap = function(...args) {
+      flatMapCalls++;
+      return origFlatMap.apply(this, args);
+    };
+
+    const CAT = { loading: false, done: false, err: false, gen: 1, src: sources, fallbacks: [], note: '', key: 'k' };
+    const pagesBySource = {
+      s0: { raw: 2, last: true, items: [{ imdbId: 'tt0001', title: 'DupBase' }, { imdbId: 'tt0002', title: 'Shared' }] },
+      s1: { raw: 2, last: true, items: [{ imdbId: 'tt0002', title: 'SharedDup' }, { imdbId: 'tt0003', title: 'Unique1' }] },
+      s2: { raw: 2, last: true, items: [{ imdbId: 'tt0003', title: 'Unique1Dup' }, { imdbId: 'tt0004', title: 'Unique2' }] }
+    };
+    const merged = [];
+    const loadMoreClean = new Function(
+      'CAT', 'catStatus', 'catView', 'catFetchPage', 'mergeCatalogItems', 'catSearch', 'catParseSearch', 'catNorm', 'renderCatalogGrid',
+      `${fnSrc}\nreturn catLoadMore;`
+    )(
+      CAT, () => {}, () => { const out = []; for (const s of sources) out.push(...s.items); return out; },
+      async (s) => pagesBySource[s.id],
+      (arr) => merged.push(...arr),
+      () => '', () => ({ text: '' }), (x) => x, () => {}
+    );
+
+    await loadMoreClean();
+    assert.strictEqual(flatMapCalls, 1, `seen Set deve ser construído apenas 1x em O(n) (flatMap chamado ${flatMapCalls}x)`);
+    assert.deepStrictEqual(merged.map(it => it.imdbId), ['tt0002', 'tt0003', 'tt0004'], 'Deve deduplicar tt0001/tt0002/tt0003 mantendo todos os títulos únicos');
+    assert.strictEqual(CAT.done, true, 'Deve marcar CAT.done = true após todas as fontes terminarem');
+  });
+
+  await test('[122] Configuração hls.js aplica maxMaxBufferLength e backBufferLength em iptv.js e player-engine.js', async () => {
+    const extractFn = (relPath, sig) => {
+      const s = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
+      const idx = s.indexOf(sig);
+      assert.ok(idx >= 0, `${sig} deve existir em ${relPath}`);
+      let depth = 0, started = false, end = idx;
+      for (let i = idx; i < s.length; i++) {
+        if (s[i] === '{') { depth++; started = true; }
+        else if (s[i] === '}') { depth--; if (started && depth === 0) { end = i + 1; break; } }
+      }
+      return s.slice(idx, end);
+    };
+
+    const captured = [];
+    class StubHls {
+      constructor(cfg) { captured.push(cfg); }
+      on() {}
+      loadSource() {}
+      attachMedia() {}
+    }
+    StubHls.isSupported = () => true;
+    StubHls.Events = { ERROR: 'error', MANIFEST_PARSED: 'manifestParsed' };
+    StubHls.ErrorTypes = { NETWORK_ERROR: 'net', MEDIA_ERROR: 'media' };
+
+    // 1) iptv.js -> loadIptvStreamOnVideo
+    const iptvFnSrc = extractFn('renderer/js/iptv.js', 'function loadIptvStreamOnVideo(');
+    const mockWin = { Hls: StubHls, macstreamApp: null };
+    const iptvMon = { screen1: { loadToken: 0, retryTimer: null }, screen2: { loadToken: 0, retryTimer: null } };
+    const mockVideo = {
+      pause() {}, removeAttribute() {}, load() {}, canPlayType: () => '',
+      play: () => Promise.resolve(), addEventListener() {}, removeEventListener() {}
+    };
+    const loadIptv = new Function(
+      'window', 'iptvMon', 'state', 'el', 'destroyPrimaryIptvEngines', 'destroySecondaryIptvEngines',
+      'setIptvPrimaryStatus', 'resetIptvScreenMonitor', 'buildIptvStreamUrl', 'showToast', 'showIptvPlaybackProblem',
+      'primaryIptvHls', 'secondaryIptvHls', 'fetch',
+      `${iptvFnSrc}\nreturn loadIptvStreamOnVideo;`
+    )(
+      mockWin, iptvMon, { iptvEngineMode: 'hlsjs' },
+      { engineBadge: {}, osdEngineTag: {}, safariBlockBanner: { classList: { add() {} } } },
+      () => {}, () => {}, () => {}, () => {}, () => 'https://cdn.example/live.m3u8', () => {}, () => {},
+      null, null, () => Promise.resolve()
+    );
+    loadIptv(mockVideo, { id: 'ch1', name: 'RTP1', section: 'live' }, true, 'hlsjs');
+    clearTimeout(mockVideo._startupTimer);
+    clearTimeout(mockVideo._stableTimer);
+
+    assert.strictEqual(captured.length, 1, 'loadIptvStreamOnVideo deve instanciar window.Hls 1x');
+    assert.strictEqual(captured[0].maxBufferLength, 20);
+    assert.strictEqual(captured[0].maxMaxBufferLength, 40);
+    assert.strictEqual(captured[0].backBufferLength, 15);
+
+    // 2) player-engine.js -> attachMediaSource
+    const peFnSrc = extractFn('renderer/js/player-engine.js', 'function attachMediaSource(');
+    const peState = { playToken: 1, startTimer: null, slowTimer: null, bufferStatusTimer: null, stallRecoverTimer: null, activeHls: null };
+    const peVideo = { canPlayType: () => '', play: () => Promise.resolve(), load() {}, addEventListener() {} };
+    const attachMedia = new Function(
+      'window', 'el', 'state', 'document', 'localStorage', 'showEngineHelp', 'tryNextSource',
+      'switchPlayerEngineMode', 'pbCur', 'showToast', 'showPlayerOsd', 'formatTime', 'describePlayerWaitStatus',
+      `${peFnSrc}\nreturn attachMediaSource;`
+    )(
+      mockWin,
+      { cineVideoPlayer: peVideo, playerLoadingOverlay: { classList: { add() {} } }, localEngineMissingCard: { classList: { add() {} } } },
+      peState, { getElementById: () => null }, { getItem: () => null },
+      () => {}, async () => false, () => {}, () => 0, () => {}, () => {}, () => '00:00', () => ''
+    );
+    attachMedia('https://cdn.example/movie.m3u8', 0, 1);
+    clearTimeout(peState.startTimer);
+    clearTimeout(peState.slowTimer);
+
+    assert.strictEqual(captured.length, 2, 'attachMediaSource deve instanciar window.Hls 1x');
+    assert.strictEqual(captured[1].enableWorker, true, 'player-engine.js deve manter enableWorker: true');
+    assert.strictEqual(captured[1].maxBufferLength, 30);
+    assert.strictEqual(captured[1].maxMaxBufferLength, 60);
+    assert.strictEqual(captured[1].backBufferLength, 30);
+  });
+
+  await test('[123] copyDiagnosticReport redige simultaneamente subdlApiKey, tmdbApiKey e caminhos /Users/<nome>/', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    assert.ok(startIdx > 0, 'copyDiagnosticReport deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    let copied = '';
+    const mockWin = {
+      macstreamApp: { engineUrl: 'http://127.0.0.1:48123/secretToken1234567890' },
+      __msLog: [
+        'subdl key: subdl_live_secret_999',
+        'tmdb key: tmdb_live_secret_888',
+        'path: /Users/vitorreis/Documents/macstream-app/engine/server.js'
+      ]
+    };
+    const mockState = {
+      subdlApiKey: 'subdl_live_secret_999',
+      tmdbApiKey: 'tmdb_live_secret_888',
+      debridApiKey: '',
+      xtreamConfig: {},
+      playingContext: null
+    };
+    const mockNav = {
+      userAgent: 'MacStreamTest',
+      clipboard: { async writeText(txt) { copied = txt; } }
+    };
+    const mockEl = { cineVideoPlayer: { readyState: 0, currentTime: 0, duration: 0 } };
+    const copyFn = new Function(
+      'window', 'state', 'el', 'navigator', 'fetch', 'showToast', 'pbCur', 'pbDur',
+      `${fnSrc}\nreturn copyDiagnosticReport;`
+    )(
+      mockWin, mockState, mockEl, mockNav,
+      async () => ({ ok: true, json: async () => ({ ok: true, battery: false, memory: { rssBytes: 100 * 1048576 } }) }),
+      () => {}, () => 0, () => 0
+    );
+
+    await copyFn();
+    assert.ok(copied.length > 0, 'Relatório deve ter sido copiado para o clipboard');
+    assert.ok(!copied.includes('subdl_live_secret_999'), 'subdlApiKey não pode vazar no relatório');
+    assert.ok(!copied.includes('tmdb_live_secret_888'), 'tmdbApiKey não pode vazar no relatório');
+    assert.ok(!copied.includes('/Users/vitorreis/'), 'Caminho /Users/<nome>/ deve ser redigido para ~/');
+    assert.ok(!copied.includes('secretToken1234567890'), 'Token do motor deve ser redigido para <TOKEN>');
+    assert.ok(copied.includes('<REDACTED>'), 'Segredos devem ser substituídos por <REDACTED>');
+    assert.ok(copied.includes('~/Documents/macstream-app/engine/server.js'), 'Caminho redigido deve preservar o sufixo ~/Documents/...');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

@@ -29,7 +29,7 @@
         favBtn.type = 'button';
         favBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between text-xs font-semibold rounded-lg mb-1 transition ' +
           (state.iptvSelectedCategory === 'FAVS' ? 'ms-btn-warn' : 'ms-text-ink-2');
-        favBtn.innerHTML = `<span class="flex items-center gap-1.5"><span class="text-amber-400">★</span> Favoritos</span><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${favCount}</span>`;
+        favBtn.innerHTML = `<span class="flex items-center gap-1.5"><span class="ms-text-warn">★</span> Favoritos</span><span class="text-[10px] font-mono px-1.5 py-0.5 rounded ms-badge ms-badge-warn">${favCount}</span>`;
         favBtn.addEventListener('click', () => {
           state.iptvSelectedCategory = 'FAVS';
           el.iptvCategorySelect.value = 'FAVS';
@@ -55,10 +55,11 @@
           const row = document.createElement('div');
           row.className = 'group px-2.5 py-2 flex items-center justify-between gap-1.5 cursor-pointer text-xs ' +
             (isSel ? 'ms-badge-accent font-semibold' : 'ms-text-ink-2');
+          const pinLabel = isPin ? 'Desafixar pasta' : 'Fixar pasta no topo';
           row.innerHTML = `
             <span class="truncate flex-1">${isPin ? '📌 ' : ''}${esc(cleanCategoryDisplayName(cat))}</span>
-            <span class="text-[10px] font-mono text-slate-500">${countsByCat[cat]}</span>
-            <button type="button" data-pin-cat="${esc(cat)}" class="${isPin ? 'opacity-100 text-amber-400' : 'opacity-0 group-hover:opacity-100 text-slate-500 hover:text-amber-300'} transition-opacity px-1 text-[10px]" title="Fixar pasta no topo">📌</button>
+            <span class="text-[10px] font-mono ms-text-muted">${countsByCat[cat]}</span>
+            <button type="button" data-pin-cat="${esc(cat)}" class="${isPin ? 'opacity-100 ms-text-warn' : 'opacity-0 group-hover:opacity-100 ms-text-muted'} transition-opacity px-1 text-[10px]" title="${pinLabel}" aria-label="${pinLabel}">📌</button>
           `;
           row.addEventListener('click', (ev) => {
             if (ev.target.closest('[data-pin-cat]')) {

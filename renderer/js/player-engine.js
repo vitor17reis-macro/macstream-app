@@ -197,7 +197,7 @@
         };
 
         if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && window.Hls && window.Hls.isSupported()) {
-          const hls = new window.Hls({ enableWorker: true });
+          const hls = new window.Hls({ enableWorker: true, maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30 });
           state.activeHls = hls;
           hls.loadSource(url);
           hls.attachMedia(v);

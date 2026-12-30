@@ -1,3 +1,23 @@
+# HANDOFF — MacStream v5.5 Throttling DOM UHD 617, Caps de Memória `hls.js`, Dedup `O(n)` & Sidebar IPTV (2026-12-30)
+
+## Resumo Atual (v5.5 — Pós-`bcd524b`)
+- **Fase 1 — Throttling DOM em Playback UHD 617 (P1):**
+  - `renderer/js/player-progress.js` (`onPlayerTimeUpdate` e `updateBufferBar`): referências `#playerPlayedBar`, `#playerFastSeekBadge` e `#playerBufferBar` mantidas em cache local (com invalidação segura se `isConnected === false`); evitadas mutações DOM redundantes em `playerCurrentTime`, `playerDurationTime`, `playerSeekInput` e `playerPlayedBar` quando o segundo ou o milésimo (`Math.round(frac * 1000)`) não mudou; `updateBufferBar()` limitada a no máximo 1x a cada `500 ms` em reprodução (imediata quando `v.paused`) e sem reescrever `style.width` repetido.
+- **Fase 2 — Limites de Memória `hls.js` / Multi-View (P2):**
+  - `renderer/js/iptv.js` (`loadIptvStreamOnVideo`): adicionados `maxMaxBufferLength: 40` e `backBufferLength: 15` (mantendo `maxBufferLength: 20` e `enableWorker: false`) para conter RAM nos ecrãs primário e secundário do Multi-View.
+  - `renderer/js/player-engine.js` (`attachMediaSource`): adicionados `maxBufferLength: 30`, `maxMaxBufferLength: 60` e `backBufferLength: 30` (mantendo `enableWorker: true`).
+- **Fase 3 — Deduplicação `O(n)` no Catálogo & A11y/Tokens na Sidebar IPTV (P2):**
+  - `renderer/js/catalog-grid.js` (`catLoadMore`): `seen` `Set` elevado para fora do ciclo de rondas/fontes e atualizado incrementalmente via `seen.add(it.imdbId)`, eliminando reconstruções repetidas `O(k·n)`.
+  - `renderer/js/iptv-render.js` (`renderIptvPortalsSidebar`): adicionado `aria-label` (e `title`) dinâmico em `pt-PT` nos botões `data-pin-cat` (`"Fixar pasta no topo"` / `"Desafixar pasta"`) e substituídas classes Tailwind hardcoded (`text-amber-400`, `bg-amber-500/20 text-amber-300`, `text-slate-500`, `hover:text-amber-300`) por tokens semânticos (`ms-text-warn`, `ms-badge ms-badge-warn`, `ms-text-muted`).
+- **Fase 4 — Testes Comportamentais `[119]`–`[123]` & Validação:**
+  - `node tests/run.js`: **`123/123`** (`0` falhas — novos `[119]`–`[123]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, `30` `aria-label` estáticos em `index.html` + `2` dinâmicos em `iptv-render.js`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.4 Paginação IPTV `cards`, Focus Trap `#detailModal` & Telemetria Privada em Diagnóstico (2026-12-30)
 
 ## Resumo Atual (v5.4 — Pós-`7047b47`)

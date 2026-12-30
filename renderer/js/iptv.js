@@ -701,7 +701,7 @@
         }
 
         if (engine === 'hls' && window.Hls && window.Hls.isSupported()) {
-          const hls = new window.Hls({ enableWorker: false, maxBufferLength: 20, manifestLoadingTimeOut: 7000 });
+          const hls = new window.Hls({ enableWorker: false, maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 15, manifestLoadingTimeOut: 7000 });
           if (isPrimary) primaryIptvHls = hls; else secondaryIptvHls = hls;
           let mediaRecoveries = 0;
           let netRecoveries = 0;

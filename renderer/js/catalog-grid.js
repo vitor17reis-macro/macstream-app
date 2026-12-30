@@ -98,6 +98,7 @@
         catStatus();
         try {
           const before = catView().length;
+          const seen = new Set(CAT.src.flatMap(x => x.items.map(it => it.imdbId)));
           for (let round = 0; round < 6; round++) {
             const live = CAT.src.filter(s => !s.done);
             if (!live.length) { CAT.done = true; break; }
@@ -108,7 +109,6 @@
               const pg = pages[i];
               if (!pg) { s.err = (s.err || 0) + 1; CAT.err = true; if (s.err >= 2) s.done = true; return; }
               if (!pg.raw && !pg.items.length) { s.done = true; return; }
-              const seen = new Set(CAT.src.flatMap(x => x.items.map(it => it.imdbId)));
               pg.items.forEach(it => { if (!seen.has(it.imdbId)) { seen.add(it.imdbId); s.items.push(it); added.push(it); } });
               s.skip += pg.raw || pg.items.length;
               if (pg.last || !(pg.raw || pg.items.length)) s.done = true;
