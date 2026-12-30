@@ -1,3 +1,22 @@
+# HANDOFF — MacStream v5.4 Paginação IPTV `cards`, Focus Trap `#detailModal` & Telemetria Privada em Diagnóstico (2026-12-30)
+
+## Resumo Atual (v5.4 — Pós-`7047b47`)
+- **Fase 1 — Paginação Incremental, Tokens & A11y na Vista `cards` do IPTV (P1):**
+  - `renderer/js/iptv-render.js`: substituído `groups.slice(0, 120)` por limite incremental `state.iptvCardsLimit` (início `60`, botão `"Mostrar mais canais (+60 de N restantes)"` quando há mais canais), com reset automático de `iptvCardsLimit` e `iptvEpgLimit` para `60` sempre que a categoria, portal ou pesquisa mudar (`_iptvExplorerFilterKey`).
+  - Substituídas as classes `text-emerald-400` e `bg-gradient-to-r from-indigo-500 to-emerald-400` na vista `cards` por tokens semânticos (`--ms-ok`, `--ms-accent`); adicionado `aria-label` descritivo em `pt-PT` (`Adicionar aos favoritos` / `Remover dos favoritos`) aos botões `data-fav-card`.
+- **Fase 2 — Focus Trap em `#detailModal` (P2):**
+  - `renderer/js/ui-components.js`: ligado `setupModalFocusTrap` a `#detailModal` (6 modais protegidos), com guarda `!playerOpen` para nunca roubar foco ao `#playerModal` quando o vídeo é lançado a partir dos detalhes.
+- **Fase 3 — Resumo Legível & Redação de Privacidade em `copyDiagnosticReport` (P2):**
+  - `renderer/js/player-progress.js`: adicionada linha-resumo legível de telemetria (`RAM RSS/Heap MB`, `Bateria ON/AC`, `Streams refs/pumps/deferred`, `FFmpeg ativos`), redação automática de caminhos `/Users/<nome>/` para `~/`, e **correção extra integrada**: redação também de `state.subdlApiKey` (e `console.warn` contextual em falhas inesperadas).
+- **Fase 4 — Testes Comportamentais `[114]`–`[118]` & Validação:**
+  - `node tests/run.js`: **`118/118`** (`0` falhas — novos `[114]`–`[118]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, `48` hexes totais fora de `tokens.css`/`tailwind.css` (todos de escopo escuro/cinema-scope), `30` `aria-label` estáticos em `index.html` + `aria-label` dinâmico nos favoritos IPTV.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.3 Gestão Térmica/Bateria, Telemetria Local `/report`, Focus Trap em Modais & Paginação EPG (2026-12-30)
 
 ## Resumo Atual (v5.3 — Pós-`93eb9cf`)

@@ -102,9 +102,17 @@
         if (countBadge) countBadge.textContent = summaryTxt;
         if (headerCount) headerCount.textContent = `• ${summaryTxt}`;
 
+        const filterKey = `${state.iptvSelectedCategory || 'ALL'}|${state.iptvActivePortal || ''}|${String(state.iptvSearch || '').trim().toLowerCase()}`;
+        if (state._iptvExplorerFilterKey !== undefined && state._iptvExplorerFilterKey !== filterKey) {
+          state.iptvCardsLimit = 60;
+          state.iptvEpgLimit = 60;
+        }
+        state._iptvExplorerFilterKey = filterKey;
+
         if (state.iptvViewMode === 'cards' && cardsBox) {
           cardsBox.innerHTML = '';
-          const slice = groups.slice(0, 120);
+          const cardsLimit = (Number.isInteger(state.iptvCardsLimit) && state.iptvCardsLimit > 0) ? state.iptvCardsLimit : 60;
+          const slice = groups.slice(0, cardsLimit);
           if (!slice.length) {
             cardsBox.innerHTML = '<div class="col-span-full p-8 text-center text-xs ms-text-muted">Nenhum canal encontrado para este filtro.</div>';
             return;
@@ -117,6 +125,7 @@
             const epgTitle = (ch.epgNow && ch.epgNow.title) ? ch.epgNow.title : 'Emissão em direto';
             const epgTime = (ch.epgNow && ch.epgNow.time) ? ch.epgNow.time : 'DIRETO';
             const epgPct = computeChannelEpgPct(ch);
+            const favAria = isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
 
             const varPillsHtml = grp.variants.slice(0, 4).map(v => {
               const vAct = String(v.ch.id) === String(state.iptvCurrentChannelId);
@@ -134,17 +143,17 @@
                     <h4 class="text-xs font-bold ms-text-ink truncate mt-0.5" title="${esc(grp.displayName)}">${esc(grp.displayName)}</h4>
                   </div>
                 </div>
-                <button type="button" data-fav-card="${esc(ch.id)}" class="text-sm ${isFav ? 'ms-text-warn' : 'ms-text-muted'}">${isFav ? '★' : '☆'}</button>
+                <button type="button" data-fav-card="${esc(ch.id)}" aria-label="${favAria}" title="${favAria}" class="text-sm ${isFav ? 'ms-text-warn' : 'ms-text-muted'}">${isFav ? '★' : '☆'}</button>
               </div>
               <div class="flex items-center gap-1 flex-wrap">${varPillsHtml}</div>
               <div class="ms-epg-box space-y-1">
                 <div class="flex items-center justify-between text-[10px]">
-                  <span class="font-mono text-emerald-400 font-semibold">● ${esc(epgTime)}</span>
+                  <span class="font-mono font-semibold" style="color:var(--ms-ok)">● ${esc(epgTime)}</span>
                   <span class="ms-text-muted font-mono">${epgPct > 0 ? epgPct + '%' : 'LIVE'}</span>
                 </div>
                 <p class="text-[11px] font-medium ms-text-ink-2 truncate">${esc(epgTitle)}</p>
                 <div class="ms-progress-track">
-                  <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400" style="width:${epgPct || 25}%"></div>
+                  <div class="h-full" style="width:${epgPct || 25}%;background:var(--ms-accent)"></div>
                 </div>
               </div>
               <div class="flex items-center justify-between gap-1.5">
@@ -174,6 +183,22 @@
             });
             cardsFrag.appendChild(card);
           });
+          if (groups.length > cardsLimit) {
+            const moreWrap = document.createElement('div');
+            moreWrap.className = 'col-span-full flex justify-center py-3';
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.dataset.cardsLoadMore = '1';
+            moreBtn.className = 'ms-btn text-xs font-mono px-4 py-2';
+            const rem = groups.length - cardsLimit;
+            moreBtn.textContent = `Mostrar mais canais (+${Math.min(60, rem)} de ${rem} restantes)`;
+            moreBtn.addEventListener('click', () => {
+              state.iptvCardsLimit = cardsLimit + 60;
+              renderIptvRichExplorer(pre);
+            });
+            moreWrap.appendChild(moreBtn);
+            cardsFrag.appendChild(moreWrap);
+          }
           cardsBox.appendChild(cardsFrag);
         } else if (state.iptvViewMode === 'epg' && epgBox) {
           epgBox.innerHTML = '';

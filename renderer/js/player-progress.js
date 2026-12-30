@@ -536,8 +536,25 @@
         L.push(`MacStream ${(app && app.version) || '(browser)'} — ${new Date().toISOString()}`);
         L.push(navigator.userAgent);
         if (app && app.engineUrl) {
-          try { L.push('--- motor', JSON.stringify(await fetch(`${app.engineUrl}/report`).then(r => r.json()), null, 1)); }
-          catch (e) { L.push('--- motor: sem resposta (' + (e && e.message) + ')'); }
+          try {
+            const rep = await fetch(`${app.engineUrl}/report`).then(r => r.json());
+            if (rep && typeof rep === 'object') {
+              const rssMb = rep.memory && Number.isFinite(rep.memory.rssBytes) ? (rep.memory.rssBytes / (1024 * 1024)).toFixed(1) : '?';
+              const heapMb = rep.memory && Number.isFinite(rep.memory.heapUsedBytes) ? (rep.memory.heapUsedBytes / (1024 * 1024)).toFixed(1) : '?';
+              const bat = rep.battery ? 'ON' : 'AC';
+              const st = rep.streams || {};
+              const fp = rep.ffmpegProcs || {};
+              const ffTotal = Object.values(fp).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+              L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal}`);
+              if (typeof rep.cacheDir === 'string') {
+                rep.cacheDir = rep.cacheDir.replace(/\/Users\/[^/\s"'`]+\//g, '~/');
+              }
+            }
+            L.push('--- motor', JSON.stringify(rep, null, 1));
+          } catch (e) {
+            console.warn('[diag] falha ao recolher /report:', e && e.message ? e.message : e);
+            L.push('--- motor: sem resposta (' + (e && e.message) + ')');
+          }
         }
         try {
           const ctx = state.playingContext;
@@ -563,7 +580,9 @@
             state.debridApiKey,
             state.debridApiKey ? encodeURIComponent(state.debridApiKey) : '',
             state.tmdbApiKey,
-            state.tmdbApiKey ? encodeURIComponent(state.tmdbApiKey) : ''
+            state.tmdbApiKey ? encodeURIComponent(state.tmdbApiKey) : '',
+            state.subdlApiKey,
+            state.subdlApiKey ? encodeURIComponent(state.subdlApiKey) : ''
           ];
           for (const sec of secrets) {
             if (sec && String(sec).length >= 3) text = text.split(String(sec)).join('<REDACTED>');
@@ -571,7 +590,10 @@
           text = text.replace(/([?&](?:password|api_key|token)=)[^&\s"'`]+/gi, '$1<REDACTED>');
           text = text.replace(/(\/(?:live|movie|series)\/[^/\s]+\/)([^/\s]+)(\/)/gi, '$1<REDACTED>$3');
           text = text.replace(/(\|(?:realdebrid|alldebrid|premiumize|debridlink|torbox)=)[^|\s/"'`]+/gi, '$1<REDACTED>');
-        } catch (e) {}
+          text = text.replace(/\/Users\/[^/\s"'`]+\//g, '~/');
+        } catch (e) {
+          console.warn('[diag] falha na redação de segredos:', e && e.message ? e.message : e);
+        }
         try { await navigator.clipboard.writeText(text); showToast('📋 Relatório copiado — cola-o na conversa.'); }
         catch (e) { showToast('Não consegui copiar o relatório.'); }
       }

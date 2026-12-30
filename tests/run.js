@@ -3435,6 +3435,230 @@ function get(port, p, headers) {
     }
   });
 
+
+  await test('[114] Paginação incremental da vista cards em iptv-render.js cria 60 cartões, expande para 120 e inclui aria-label nos favoritos', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv-render.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('function renderIptvRichExplorer(');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+    const mkNode = (tag) => ({
+      tag, className: '', innerHTML: '', textContent: '', dataset: {}, children: [], listeners: {},
+      classList: { _s: new Set(), toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); }, add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); } },
+      appendChild(ch) { if (ch && ch.isFrag) this.children.push(...ch.children); else this.children.push(ch); return ch; },
+      addEventListener(ev, fn) { this.listeners[ev] = fn; }
+    });
+    const cardsBox = mkNode('div');
+    Object.defineProperty(cardsBox, 'innerHTML', { get() { return ''; }, set(v) { if (v === '') cardsBox.children = []; } });
+    const mockDoc = {
+      getElementById(id) { return id === 'iptvCardsGridContainer' ? cardsBox : null; },
+      createElement: (tag) => mkNode(tag),
+      createDocumentFragment: () => ({ isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; } })
+    };
+    const mockState = { iptvViewMode: 'cards', iptvCurrentChannelId: null, iptvFavorites: ['ch_1'], iptvSelectedCategory: 'ALL', iptvSearch: '' };
+    const groups150 = Array.from({ length: 150 }, (_, i) => ({
+      displayName: `Canal ${i + 1}`,
+      primary: { id: `ch_${i + 1}`, name: `Canal ${i + 1}`, category: 'PT' },
+      variants: [{ ch: { id: `ch_${i + 1}` }, tag: 'HD' }]
+    }));
+    const renderFn = new Function(
+      'document', 'state', 'esc', 'renderChannelLogoHtml', 'cleanCategoryDisplayName', 'computeChannelEpgPct',
+      'playIptvChannelById', 'playSecondaryIptvChannelById', 'toggleIptvFavorite', 'el',
+      `${fnSrc}\nreturn renderIptvRichExplorer;`
+    )(mockDoc, mockState, (s) => String(s || ''), () => '', (s) => String(s || ''), () => 40, () => {}, () => {}, () => {}, {});
+
+    renderFn({ groups: groups150, filtered: groups150.map(g => g.primary) });
+    const cards1 = cardsBox.children.filter(c => String(c.className).includes('ms-iptv-card'));
+    const moreWrap1 = cardsBox.children.find(c => c.children && c.children.some(b => b.dataset && b.dataset.cardsLoadMore === '1'));
+    assert.strictEqual(cards1.length, 60, '1.º render cards deve limitar a 60 cartões');
+    assert.ok(moreWrap1, '1.º render com 150 canais deve incluir botão Mostrar mais');
+    assert.ok(cards1[0].innerHTML.includes('aria-label="Remover dos favoritos"'), 'Botão favorito ativo deve ter aria-label "Remover dos favoritos"');
+    assert.ok(cards1[1].innerHTML.includes('aria-label="Adicionar aos favoritos"'), 'Botão favorito inativo deve ter aria-label "Adicionar aos favoritos"');
+
+    const moreBtn = moreWrap1.children.find(b => b.dataset && b.dataset.cardsLoadMore === '1');
+    moreBtn.listeners.click();
+    assert.strictEqual(mockState.iptvCardsLimit, 120, 'Clique em Mostrar mais deve incrementar iptvCardsLimit para 120');
+    const cards2 = cardsBox.children.filter(c => String(c.className).includes('ms-iptv-card'));
+    assert.strictEqual(cards2.length, 120, '2.º render cards deve mostrar 120 cartões');
+  });
+
+  await test('[115] setupModalFocusTrap em #detailModal ativa via MutationObserver, circula foco e restaura ao fechar', async () => {
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'ui-components.js'), 'utf8');
+    const startIdx = uiSrc.indexOf('function setupModalFocusTrap(');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < uiSrc.length; i++) {
+      if (uiSrc[i] === '{') { depth++; started = true; }
+      else if (uiSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = uiSrc.slice(startIdx, endIdx);
+    const mockDoc = { activeElement: null, getElementById: () => null };
+    const mkBtn = (name) => ({
+      name, hidden: false, isConnected: true,
+      classList: { contains: () => false }, closest: () => null,
+      focus() { mockDoc.activeElement = this; }
+    });
+    const cardTrigger = mkBtn('posterCard');
+    const closeBtn = mkBtn('closeDetail');
+    const playBtn = mkBtn('playDetail');
+    mockDoc.activeElement = cardTrigger;
+
+    let observerCb = null;
+    class FakeMutationObserver {
+      constructor(cb) { observerCb = cb; }
+      observe() {}
+      disconnect() {}
+    }
+    const listeners = {};
+    const detailModal = {
+      id: 'detailModal',
+      hidden: false,
+      _hiddenClass: true,
+      classList: { contains: (c) => c === 'hidden' && detailModal._hiddenClass },
+      querySelectorAll: () => [closeBtn, playBtn],
+      addEventListener(ev, fn) { listeners[ev] = fn; },
+      removeEventListener(ev) { delete listeners[ev]; }
+    };
+    const setupModalFocusTrap = new Function('document', 'MutationObserver', `${fnSrc}\nreturn setupModalFocusTrap;`)(mockDoc, FakeMutationObserver);
+    setupModalFocusTrap(detailModal);
+
+    // Abrir #detailModal removendo classe hidden -> MutationObserver ativa trap
+    detailModal._hiddenClass = false;
+    observerCb();
+    assert.strictEqual(mockDoc.activeElement, closeBtn, 'Abrir #detailModal deve focar o 1.º elemento focável');
+
+    playBtn.focus();
+    let prevDef = false;
+    listeners.keydown({ key: 'Tab', shiftKey: false, preventDefault() { prevDef = true; } });
+    assert.strictEqual(prevDef, true);
+    assert.strictEqual(mockDoc.activeElement, closeBtn, 'Tab no último elemento deve regressar ao primeiro');
+
+    // Fechar #detailModal -> restaura foco no posterCard
+    detailModal._hiddenClass = true;
+    observerCb();
+    assert.strictEqual(mockDoc.activeElement, cardTrigger, 'Fechar #detailModal deve restaurar foco no card disparador');
+  });
+
+  await test('[116] copyDiagnosticReport formata telemetria /report e redige caminhos /Users/<nome>/ e subdlApiKey', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    assert.ok(startIdx > 0, 'copyDiagnosticReport deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+    let copied = '';
+    const mockWin = { macstreamApp: { version: '5.4.0', engineUrl: 'http://127.0.0.1:11471/abcdef1234567890' }, __msLog: ['ok /Users/alice/tmp'] };
+    const mockNav = { userAgent: 'Electron-Test', clipboard: { writeText: async (t) => { copied = t; } } };
+    const mockFetch = async () => ({
+      json: async () => ({
+        ok: true,
+        battery: true,
+        cacheDir: '/Users/alice/Library/Application Support/MacStream/episode-cache',
+        memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 45 * 1024 * 1024 },
+        streams: { activeStreamRefs: 2, activePumps: 1, deferredRemux: 0 },
+        ffmpegProcs: { remux: 1, transcode: 0, iptv: 1, intro: 0, envelope: 0, probe: 0 }
+      })
+    });
+    const copyFn = new Function(
+      'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast', 'console',
+      `${fnSrc}\nreturn copyDiagnosticReport;`
+    )(mockWin, mockNav, mockFetch, { playingContext: null, subdlApiKey: 'SUPER_SECRET_SUBDL_999' }, {}, () => 0, () => 0, () => {}, { warn: () => {} });
+
+    await copyFn();
+    assert.ok(copied.includes('--- telemetria: RAM 120.0/45.0 MB (RSS/Heap) | Bateria ON | Streams refs=2 pumps=1 deferred=0 | FFmpeg ativos=2'), 'Deve incluir linha-resumo legível de telemetria');
+    assert.strictEqual(copied.includes('/Users/alice/'), false, 'Deve redigir /Users/alice/ para ~/');
+    assert.ok(copied.includes('~/Library/Application Support/MacStream/episode-cache'), 'cacheDir deve manter caminho relativo com ~/');
+    assert.strictEqual(copied.includes('SUPER_SECRET_SUBDL_999'), false, 'subdlApiKey deve ser redigida');
+  });
+
+  await test('[117] iptv-render.js reinicia limites de cards e epg para 60 ao mudar filtro de categoria ou pesquisa', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv-render.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('function renderIptvRichExplorer(');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+    const mkNode = (tag) => ({
+      tag, className: '', innerHTML: '', textContent: '', dataset: {}, children: [], listeners: {},
+      classList: { _s: new Set(), toggle() {}, add() {}, remove() {} },
+      appendChild(ch) { if (ch && ch.isFrag) this.children.push(...ch.children); else this.children.push(ch); return ch; },
+      addEventListener(ev, fn) { this.listeners[ev] = fn; }
+    });
+    const cardsBox = mkNode('div');
+    const epgBox = mkNode('div');
+    Object.defineProperty(cardsBox, 'innerHTML', { get() { return ''; }, set(v) { if (v === '') cardsBox.children = []; } });
+    Object.defineProperty(epgBox, 'innerHTML', { get() { return ''; }, set(v) { if (v === '') epgBox.children = []; } });
+    const mockDoc = {
+      getElementById(id) { return id === 'iptvCardsGridContainer' ? cardsBox : (id === 'iptvEpgTimelineContainer' ? epgBox : null); },
+      createElement: (tag) => mkNode(tag),
+      createDocumentFragment: () => ({ isFrag: true, children: [], appendChild(c) { this.children.push(c); return c; } })
+    };
+    const mockState = { iptvViewMode: 'cards', iptvCurrentChannelId: null, iptvFavorites: [], iptvSelectedCategory: 'ALL', iptvSearch: '', iptvCardsLimit: 180, iptvEpgLimit: 180 };
+    const groups150 = Array.from({ length: 150 }, (_, i) => ({
+      displayName: `Canal ${i + 1}`,
+      primary: { id: `ch_${i + 1}`, name: `Canal ${i + 1}`, category: 'PT' },
+      variants: [{ ch: { id: `ch_${i + 1}` }, tag: 'HD' }]
+    }));
+    const renderFn = new Function(
+      'document', 'state', 'esc', 'renderChannelLogoHtml', 'cleanCategoryDisplayName', 'computeChannelEpgPct',
+      'playIptvChannelById', 'playSecondaryIptvChannelById', 'toggleIptvFavorite', 'el',
+      `${fnSrc}\nreturn renderIptvRichExplorer;`
+    )(mockDoc, mockState, (s) => String(s || ''), () => '', (s) => String(s || ''), () => 40, () => {}, () => {}, () => {}, {});
+
+    // Render inicial (fixa filterKey) com 150 canais e limite 180 -> mostra todos os 150 (sem corte silencioso em 120)
+    renderFn({ groups: groups150, filtered: groups150.map(g => g.primary) });
+    assert.strictEqual(cardsBox.children.filter(c => String(c.className).includes('ms-iptv-card')).length, 150);
+
+    // Mudar categoria -> reinicia ambos os limites para 60
+    mockState.iptvSelectedCategory = 'DESPORTO';
+    renderFn({ groups: groups150, filtered: groups150.map(g => g.primary) });
+    assert.strictEqual(mockState.iptvCardsLimit, 60, 'Mudar categoria deve reiniciar iptvCardsLimit para 60');
+    assert.strictEqual(mockState.iptvEpgLimit, 60, 'Mudar categoria deve reiniciar iptvEpgLimit para 60');
+    assert.strictEqual(cardsBox.children.filter(c => String(c.className).includes('ms-iptv-card')).length, 60);
+
+    // Trocar para EPG, expandir para 120, e depois mudar pesquisa -> reinicia para 60
+    mockState.iptvViewMode = 'epg';
+    mockState.iptvEpgLimit = 120;
+    mockState.iptvSearch = 'rtp';
+    renderFn({ groups: groups150, filtered: groups150.map(g => g.primary) });
+    assert.strictEqual(mockState.iptvEpgLimit, 60, 'Mudar pesquisa deve reiniciar iptvEpgLimit para 60');
+    assert.strictEqual(epgBox.children.filter(c => String(c.className).includes('ms-epg-row')).length, 60);
+  });
+
+  await test('[118] Alternar setBattery(true -> false -> true) mantém /report coerente e /clear limpa deferredRemuxQueue', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v54-batclr-'));
+    const p118 = 30400 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p118, token: 'tok118', cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+      eng.setBattery(true);
+      assert.strictEqual(JSON.parse((await get(p118, '/tok118/report', { Origin: 'null' })).body).battery, true);
+      eng.setBattery(false);
+      assert.strictEqual(JSON.parse((await get(p118, '/tok118/report', { Origin: 'null' })).body).battery, false);
+      eng.setBattery(true);
+      assert.strictEqual(JSON.parse((await get(p118, '/tok118/report', { Origin: 'null' })).body).battery, true);
+
+      // Enfileira item em deferredRemuxQueue e confirma que /clear o limpa sem corromper cache-state.json
+      const h = '7'.repeat(40);
+      eng._testHooks.deferredRemuxQueue.set(`${h}:0`, { hash: h, idx: 0, localPath: '/tmp/x.mkv', fileName: 'x.mkv' });
+      const clr = await get(p118, '/tok118/clear', { Origin: 'null' });
+      assert.strictEqual(clr.status, 200, '/clear deve responder 200 com batteryMode ativo');
+      assert.strictEqual(eng._testHooks.deferredRemuxQueue.size, 0, '/clear deve limpar deferredRemuxQueue');
+      const stateJson = JSON.parse(fs.readFileSync(path.join(tmpDir, 'cache-state.json'), 'utf8'));
+      assert.deepStrictEqual(stateJson.items, {}, 'cache-state.json após /clear deve ficar íntegro e vazio');
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

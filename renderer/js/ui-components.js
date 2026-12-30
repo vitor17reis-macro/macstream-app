@@ -96,7 +96,7 @@
       origPol.addEventListener('change', () => { sPol.value = origPol.value; });
     }
 
-    ['settingsModal', 'shortcutsModal', 'magnetModal', 'xtreamModal', 'trailerModal'].forEach((id) => {
+    ['settingsModal', 'shortcutsModal', 'magnetModal', 'xtreamModal', 'trailerModal', 'detailModal'].forEach((id) => {
       const m = document.getElementById(id);
       if (m) setupModalFocusTrap(m);
     });
@@ -154,7 +154,9 @@
       modalEl.removeEventListener('keydown', onKeyDown);
       const prev = previousActiveEl;
       previousActiveEl = null;
-      if (prev && typeof prev.focus === 'function' && (prev.isConnected === undefined || prev.isConnected)) {
+      const playerModal = typeof document.getElementById === 'function' ? document.getElementById('playerModal') : null;
+      const playerOpen = Boolean(playerModal && !(playerModal.classList && playerModal.classList.contains('hidden')) && !playerModal.hidden);
+      if (!playerOpen && prev && typeof prev.focus === 'function' && (prev.isConnected === undefined || prev.isConnected)) {
         try { prev.focus(); } catch (_) {}
       }
     };
