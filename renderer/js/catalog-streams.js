@@ -48,6 +48,8 @@ const _injectedHashes = new Set();
 const _inFlightInject = new Map();
 async function fetchAndInjectBrowserTorrent(E, infoHash) {
   if (!E || !infoHash || !/^[a-f0-9]{40}$/i.test(infoHash)) return false;
+  const isOffline = Boolean((typeof state !== 'undefined' && state && state.isOffline) || (typeof window !== 'undefined' && window.state && window.state.isOffline));
+  if (isOffline) return false;
   const h = infoHash.toLowerCase();
   if (_injectedHashes.has(h)) return true;
   if (_inFlightInject.has(h)) return _inFlightInject.get(h);

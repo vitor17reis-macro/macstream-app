@@ -428,26 +428,26 @@
           if (!cineMatches.length && !iptvMatches.length && !cachedMatches.length && !quickCmds.length) { box.classList.add('hidden'); return; }
           let out = '';
           if (quickCmds.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-ok">Comandos Rápidos (Command-K)</div>`;
+            out += `<div class="px-3 py-1 ms-bg text-[10px] font-bold uppercase ms-text-ok">Comandos Rápidos (Command-K)</div>`;
             quickCmds.forEach((cmd, idx) => {
               out += `<div role="option" tabindex="0" data-qcmd="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-medium">${esc(cmd.label)}</span><span class="text-[10px] ms-text-ok font-mono">⏎ Executar</span></div>`;
             });
           }
           if (cachedMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-warn">Episódios em Cache no Disco (0ms)</div>`;
+            out += `<div class="px-3 py-1 ms-bg text-[10px] font-bold uppercase ms-text-warn">Episódios em Cache no Disco (0ms)</div>`;
             cachedMatches.forEach((ci, idx) => {
               const epTag = (ci.season && ci.episode) ? ` S${pad2(ci.season)}E${pad2(ci.episode)}` : '';
               out += `<div role="option" tabindex="0" data-cacheidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] ms-text-warn font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
             });
           }
           if (cineMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Filmes e Séries</div>`;
+            out += `<div class="px-3 py-1 ms-bg text-[10px] font-bold uppercase ms-text-accent">Filmes e Séries</div>`;
             cineMatches.forEach((c, idx) => {
               out += `<div role="option" tabindex="0" data-cidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="ms-text-muted font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded ms-btn-primary text-[10px] font-bold" aria-label="Reproduzir ${esc(c.title)}">▶ Ver</button></div>`;
             });
           }
           if (iptvMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Canais IPTV &amp; EPG em Direto</div>`;
+            out += `<div class="px-3 py-1 ms-bg text-[10px] font-bold uppercase ms-text-accent">Canais IPTV &amp; EPG em Direto</div>`;
             iptvMatches.forEach((ch, idx) => {
               const epgSub = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name) ? ` • <span class="ms-text-ok">${esc(ch.epgNow.title)}</span>` : '';
               out += `<div role="option" tabindex="0" data-iidx="${idx}" class="px-3 py-2 hover:bg-white/10 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink">${esc(ch.name)}${epgSub}</span><span class="text-[10px] ms-text-accent font-bold">▶ Direto</span></div>`;

@@ -1,3 +1,29 @@
+# HANDOFF — MacStream v6.3 Modularização do Motor, Offline Ponta-a-Ponta, Suite50 Comportamental & Tokens CSS (2026-12-30)
+
+## Resumo Atual (v6.3 — Pós-`b8b3fbe`)
+- **Fase 1 — Modularização Real de `engine.js` (`engine/torrent-helpers.js`, Dim 8 — P1):**
+  - Extraídas 9 funções coesivas de torrents (`pickFile`, `collectMatchingExternalSubs`, `clearTorrentSelections`, `prioritizeFilePieces`, `startReadAheadPump`, `findExistingTorrent`, `kickTorrentWires`, `injectMetadataIntoTorrent`, `attachWireMetadataHelper`) + `activePumps` para o novo módulo `engine/torrent-helpers.js` (`createTorrentHelpers`).
+  - `engine.js`: **`1610 → 1390` linhas** (**`-220` linhas**, meta `>= 200`), sem alterar assinaturas públicas, rotas HTTP nem `activeStreamRefs`.
+- **Fase 2 — Resiliência Offline Ponta-a-Ponta (Dim 7 — P1):**
+  - `renderer/js/catalog-streams.js` (`fetchAndInjectBrowserTorrent`): curto-circuito offline com `0` chamadas `fetch()` e sem poluir `_injectedHashes`.
+  - `renderer/js/catalog-detail.js` (`fetchStreamsFor` & `fetchPtSubtitleHintsForSelection`): curto-circuito offline com `0` chamadas `fetch()`, devolvendo apenas fontes em cache de `state.episodeCacheItems` (ou `[]`).
+  - `renderer/js/iptv.js` (`playIptvChannelById`, `loadIptvStreamOnVideo`, `showIptvPlaybackProblem`): bloqueia escalada multi-estágio e ciclos de reconexão em `state.isOffline === true`, mostrando aviso claro em `pt-PT` (`Sem ligação à Internet — TV em Direto indisponível`).
+- **Fase 3 — Transformação Comportamental de `tests/suite50.js` (Dim 6 & 8 — P1):**
+  - Evolução de **`1/50 → 18/50` testes comportamentais reais** (meta `>= 15/50`), cobrindo `engine/torrent-helpers.js`, `engine/disk-serve.js` (HTTP 416 / 206), `parseTracksFromStderr`, `detectIntroFromSilenceLog`, `convertSrtToVtt` e motor HTTP real (`/status`, `/cache`, `/iptv-close`, `/stream`, `/user-state`, `/clear`).
+- **Fase 4 — Consolidação de Tokens CSS (`50 → 17` hexes fora de `tokens.css`, Dim 6 — P2):**
+  - Adicionados tokens cinema-scope em `renderer/styles/tokens.css` (`--ms-on-dark-ink`, `--ms-cinema-*`) e classes semânticas em `components.css`; migrados todos os 15 `#f5f4f0`, hexes de superfície redundantes, 3 regras legadas em `base.css`, os 4 `bg-[#...]` de `renderer/index.html` e os 4 `bg-[#090d16]` de `player-progress.js`.
+  - Hexes fora de `tokens.css`: **`50 → 17`** (`-33`, meta `<= 25`); `renderer/index.html` mantém apenas `#000` (cinema-scope).
+- **Fase 5 — Higiene de `catch {}` Silenciosos Críticos (Dim 8 — P2):**
+  - Substituídos **31** `catch {}` silenciosos em I/O, manifesto e metadados (`engine.js`, `engine/torrent-helpers.js`, `engine/http-router.js`) por `console.warn` contextual (preservando `ENOENT`, `AbortError`, `destroy()`/`kill()` silenciosos): **`341 → 310`** (meta `<= 320`).
+- **Fase 6 — Testes Comportamentais `[159]`–`[165]` & Validação:**
+  - `node tests/run.js`: **`165/165`** (`0` falhas — novos `[159]`–`[165]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas, **`18/50`** comportamentais reais).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, **`0`** Tailwind de cor hardcoded em `renderer/js/` e `renderer/index.html`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v6.2 Curto-Circuito Offline em Trailers, Zero Tailwind Hardcoded em `index.html` & Alinhamento de Telemetria (2026-12-30)
 
 ## Resumo Atual (v6.2 — Pós-`fbbc64d`)

@@ -904,6 +904,7 @@ function get(port, p, headers) {
     const expectedFactories = {
       'http-router.js': 'createHttpRouter',
       'torrent-lifecycle.js': 'createTorrentLifecycle',
+      'torrent-helpers.js': 'createTorrentHelpers',
       'media-probe.js': 'createMediaProbeHelpers',
       'audio-probe.js': 'createAudioProbeHelpers',
       'disk-serve.js': 'createDiskServeHelpers',
@@ -1269,7 +1270,7 @@ function get(port, p, headers) {
   });
 
   await test('[69] Motor simplificado: maxConns 120, selectOnlyFile partilhado, seleção integral [fStart,fEnd], remux isolado e limpeza de 0% antigos', async () => {
-    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'engine', 'torrent-helpers.js'), 'utf8');
     const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
     const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
     const cdSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-detail.js'), 'utf8');
@@ -1374,7 +1375,7 @@ function get(port, p, headers) {
     const cacheJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-cache.js'), 'utf8');
     const streamsJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-streams.js'), 'utf8');
     const initJs = fs.readFileSync(path.join(root, 'renderer', 'js', 'events-init.js'), 'utf8');
-    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
+    const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'engine', 'torrent-helpers.js'), 'utf8');
     const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
     const hrSrc = fs.readFileSync(path.join(root, 'engine', 'http-router.js'), 'utf8');
     const cmSrc = fs.readFileSync(path.join(root, 'engine', 'cache-manager.js'), 'utf8');
@@ -5543,6 +5544,240 @@ return loadOnlineSubtitles;`
     assert.strictEqual(externalFetchCalls, 0, '0 pedidos externos devem ser disparados em modo offline');
     assert.strictEqual(appended.length, 1, 'Legenda local do torrent deve ser montada no seletor');
     assert.strictEqual(appended[0].code, 'tor-2', 'Código da legenda local deve ser tor-2');
+  });
+
+
+  await test('[159] fetchAndInjectBrowserTorrent em modo offline faz 0 chamadas fetch() e não marca _injectedHashes', async () => {
+    const csSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-streams.js'), 'utf8');
+    let fetchCalls = 0;
+    const mockState = { isOffline: true };
+    const { fetchAndInjectBrowserTorrent, _injectedHashes } = new Function(
+      'state', 'window', 'fetch', 'AbortController', 'btoa', 'setTimeout', 'clearTimeout',
+      `${csSrc}
+return { fetchAndInjectBrowserTorrent, _injectedHashes };`
+    )(
+      mockState,
+      { state: mockState },
+      async (url) => {
+        fetchCalls++;
+        if (String(url).includes('/inject')) {
+          return { ok: true, json: async () => ({ ok: true }) };
+        }
+        const buf = Buffer.alloc(64, 0x61);
+        buf[0] = 0x64; // 'd' bencoded dict
+        return { ok: true, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+      },
+      AbortController,
+      (s) => Buffer.from(s, 'binary').toString('base64'),
+      setTimeout,
+      clearTimeout
+    );
+
+    const hash = 'f'.repeat(40);
+    const offlineOk = await fetchAndInjectBrowserTorrent('http://127.0.0.1:49999/tok12345678901234', hash);
+    assert.strictEqual(offlineOk, false, 'Em modo offline deve devolver false');
+    assert.strictEqual(fetchCalls, 0, 'Em modo offline deve fazer 0 chamadas a fetch()');
+    assert.strictEqual(_injectedHashes.has(hash), false, 'Em modo offline não deve marcar o hash em _injectedHashes');
+
+    // Ao voltar online, deve injetar normalmente
+    mockState.isOffline = false;
+    const onlineOk = await fetchAndInjectBrowserTorrent('http://127.0.0.1:49999/tok12345678901234', hash);
+    assert.strictEqual(onlineOk, true, 'Ao voltar online deve injetar o .torrent normalmente');
+    assert.ok(fetchCalls >= 2, 'Online deve efetuar fetch do .torrent e POST /inject');
+    assert.strictEqual(_injectedHashes.has(hash), true, 'Online deve registar hash em _injectedHashes');
+  });
+
+  await test('[160] fetchStreamsFor em modo offline faz 0 chamadas fetch() e devolve apenas fontes em cache', async () => {
+    const cdSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog-detail.js'), 'utf8');
+    const startIdx = cdSrc.indexOf('async function fetchStreamsFor(');
+    assert.ok(startIdx > 0, 'fetchStreamsFor deve existir em catalog-detail.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < cdSrc.length; i++) {
+      if (cdSrc[i] === '{') { depth++; started = true; }
+      else if (cdSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = cdSrc.slice(startIdx, endIdx);
+
+    let fetchCalls = 0;
+    const mockState = {
+      isOffline: true,
+      addons: [{ id: 'a1', name: 'Torrentio', base: 'https://torrentio.strem.fun', enabled: true }],
+      episodeCacheItems: [
+        { imdbId: 'tt0386676', season: 1, episode: 2, infoHash: 'a'.repeat(40), fileIdx: 1, name: 'The.Office.S01E02.1080p.mkv', size: 123456789 }
+      ]
+    };
+    const fetchStreamsFor = new Function(
+      'state', 'fetch', 'AbortController', 'setTimeout', 'clearTimeout', 'normalizeAddonStream', 'detectResolution', 'buildMagnet',
+      `${fnSrc}
+return fetchStreamsFor;`
+    )(
+      mockState,
+      async () => { fetchCalls++; return { ok: true, json: async () => ({ streams: [] }) }; },
+      AbortController, setTimeout, clearTimeout,
+      (s) => s, () => '1080p', (h) => `magnet:?xt=urn:btih:${h}`
+    );
+
+    const cachedRes = await fetchStreamsFor({ imdbId: 'tt0386676', type: 'series', title: 'The Office' }, 1, 2);
+    assert.strictEqual(fetchCalls, 0, 'fetchStreamsFor offline com cache hit não deve chamar fetch()');
+    assert.strictEqual(cachedRes.length, 1, 'Deve devolver a fonte em cache para S01E02');
+    assert.strictEqual(cachedRes[0].cached, true);
+    assert.strictEqual(cachedRes[0].infoHash, 'a'.repeat(40));
+    assert.strictEqual(cachedRes[0].fileIdx, 1);
+
+    const missRes = await fetchStreamsFor({ imdbId: 'tt0386676', type: 'series', title: 'The Office' }, 1, 9);
+    assert.strictEqual(fetchCalls, 0, 'fetchStreamsFor offline sem cache hit não deve chamar fetch()');
+    assert.deepStrictEqual(missRes, [], 'Sem episódio em cache deve devolver lista vazia');
+  });
+
+  await test('[161] engine/torrent-helpers.js: pickFile e collectMatchingExternalSubs filtram episódios e legendas corretamente', async () => {
+    const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
+    const { fileHasConflictingEpisode, fileMatchesEpisode } = require(path.join(root, 'engine', 'media-utils.js'));
+    const th = createTorrentHelpers({ fileHasConflictingEpisode, fileMatchesEpisode });
+
+    const pack = {
+      files: [
+        { name: 'Show.S01E01.1080p.mkv', length: 900000 },
+        { name: 'Show.S01E02.1080p.mkv', length: 850000 },
+        { name: 'Show.S04E01E02.1080p.mkv', length: 1400000 },
+        { name: 'Show.S01E01.pt.srt', length: 12000 },
+        { name: 'Show.S01E02.en.srt', length: 12000 },
+        { name: 'Show.S01E02.pt-pt.srt', length: 12000 }
+      ]
+    };
+
+    const pickedE2 = th.pickFile(pack, 0, 1, 2);
+    assert.strictEqual(pickedE2.name, 'Show.S01E02.1080p.mkv', 'pickFile deve bloquear idx=0 (S01E01) ao pedir S01E02');
+
+    const pickedDouble = th.pickFile(pack, undefined, 4, 2);
+    assert.strictEqual(pickedDouble.name, 'Show.S04E01E02.1080p.mkv', 'pickFile deve aceitar episódio duplo S04E01E02 para S04E02');
+
+    const subs = th.collectMatchingExternalSubs(pack, pickedE2, 1, 2);
+    assert.strictEqual(subs.length, 2, 'collectMatchingExternalSubs deve devolver apenas legendas de S01E02');
+    assert.strictEqual(subs.some(s => s.name.includes('S01E01')), false, 'Nunca deve incluir legenda de S01E01');
+    assert.strictEqual(subs[0].name, 'Show.S01E02.pt-pt.srt', 'Legenda PT correspondente deve ter maior prioridade');
+  });
+
+  await test('[162] engine/torrent-helpers.js: prioritizeFilePieces limpa _critical antigos e respeita windowBytes pequenos (512 KB)', async () => {
+    const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
+    const th = createTorrentHelpers({ cacheManifest: { items: {}, primaryHash: 'a'.repeat(40) } });
+
+    const criticalCalls = [];
+    const torrent = {
+      infoHash: 'a'.repeat(40),
+      pieceLength: 256 * 1024,
+      pieces: new Array(200),
+      _critical: [true, true, true, true, true, true],
+      bitfield: { get: (p) => p < 10 },
+      select() {},
+      critical(start, end) { criticalCalls.push([start, end]); }
+    };
+    const file = { name: 'Episode.mkv', offset: 0, length: 50 * 1024 * 1024, _startPiece: 0, _endPiece: 199 };
+
+    th.prioritizeFilePieces(torrent, file, 0, 512 * 1024);
+    assert.strictEqual(torrent._critical.every(v => v === false), true, 'prioritizeFilePieces deve limpar todos os _critical antigos');
+    assert.strictEqual(criticalCalls.length, 1, 'Deve emitir uma janela crítica para MKV');
+    assert.deepStrictEqual(criticalCalls[0], [10, 11], 'windowBytes=512KB com pieceLength=256KB deve marcar apenas 2 peças a partir de firstMissing=10');
+  });
+
+  await test('[163] playIptvChannelById / loadIptvStreamOnVideo em modo offline não iniciam escalada nem reconexão e mostram aviso claro', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv.js'), 'utf8');
+    const extract = (sig) => {
+      const idx = iptvSrc.indexOf(sig);
+      assert.ok(idx > 0, `${sig} deve existir em iptv.js`);
+      const paramsEnd = iptvSrc.indexOf(')', idx);
+      let depth = 0, started = false, end = idx;
+      for (let i = paramsEnd; i < iptvSrc.length; i++) {
+        if (iptvSrc[i] === '{') { depth++; started = true; }
+        else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { end = i + 1; break; } }
+      }
+      return iptvSrc.slice(idx, end);
+    };
+    const playSrc = extract('function playIptvChannelById(');
+    const loadSrc = extract('function loadIptvStreamOnVideo(');
+
+    const statusCalls = [];
+    const toasts = [];
+    let epgCalls = 0, loadCalls = 0, destroyCalls = 0;
+    const ch = { id: 'ch-rtp1', name: 'RTP 1', section: 'live', xtreamStreamId: '56', url: 'http://tv.example/56.ts' };
+    const mon = { retryTimer: 123, retrying: true, failed: false, loadToken: 1 };
+    const mockState = { isOffline: true, appMode: 'iptv', xtreamConfig: { server: 'http://tv.example' } };
+
+    const playFn = new Function(
+      'state', 'iptvMon', 'findIptvChannel', 'clearTimeout', 'setIptvPrimaryStatus', 'showToast',
+      'fetchXtreamShortEpg', 'loadIptvStreamOnVideo', 'openXtreamSeries', 'localStorage', 'resetIptvScreenMonitor',
+      'pushIptvHistory', 'updateCurrentIptvChannelInfoUI', 'el', 'CSS', 'renderSiblingVariantsBar',
+      'renderIptvQuickFavsBar', 'renderIptvChannelList',
+      `${playSrc}
+return playIptvChannelById;`
+    )(
+      mockState, { screen1: mon }, () => ch, () => {},
+      (st, title, msg) => statusCalls.push({ st, title, msg }),
+      (msg, type) => toasts.push({ msg, type }),
+      () => { epgCalls++; }, () => { loadCalls++; }, () => {}, { setItem() {} },
+      () => {}, () => {}, () => {}, {}, { escape: (x) => x }, () => {}, () => {}, () => {}
+    );
+
+    playFn('ch-rtp1');
+    assert.strictEqual(mon.failed, true, 'playIptvChannelById offline deve marcar mon.failed=true');
+    assert.strictEqual(mon.retrying, false, 'playIptvChannelById offline não deve entrar em retry');
+    assert.strictEqual(epgCalls, 0, 'Offline não deve chamar fetchXtreamShortEpg');
+    assert.strictEqual(loadCalls, 0, 'Offline não deve chamar loadIptvStreamOnVideo');
+    assert.ok(statusCalls.some(s => s.st === 'offline' && /Sem ligação/i.test(s.msg)), 'Deve atualizar overlay IPTV com aviso offline em pt-PT');
+    assert.ok(toasts.some(t => /Sem ligação/i.test(t.msg)), 'Deve mostrar toast de aviso offline em pt-PT');
+
+    // Testa também chamada direta a loadIptvStreamOnVideo offline
+    const loadFn = new Function(
+      'state', 'iptvMon', 'clearTimeout', 'destroyPrimaryIptvEngines', 'destroySecondaryIptvEngines',
+      'setIptvPrimaryStatus', 'showToast', 'el', 'resetIptvScreenMonitor', 'window',
+      `${loadSrc}
+return loadIptvStreamOnVideo;`
+    )(
+      mockState, { screen1: mon, screen2: { retryTimer: null, retrying: false, failed: false, loadToken: 1 } },
+      () => {}, () => { destroyCalls++; }, () => {},
+      (st, title, msg) => statusCalls.push({ st, title, msg }),
+      (msg, type) => toasts.push({ msg, type }),
+      {}, () => {}, {}
+    );
+    const fakeVideo = { pause() { throw new Error('Não deve iniciar pipeline de vídeo em modo offline'); } };
+    loadFn(fakeVideo, ch, true);
+    assert.strictEqual(destroyCalls, 1, 'loadIptvStreamOnVideo offline deve destruir motores ativos e sair imediatamente');
+    assert.strictEqual(mon.retrying, false);
+    assert.strictEqual(mon.failed, true);
+  });
+
+  await test('[164] Guarda permanente: 0 classes Tailwind de cor hardcoded em renderer/js/ E renderer/index.html', async () => {
+    const re = /\b(?:text|bg|border|from|to|via)-(?:amber|emerald|indigo|slate|rose|red|green|blue|purple|cyan|yellow|zinc|gray|neutral)-\d{2,3}(?:\/\d{1,3})?\b/g;
+    const violations = [];
+    const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    const hm = html.match(re);
+    if (hm && hm.length) violations.push(`renderer/index.html: ${hm.join(', ')}`);
+    const jsDir = path.join(root, 'renderer', 'js');
+    for (const f of fs.readdirSync(jsDir).sort()) {
+      if (!f.endsWith('.js')) continue;
+      const m = fs.readFileSync(path.join(jsDir, f), 'utf8').match(re);
+      if (m && m.length) violations.push(`renderer/js/${f}: ${m.join(', ')}`);
+    }
+    assert.deepStrictEqual(violations, [], `Classes Tailwind de cor hardcoded encontradas: ${violations.join(' | ')}`);
+  });
+
+  await test('[165] Guarda permanente de CSS: hexes fora de tokens.css <= 25 e renderer/index.html apenas com #000 (cinema-scope)', async () => {
+    const hexRe = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
+    const files = [
+      path.join(root, 'renderer', 'styles', 'views.css'),
+      path.join(root, 'renderer', 'styles', 'components.css'),
+      path.join(root, 'renderer', 'styles', 'base.css'),
+      path.join(root, 'renderer', 'index.html')
+    ];
+    let totalHex = 0;
+    for (const fp of files) {
+      const m = fs.readFileSync(fp, 'utf8').match(hexRe) || [];
+      totalHex += m.length;
+    }
+    assert.ok(totalHex <= 25, `Hexes fora de tokens.css devem ser <= 25 (atual: ${totalHex})`);
+
+    const htmlHexes = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8').match(hexRe) || [];
+    const nonBlack = htmlHexes.filter(h => h.toLowerCase() !== '#000' && h.toLowerCase() !== '#000000');
+    assert.deepStrictEqual(nonBlack, [], `renderer/index.html deve conter apenas #000/#000000 como hex literal (encontrados: ${nonBlack.join(', ')})`);
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

@@ -67,6 +67,16 @@
   --ms-font-display: 'Instrument Serif', Georgia, "Iowan Old Style", "Times New Roman", serif;
   --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
+  /* Cinema-Scope & Always-Dark Overlays */
+  --ms-on-dark-ink: #f5f4f0;
+  --ms-cinema-bg: #0b0c0f;
+  --ms-cinema-surface: #13151a;
+  --ms-cinema-surface-2: #14161c;
+  --ms-cinema-elevated: #1f222b;
+  --ms-cinema-hover: #2a2e3a;
+  --ms-cinema-inset: #0e1015;
+  --ms-cinema-deep: #0d0e12;
+
   /* Geometry */
   --ms-radius-xs: 4px;
   --ms-radius-sm: 8px;

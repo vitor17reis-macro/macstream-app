@@ -227,9 +227,7 @@ body.is-app #playModePills {
 .border-0 { border-width: 0; }
 .border-white\/5 { border-color: var(--ms-border); }
 .border-emerald-500\/35 { border-color: var(--ms-ok-border); }
-.bg-\[\#111726\] { background-color: var(--ms-surface-2); }
-.bg-\[\#0B0B0D\] { background-color: var(--ms-bg); }
-.bg-\[\#090d16\] { background-color: var(--ms-bg); }
+
 .bg-white\/\[0\.03\] { background-color: var(--ms-hover); }
 .bg-red-600 { background-color: var(--ms-accent); }
 .bg-amber-500\/15 { background-color: var(--ms-warn-soft); }

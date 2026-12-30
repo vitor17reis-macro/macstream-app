@@ -380,6 +380,40 @@
       async function fetchStreamsFor(item, season, episode) {
         const out = [];
         if (!item || !item.imdbId || !item.imdbId.startsWith('tt')) return out;
+        if (state && state.isOffline) {
+          const cacheItems = Array.isArray(state.episodeCacheItems) ? state.episodeCacheItems : [];
+          for (const ci of cacheItems) {
+            if (!ci || !ci.infoHash || !ci.imdbId || ci.imdbId !== item.imdbId) continue;
+            if (item.type === 'series') {
+              if (Number(ci.season) !== Number(season) || Number(ci.episode) !== Number(episode)) continue;
+            }
+            const h = String(ci.infoHash).toLowerCase();
+            const label = ci.name || ci.title || item.title || 'Cache Local';
+            out.push({
+              addon: 'Cache Local',
+              title: label,
+              filename: ci.name || '',
+              videoHash: '',
+              videoSize: ci.size || 0,
+              resolution: typeof detectResolution === 'function' ? detectResolution(label) : '1080p',
+              seeders: 999,
+              size: '',
+              codec: '',
+              isPack: false,
+              isExtendedCut: false,
+              speedScore: 1000,
+              audioTag: '',
+              hdr: '',
+              cached: true,
+              infoHash: h,
+              fileIdx: Number.isInteger(ci.fileIdx) ? ci.fileIdx : undefined,
+              sources: [],
+              magnetUri: typeof buildMagnet === 'function' ? buildMagnet(h, item.title, []) : `magnet:?xt=urn:btih:${h}`,
+              directUrl: ''
+            });
+          }
+          return out;
+        }
         const vid = item.type === 'series' ? `${item.imdbId}:${season}:${episode}` : item.imdbId;
         const addons = state.addons.filter(a => a.enabled !== false);
         await Promise.all(addons.map(async ad => {
@@ -439,6 +473,7 @@
       async function fetchPtSubtitleHintsForSelection(item, season, episode) {
         const empty = { hasPtPt: false, hasPtBr: false, ptCount: 0, releaseTags: new Set(), groupTokens: new Set() };
         if (!item || !item.imdbId || !item.imdbId.startsWith('tt')) return empty;
+        if (state && state.isOffline) return empty;
         const vid = item.type === 'series' ? `${item.imdbId}:${season || 1}:${episode || 1}` : item.imdbId;
         const E = window.macstreamApp && window.macstreamApp.engineUrl;
         const ctrl = new AbortController();

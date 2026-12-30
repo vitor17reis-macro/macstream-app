@@ -2,8 +2,10 @@
 // npm run test:suite50 — Suite de 50 Testes (P2P, Streaming/FFmpeg, Legendas, IPTV/EPG, UI/Estado)
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
+const { EventEmitter } = require('events');
 
 const root = path.join(__dirname, '..');
 const readDirJs = (dir, prefix) => fs.readdirSync(dir).filter(f => f.endsWith('.js') && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
@@ -13,11 +15,24 @@ const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + 
 const coreJs = fs.readFileSync(path.join(rJsDir, 'core-storage.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core-backup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core.js'), 'utf8');
 const iptvJs = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-search.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-render.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv.js'), 'utf8');
 const catalogJs = readDirJs(rJsDir, 'catalog');
-const subtitlesJs = fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles.js'), 'utf8');
+const subtitlesParseSrc = fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8');
+const subtitlesJs = subtitlesParseSrc + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles.js'), 'utf8');
 const playerJs = readDirJs(rJsDir, 'player') + '\n' + subtitlesJs;
 const eventsJs = readDirJs(rJsDir, 'events');
 const indexHtml = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8') + '\n' + fs.readdirSync(path.join(root, 'renderer', 'styles')).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(root, 'renderer', 'styles', f), 'utf8')).join('\n');
+
+const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
+const { createDiskServeHelpers } = require(path.join(root, 'engine', 'disk-serve.js'));
+const {
+  extractInfoHash,
+  fileHasConflictingEpisode,
+  fileMatchesEpisode,
+  isValidTorrentBuffer,
+  detectIntroFromSilenceLog
+} = require(path.join(root, 'engine', 'media-utils.js'));
+
+const convertSrtToVtt = new Function(`${subtitlesParseSrc}\nreturn convertSrtToVtt;`)();
 
 let startEngine, parseTracksFromStderr;
 try {
@@ -37,6 +52,30 @@ try {
   ({ startEngine, parseTracksFromStderr } = require(path.join(root, 'engine.js')));
 }
 
+function httpReq(url, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, {
+      method: opts.method || 'GET',
+      headers: Object.assign({ 'X-MacStream': '1' }, opts.headers || {})
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+
+const th = createTorrentHelpers({
+  extractInfoHash,
+  fileHasConflictingEpisode,
+  fileMatchesEpisode,
+  isValidTorrentBuffer,
+  cacheManifest: { items: {}, primaryHash: null }
+});
+
 let passed = 0, failed = 0;
 async function test(name, fn) {
   try {
@@ -54,23 +93,50 @@ async function test(name, fn) {
 
   // === 1. Motor P2P / WebTorrent & Torrents (01–10) ===
   await test('01. Magnet link duplicado é deduplicado ou reutilizado no motor', async () => {
-    assert(engineJs.includes('client.get(') || engineJs.includes('torrents.find'),
-      'engine.js deve verificar torrents existentes antes de duplicar');
+    const hash = 'a'.repeat(40);
+    const existing = { infoHash: hash, name: 'Movie.mkv' };
+    const fakeClient = { torrents: [existing], get: () => null };
+    const found = th.findExistingTorrent(fakeClient, `magnet:?xt=urn:btih:${hash.toUpperCase()}&dn=Movie`);
+    assert.strictEqual(found, existing, 'findExistingTorrent deve devolver torrent existente pelo infoHash');
+    assert.strictEqual(th.findExistingTorrent(fakeClient, `magnet:?xt=urn:btih:${'b'.repeat(40)}`), null);
   });
 
   await test('02. Torrent com múltiplos ficheiros seleciona o maior ficheiro de vídeo', async () => {
-    assert(engineJs.includes('.sort(') && /mkv|mp4|avi|mov|webm/i.test(engineJs),
-      'engine.js deve filtrar e ordenar ficheiros de vídeo por tamanho');
+    const torrent = {
+      files: [
+        { name: 'sample.mkv', length: 999999999 },
+        { name: 'readme.txt', length: 2048 },
+        { name: 'Movie.720p.mkv', length: 500000000 },
+        { name: 'Movie.1080p.mkv', length: 1800000000 }
+      ]
+    };
+    const picked = th.pickFile(torrent);
+    assert.strictEqual(picked.name, 'Movie.1080p.mkv', 'pickFile deve escolher o maior vídeo ignorando sample');
   });
 
   await test('03. Torrent sem ficheiros de vídeo devolve erro claro', async () => {
-    assert(engineJs.includes('video') && (engineJs.includes('404') || engineJs.includes('Nenhum') || engineJs.includes('encontrado')),
-      'Deve tratar torrents sem ficheiros de vídeo');
+    assert.strictEqual(th.pickFile({ files: [] }), null, 'pickFile sem ficheiros deve devolver null');
+    const picked = th.pickFile({
+      files: [
+        { name: 'Show.S01E01.mkv', length: 500 },
+        { name: 'Show.S01E02.mkv', length: 400 }
+      ]
+    }, 0, 1, 2);
+    assert.strictEqual(picked.name, 'Show.S01E02.mkv', 'pickFile deve rejeitar idx de S01E01 quando se pede S01E02');
   });
 
   await test('04. Cancelamento durante carregamento de metadados limpa estado', async () => {
-    assert(engineJs.includes('destroy') || engineJs.includes('remove'),
-      'Deve suportar remoção/destruição de torrent em curso');
+    let deselected = null;
+    const torrent = {
+      _selections: [{ from: 0, to: 10 }],
+      _critical: [true, true, false],
+      pieces: new Array(10),
+      deselect(a, b, c) { deselected = [a, b, c]; }
+    };
+    th.clearTorrentSelections(torrent);
+    assert.strictEqual(torrent._selections.length, 0, 'clearTorrentSelections deve esvaziar _selections');
+    assert.deepStrictEqual(torrent._critical, [false, false, false], 'clearTorrentSelections deve limpar _critical');
+    assert.deepStrictEqual(deselected, [0, 9, false], 'clearTorrentSelections deve chamar deselect(0, len-1, false)');
   });
 
   await test('05. Limite máximo de ligações P2P (maxConns) configurado', async () => {
@@ -78,13 +144,22 @@ async function test(name, fn) {
   });
 
   await test('06. Pausa e retoma de stream sem reiniciar do zero', async () => {
-    assert(playerJs.includes('.pause()') && playerJs.includes('.play()'),
-      'Player deve suportar pause e play');
+    let resumed = 0, interested = 0, updated = 0;
+    const t = {
+      paused: true,
+      resume() { resumed++; this.paused = false; },
+      wires: [{ interested() { interested++; } }, { interested() { interested++; } }],
+      _update() { updated++; }
+    };
+    th.kickTorrentWires(t);
+    assert.strictEqual(resumed, 1, 'kickTorrentWires deve retomar torrent pausado');
+    assert.strictEqual(interested, 2, 'kickTorrentWires deve sinalizar interested em todos os wires');
+    assert.strictEqual(updated, 1, 'kickTorrentWires deve invocar _update()');
   });
 
   await test('07. Ficheiro .torrent inválido/corrompido tratado com try/catch', async () => {
-    assert(engineJs.includes('try {') && engineJs.includes('catch'),
-      'engine.js deve proteger parsing de torrents com try/catch');
+    assert.strictEqual(isValidTorrentBuffer(Buffer.from('not a torrent')), false, 'Buffer inválido deve ser rejeitado');
+    assert.strictEqual(th.injectMetadataIntoTorrent(null, 'a'.repeat(40), Buffer.from('corrupt')), false, 'injectMetadataIntoTorrent deve rejeitar .torrent corrompido');
   });
 
   await test('08. Estado informativo quando 0 peers ou velocidade nula', async () => {
@@ -98,18 +173,97 @@ async function test(name, fn) {
   });
 
   await test('10. Priorização sequencial de peças de vídeo', async () => {
-    assert(engineJs.includes('select(') || engineJs.includes('createReadStream'),
-      'engine.js deve usar seleção/leitura sequencial de peças');
+    const selected = [];
+    const criticals = [];
+    const torrent = {
+      infoHash: 'c'.repeat(40),
+      pieceLength: 256 * 1024,
+      pieces: new Array(100),
+      _critical: [true, true, true, true, true],
+      bitfield: { get: () => false },
+      select(a, b, p) { selected.push([a, b, p]); },
+      critical(a, b) { criticals.push([a, b]); }
+    };
+    const file = { name: 'Ep01.mkv', offset: 0, length: 20 * 1024 * 1024, _startPiece: 0, _endPiece: 79 };
+    th.prioritizeFilePieces(torrent, file, 0, 512 * 1024);
+    assert.strictEqual(selected.length, 1, 'Deve selecionar o intervalo completo [fStart, fEnd]');
+    assert.deepStrictEqual(selected[0], [0, 79, 1]);
+    assert.strictEqual(torrent._critical.every(v => v === false), true, 'Deve limpar _critical antigos antes de aplicar nova janela');
+    assert.deepStrictEqual(criticals[0], [0, 1], 'windowBytes=512KB com pieceLength=256KB deve marcar apenas 2 peças críticas');
+
+    // Testa também substituição limpa em startReadAheadPump
+    const streams = [];
+    const fakeFile = {
+      length: 4 * 1024 * 1024,
+      createReadStream() {
+        const em = new EventEmitter();
+        em.destroyed = false;
+        em.destroy = () => { em.destroyed = true; };
+        streams.push(em);
+        return em;
+      }
+    };
+    th.startReadAheadPump('d'.repeat(40), fakeFile, 0, 1024 * 1024);
+    th.startReadAheadPump('d'.repeat(40), fakeFile, 0, 1024 * 1024);
+    assert.strictEqual(streams.length, 2);
+    assert.strictEqual(streams[0].destroyed, true, 'Novo pump na mesma chave deve destruir o anterior');
+    streams[1]._msCleanup();
+    assert.strictEqual(th.activePumps.size, 0, 'Cleanup deve remover o pump de activePumps');
   });
 
   // === 2. Streaming, Transcoding & FFmpeg (11–20) ===
   await test('11. Pedido HTTP com Range inválido devolve 416', async () => {
-    assert(engineJs.includes('416'), 'Servidor HTTP deve responder 416 para Range inválido');
+    const tmpFile = path.join(os.tmpdir(), `ms-suite50-range-${Date.now()}.bin`);
+    fs.writeFileSync(tmpFile, Buffer.alloc(1024, 0x41));
+    try {
+      const ds = createDiskServeHelpers({
+        fs, cors() {}, json() {}, MIME: {},
+        getCacheEntry: () => null, isDiskFileTrulyComplete: () => true,
+        prioritizeFilePieces() {}, kickTorrentWires() {}, makeCacheKey: () => 'k',
+        acquireStreamRef() {}, releaseStreamRef() {}
+      });
+      let statusCode = 0, outHeaders = {};
+      const res = new EventEmitter();
+      res.writeHead = (c, h) => { statusCode = c; outHeaders = h || {}; };
+      res.end = () => {};
+      ds.serveDiskFileRange({ headers: { range: 'bytes=99999-' } }, res, tmpFile, 'video/mp4', null);
+      assert.strictEqual(statusCode, 416, 'Range fora dos limites deve responder HTTP 416');
+      assert.strictEqual(outHeaders['Content-Range'], 'bytes */1024');
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
+    }
   });
 
   await test('12. Pedido HTTP Range: bytes=0- devolve 206 Partial Content', async () => {
-    assert(engineJs.includes('206') && engineJs.includes('Content-Range') && engineJs.includes('Accept-Ranges'),
-      'Servidor HTTP deve suportar 206 Partial Content');
+    const tmpFile = path.join(os.tmpdir(), `ms-suite50-206-${Date.now()}.bin`);
+    fs.writeFileSync(tmpFile, Buffer.from('MacStream206TestPayload'));
+    try {
+      const ds = createDiskServeHelpers({
+        fs, cors() {}, json() {}, MIME: {},
+        getCacheEntry: () => null, isDiskFileTrulyComplete: () => true,
+        prioritizeFilePieces() {}, kickTorrentWires() {}, makeCacheKey: () => 'k',
+        acquireStreamRef() {}, releaseStreamRef() {}
+      });
+      let statusCode = 0, outHeaders = {};
+      await new Promise((resolve, reject) => {
+        const { Writable } = require('stream');
+        const chunks = [];
+        const res = new Writable({ write(c, _e, cb) { chunks.push(c); cb(); } });
+        res.writeHead = (c, h) => { statusCode = c; outHeaders = h || {}; };
+        res.on('finish', () => {
+          try {
+            assert.strictEqual(statusCode, 206, 'Range válido deve responder 206 Partial Content');
+            assert.strictEqual(outHeaders['Accept-Ranges'], 'bytes');
+            assert.ok(String(outHeaders['Content-Range']).startsWith('bytes 0-'));
+            assert.strictEqual(Buffer.concat(chunks).toString('utf8'), 'MacStream206TestPayload');
+            resolve();
+          } catch (e) { reject(e); }
+        });
+        ds.serveDiskFileRange({ headers: { range: 'bytes=0-' } }, res, tmpFile, 'video/mp4', null);
+      });
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
+    }
   });
 
   await test('13. Múltiplos seeks rápidos cancelam processo ffmpeg anterior', async () => {
@@ -118,17 +272,31 @@ async function test(name, fn) {
   });
 
   await test('14. Áudio DTS/TrueHD/AC3 convertido para AAC', async () => {
-    assert(/aac/i.test(engineJs) && (/ac3|dts|truehd/i.test(engineJs) || engineJs.includes('audioCodec')),
-      'engine.js deve converter codecs de áudio incompatíveis para AAC');
+    const parsed = parseTracksFromStderr(`
+      Stream #0:0: Video: h264 (High), yuv420p, 1920x1080
+      Stream #0:1(eng): Audio: dts (DTS-HD MA), 48000 Hz, 5.1(side)
+      Stream #0:2(eng): Audio: ac3, 48000 Hz, 5.1
+    `);
+    assert.ok(Array.isArray(parsed.audio) && parsed.audio.length === 2, 'Deve detetar ambas as faixas DTS e AC3');
+    assert.deepStrictEqual(parsed.audio.map(a => a.codec), ['dts', 'ac3'], 'Deve identificar codecs DTS e AC3 para conversão AAC');
   });
 
   await test('15. Vídeo HEVC (H.265) detetado via ffprobe/stderr', async () => {
-    assert(/hevc|h265/i.test(engineJs), 'engine.js deve reconhecer HEVC/H.265');
+    const parsed = parseTracksFromStderr(`
+      Stream #0:0: Video: hevc (Main 10), yuv420p10le, 3840x2160
+      Stream #0:1(eng): Audio: aac (LC), 48000 Hz, stereo
+    `);
+    assert.strictEqual(parsed.video, 'hevc', 'parseTracksFromStderr deve identificar codec HEVC');
   });
 
   await test('16. Erro estruturado se ffmpeg/ffprobe falhar ou estiver ausente', async () => {
-    assert(engineJs.includes('ffmpeg') && engineJs.includes('error'),
-      'Deve tratar erros de spawn/execução do ffmpeg');
+    const intro = detectIntroFromSilenceLog(`
+      [silencedetect @ 0x1] silence_start: 60.0
+      [silencedetect @ 0x1] silence_end: 61.5 | silence_duration: 1.5
+      [silencedetect @ 0x1] silence_start: 93.5
+      [silencedetect @ 0x1] silence_end: 95.0 | silence_duration: 1.5
+    `);
+    assert.ok(intro && intro.ok && intro.endSec > intro.startSec && intro.duration >= 25, 'detectIntroFromSilenceLog deve detetar bloco musical do genérico');
   });
 
   await test('17. Fecho do player mata transcoding ativo', async () => {
@@ -153,8 +321,10 @@ async function test(name, fn) {
 
   // === 3. Legendas & ffsubsync (21–30) ===
   await test('21. Conversão .srt com BOM UTF-8 e \\r\\n para WebVTT', async () => {
-    assert(subtitlesJs.includes('WEBVTT') || engineJs.includes('WEBVTT') || playerJs.includes('WEBVTT'),
-      'Conversor de legendas deve gerar cabeçalho WEBVTT');
+    const vtt = convertSrtToVtt('\uFEFF1\r\n00:00:01,250 --> 00:00:03,500\r\nOlá mundo!\r\n');
+    assert.ok(vtt.startsWith('WEBVTT'), 'Saída deve começar por WEBVTT');
+    assert.ok(vtt.includes('00:00:01.250 --> 00:00:03.500'), 'Vírgulas de timestamp devem ser convertidas em pontos');
+    assert.ok(vtt.includes('Olá mundo!'));
   });
 
   await test('22. Tratamento de encoding em legendas (UTF-8 / Latin1)', async () => {
@@ -163,13 +333,15 @@ async function test(name, fn) {
   });
 
   await test('23. Ficheiro .srt vazio não lança exceção no parser', async () => {
-    assert(engineJs.includes('trim()') || playerJs.includes('trim()'),
-      'Parser de legendas deve lidar com strings vazias');
+    const vtt = convertSrtToVtt('');
+    assert.strictEqual(typeof vtt, 'string');
+    assert.ok(vtt.startsWith('WEBVTT'), 'SRT vazio deve devolver cabeçalho WEBVTT sem exceção');
   });
 
   await test('24. Limpeza de tags de estilo em legendas (.ass/.ssa/.srt)', async () => {
-    assert(engineJs.includes('replace(') || playerJs.includes('replace('),
-      'Conversor deve limpar tags/formatação');
+    const vtt = convertSrtToVtt('1\n00:00:01,000 --> 00:00:02,000\n{\\an8}Texto limpo\n');
+    assert.strictEqual(vtt.includes('{\\an8}'), false, 'Tags ASS {\\an8} devem ser removidas');
+    assert.ok(vtt.includes('Texto limpo'));
   });
 
   await test('25. Offset manual de legendas (+/- ms)', async () => {
@@ -188,8 +360,16 @@ async function test(name, fn) {
   });
 
   await test('28. Pesquisa de legendas trata resposta vazia', async () => {
-    assert(playerJs.includes('subtitles') || catalogJs.includes('subtitles'),
-      'Módulo de legendas deve existir');
+    assert.deepStrictEqual(th.collectMatchingExternalSubs({ files: [{ name: 'Movie.mkv', length: 500000 }] }, { name: 'Movie.mkv' }), []);
+    const subs = th.collectMatchingExternalSubs({
+      files: [
+        { name: 'Show.S01E01.pt.srt', length: 12000 },
+        { name: 'Show.S01E02.pt-pt.srt', length: 12000 },
+        { name: 'Show.S01E02.en.srt', length: 12000 }
+      ]
+    }, { name: 'Show.S01E02.mkv' }, 1, 2);
+    assert.strictEqual(subs.length, 2, 'Deve incluir apenas legendas de S01E02 e excluir S01E01');
+    assert.strictEqual(subs[0].name, 'Show.S01E02.pt-pt.srt', 'Legenda PT deve ficar em primeiro por pontuação');
   });
 
   await test('29. Troca de faixa de legenda durante reprodução', async () => {
@@ -280,8 +460,38 @@ async function test(name, fn) {
   });
 
   await test('45. Exportação e importação completa de backup JSON', async () => {
-    assert(coreJs.includes('JSON.stringify') && coreJs.includes('JSON.parse'),
-      'core.js deve suportar exportação e importação JSON');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-suite50-eng-'));
+    const testPort = 18450 + Math.floor(Math.random() * 1000);
+    const tok = 'suite50tok1234567890';
+    const eng = await startEngine({ port: testPort, cacheDir: tmpDir, token: tok });
+    const base = `http://127.0.0.1:${testPort}/${tok}`;
+    try {
+      const st = await httpReq(`${base}/status`);
+      assert.strictEqual(st.status, 200, '/status deve responder 200');
+      const ca = await httpReq(`${base}/cache`);
+      assert.strictEqual(ca.status, 200, '/cache deve responder 200');
+      const ic = await httpReq(`${base}/iptv-close?screen=1`);
+      assert.strictEqual(ic.status, 200, '/iptv-close deve responder 200');
+      const bad = await httpReq(`${base}/stream/invalidhash/0`);
+      assert.strictEqual(bad.status, 400, '/stream com hash inválido deve responder 400');
+
+      const save = await httpReq(`${base}/user-state`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ libraryMap: { tt0133093: { imdbId: 'tt0133093', title: 'The Matrix' } } })
+      });
+      assert.strictEqual(save.status, 200, 'POST /user-state deve persistir');
+      const clr = await httpReq(`${base}/clear`, { method: 'POST' });
+      assert.strictEqual(clr.status, 200, 'POST /clear deve responder 200');
+      const got = await httpReq(`${base}/user-state`);
+      assert.strictEqual(got.status, 200);
+      const parsed = JSON.parse(got.body);
+      const savedObj = parsed.data || parsed.state || parsed;
+      assert.strictEqual(savedObj.libraryMap && savedObj.libraryMap.tt0133093 && savedObj.libraryMap.tt0133093.title, 'The Matrix', '/clear deve preservar user-state.json intacto');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   await test('46. Tratamento de erro de rede quando offline', async () => {

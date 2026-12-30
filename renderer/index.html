@@ -1028,7 +1028,7 @@
         </div>
 
         <!-- Box shown when Local Python P2P Engine (127.0.0.1:8888) is not yet running -->
-        <div id="localEngineMissingCard" class="hidden w-full max-w-xl p-4 rounded-2xl bg-[#131825] border ms-border-warn text-left space-y-3 shadow-2xl">
+        <div id="localEngineMissingCard" class="hidden w-full max-w-xl p-4 rounded-2xl ms-cinema-surface border ms-border-warn text-left space-y-3 shadow-2xl">
           <p id="engineHelpText" class="text-xs ms-text-ink leading-relaxed"></p>
           <div class="flex flex-wrap items-center gap-2">
             <button id="helpRetryBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">↻ Tentar outra vez</button>
@@ -1054,8 +1054,8 @@
       </div>
 
       <!-- Painel: escolher qualquer episódio sem sair do player (FORA da zona drag do topo!) -->
-      <div id="playerEpisodesPanel" class="hidden absolute right-0 bottom-0 w-96 max-w-full bg-[#0b0f19] border-l border-white/15 flex flex-col" style="top:56px;z-index:60;-webkit-app-region:no-drag">
-        <div class="p-3 flex items-center justify-between gap-2 border-b border-white/10 bg-[#111726]" style="-webkit-app-region:no-drag">
+      <div id="playerEpisodesPanel" class="hidden absolute right-0 bottom-0 w-96 max-w-full ms-cinema-bg border-l border-white/15 flex flex-col" style="top:56px;z-index:60;-webkit-app-region:no-drag">
+        <div class="p-3 flex items-center justify-between gap-2 border-b border-white/10 ms-cinema-surface-2" style="-webkit-app-region:no-drag">
           <select id="playerEpSeasonSelect" class="flex-1 ms-select rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer" style="-webkit-app-region:no-drag"></select>
           <button id="playerEpCloseBtn" type="button" class="px-3 py-1.5 rounded-lg ms-btn-danger border text-xs font-bold cursor-pointer" style="-webkit-app-region:no-drag" title="Fechar lista de episódios (ESC)">✕ Fechar</button>
         </div>
@@ -1097,7 +1097,7 @@
             <div id="playerPlayedBar" class="ms-seek-played absolute left-0 pointer-events-none" style="width:0"></div>
             <div id="playerCacheMapBar" title="Verde = Guardado em Cache no disco | Âmbar = A descarregar"></div>
             <input id="playerSeekInput" type="range" min="0" max="1000" value="0" class="seek-range relative w-full" />
-            <div id="playerSeekTip" class="hidden absolute -top-8 px-2 py-0.5 bg-[#0B0B0D] border border-white/20 text-[11px] font-mono text-white pointer-events-none whitespace-nowrap" style="transform:translateX(-50%)">00:00</div>
+            <div id="playerSeekTip" class="hidden absolute -top-8 px-2 py-0.5 ms-cinema-bg border border-white/20 text-[11px] font-mono text-white pointer-events-none whitespace-nowrap" style="transform:translateX(-50%)">00:00</div>
           </div>
           <span id="playerDurationTime" class="ms-text-muted w-14 font-semibold tracking-wider">00:00</span>
         </div>

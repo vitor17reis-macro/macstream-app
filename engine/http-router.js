@@ -913,7 +913,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           if (st.isFile() && st.size > 0) {
             return serveDiskFileRange(req, res, resolved, 'video/mp4', makeCacheKey(h, idx));
           }
-        } catch (_) {}
+        } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[http-router] statSync remux falhou:', e.message || e); }
       }
       const found = findFile(h, idx);
       if (found) {

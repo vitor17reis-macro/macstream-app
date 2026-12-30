@@ -261,6 +261,10 @@
 .ms-border-accent { border-color: var(--ms-accent-border); }
 .ms-border-warn { border-color: var(--ms-warn-border); }
 .ms-focus-accent:focus { border-color: var(--ms-accent); }
+.ms-bg { background-color: var(--ms-bg); }
+.ms-cinema-bg { background: var(--ms-cinema-bg); }
+.ms-cinema-surface { background: var(--ms-cinema-surface); }
+.ms-cinema-surface-2 { background: var(--ms-cinema-surface-2); }
 
 /* --- Form Inputs & Selects --- */
 .ms-input,
@@ -447,7 +451,7 @@
   border-radius: 6px;
   background: rgba(11, 12, 15, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f5f4f0;
+  color: var(--ms-on-dark-ink);
   font-size: 10px;
   line-height: 1.25;
   font-weight: 600;
@@ -510,7 +514,7 @@
   border-radius: 6px;
   background: rgba(18, 20, 26, 0.90);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #f5f4f0;
+  color: var(--ms-on-dark-ink);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
@@ -598,7 +602,7 @@
   height: 132px;
   position: relative;
   overflow: hidden;
-  background: #0e1015;
+  background: var(--ms-cinema-inset);
 }
 .ms-cw-thumb img {
   width: 100%;
@@ -893,7 +897,7 @@
 .ms-trailer-panel {
   width: 100%;
   max-width: 960px;
-  background: #0b0c0f;
+  background: var(--ms-cinema-bg);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-top: 2px solid var(--ms-accent);
   border-radius: var(--ms-radius-lg);
@@ -907,14 +911,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  background: #0b0c0f;
+  background: var(--ms-cinema-bg);
 }
 .ms-trailer-close {
   padding: 5px 10px;
   border-radius: var(--ms-radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.08);
-  color: #f5f4f0;
+  color: var(--ms-on-dark-ink);
   font-family: var(--ms-font-mono);
   font-size: 11px;
   cursor: pointer;
@@ -934,7 +938,7 @@
   border-radius: var(--ms-radius-sm);
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.08);
-  color: #f5f4f0;
+  color: var(--ms-on-dark-ink);
   font-family: var(--ms-font-mono);
   font-size: 10px;
   font-weight: 600;

@@ -1,6 +1,7 @@
 'use strict';
 const { createMediaProbeHelpers } = require("./engine/media-probe");
 const { createTorrentLifecycle } = require("./engine/torrent-lifecycle");
+const { createTorrentHelpers } = require("./engine/torrent-helpers");
 const { createHttpRouter } = require("./engine/http-router");
 const { createAudioProbeHelpers } = require("./engine/audio-probe");
 const { createVadProbeHelpers } = require("./engine/vad-probe");
@@ -143,7 +144,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   function getTorrentDir(hash) {
     if (!hash || !/^[a-f0-9]{40}$/i.test(hash)) return DL_DIR;
     const d = path.join(DL_DIR, hash.toLowerCase());
-    try { fs.mkdirSync(d, { recursive: true }); } catch (e) {}
+    try { fs.mkdirSync(d, { recursive: true }); } catch (e) { if (e && e.code !== 'EEXIST') console.warn('[cache] mkdirSync falhou:', e.message || e); }
     return d;
   }
 
@@ -379,7 +380,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           try {
             const st = fs.statSync(path.join(DL_DIR, ent));
             if (now - st.mtimeMs > 5 * 60 * 1000) fs.rmSync(path.join(DL_DIR, ent), { force: true });
-          } catch (e) {}
+          } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover tmp órfão:', e.message || e); }
           continue;
         }
         const hashMatch = ent.match(/^([a-f0-9]{40})/i);
@@ -393,7 +394,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       console.warn('[cache] erro em pruneOrphanCacheFiles:', e && e.message ? e.message : e);
     }
   }
-  setTimeout(() => { try { pruneOrphanCacheFiles(); } catch (e) {} }, 3500).unref();
+  setTimeout(() => { try { pruneOrphanCacheFiles(); } catch (e) { console.warn('[cache] erro diferido em pruneOrphanCacheFiles:', e && e.message ? e.message : e); } }, 3500).unref();
 
   let startupRemuxTimer = null;
   if (!isAnyTestDir && ffmpegPath) {
@@ -510,7 +511,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           saveCacheManifest();
           return;
         }
-      } catch (e) {}
+      } catch (e) { console.warn('[remux] erro ao verificar faixas mp4:', e && e.message ? e.message : e); }
     }
     // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora (só remuxa preload quando o primário já terminou)
     const primEntryForRemux = cacheManifest.primaryKey ? cacheManifest.items[cacheManifest.primaryKey] : null;
@@ -540,7 +541,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     entry.remuxing = true;
     saveCacheManifest();
     const tmpPath = mp4Path + '.tmp';
-    try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
+    try { fs.rmSync(tmpPath, { force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[remux] falha ao limpar tmp:', e.message || e); }
 
     const remuxOpts = arguments[4] || {};
     const liveFfmpegActive = hasActiveLiveFfmpeg();
@@ -594,12 +595,12 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           }
         } catch (e) {
           console.warn('[remux] erro ao mover ficheiro:', e && e.message ? e.message : e);
-          try { fs.rmSync(tmpPath, { force: true }); } catch (_) {}
+          try { fs.rmSync(tmpPath, { force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[remux] falha ao limpar tmp:', e.message || e); }
           if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
         }
       } else {
         if (code !== 0) console.error('[remux] falhou:', code, remuxErrTail.trim());
-        try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
+        try { fs.rmSync(tmpPath, { force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[remux] falha ao limpar tmp:', e.message || e); }
         if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
         if (shouldFallbackFromAacAt(code, aacEnc, remuxErrTail) && curEntry && fs.existsSync(localPath)) {
           _cachedAacEncoder = 'aac';
@@ -611,7 +612,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     p.on('error', (err) => {
       console.warn('[remux] erro ao lançar ffmpeg:', err && err.message ? err.message : err);
       remuxProcs.delete(key);
-      try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
+      try { fs.rmSync(tmpPath, { force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[remux] falha ao limpar tmp:', e.message || e); }
       const curEntry = getCacheEntry(h, fIdx);
       if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
     });
@@ -737,14 +738,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       try {
         const tDir = path.join(DL_DIR, h);
         if (fs.existsSync(tDir)) removePath(tDir, true);
-      } catch (e) {}
+      } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover pasta do torrent:', e.message || e); }
       try {
         for (const f of fs.readdirSync(DL_DIR)) {
           if (f.toLowerCase().startsWith(h + '_')) {
             removePath(path.join(DL_DIR, f), false);
           }
         }
-      } catch (e) {}
+      } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao limpar ficheiros residuais:', e.message || e); }
       if (cacheManifest.primaryHash === h) {
         cacheManifest.primaryHash = null;
         cacheManifest.primaryKey = null;
@@ -761,7 +762,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (fs.existsSync(tDir) && fs.readdirSync(tDir).length === 0) {
           fs.rmdirSync(tDir);
         }
-      } catch (_) {}
+      } catch (e) { if (e && e.code !== 'ENOENT' && e.code !== 'ENOTEMPTY') console.warn('[cache] falha em rmdirSync:', e.message || e); }
     }
     invalidateDirSizeCache();
     invalidateLocalPathCache(h);
@@ -862,7 +863,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
               walkAndPrune(full);
               try {
                 if (fs.readdirSync(full).length === 0) fs.rmdirSync(full);
-              } catch (e) {}
+              } catch (e) { if (e && e.code !== 'ENOENT' && e.code !== 'ENOTEMPTY') console.warn('[cache] falha ao remover diretório vazio:', e.message || e); }
             } else if (/\.(mp4|mkv|avi|mov|webm|m4v|ts)$/i.test(ent.name) && !keepSet.has(full)) {
               try { fs.rmSync(full, { force: true }); removed++; } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover ficheiro órfão:', ent.name, e.message || e); }
             }
@@ -932,7 +933,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
               try {
                 const rest = await fs.promises.readdir(full);
                 if (rest.length === 0) await fs.promises.rmdir(full);
-              } catch (e) {}
+              } catch (e) { if (e && e.code !== 'ENOENT' && e.code !== 'ENOTEMPTY') console.warn('[cache] falha em rmdir assíncrono:', e.message || e); }
             } else if (/\.(mp4|mkv|avi|mov|webm|m4v|ts)$/i.test(ent.name) && !keepSet.has(full)) {
               try { await fs.promises.rm(full, { force: true }); removed++; } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] falha ao remover ficheiro órfão:', ent.name, e.message || e); }
             }
@@ -992,7 +993,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             const st = fs.statSync(it.localPath);
             b = st.blocks ? Math.min(st.size, st.blocks * 512) : st.size;
           }
-        } catch (_) {}
+        } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] statSync localPath falhou:', e.message || e); }
       }
       if (!b) b = it.length || 0;
       if (it.remuxMp4Path && it.remuxMp4Path !== it.localPath) {
@@ -1001,7 +1002,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             const rst = fs.statSync(it.remuxMp4Path);
             b += rst.blocks ? Math.min(rst.size, rst.blocks * 512) : rst.size;
           }
-        } catch (_) {}
+        } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] statSync remuxMp4Path falhou:', e.message || e); }
       }
       return b;
     };
@@ -1089,227 +1090,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     res.end(JSON.stringify(obj));
   }
 
-  function pickFile(torrent, idx, season, episode) {
-    const vids = torrent.files.filter(f => VIDEO_RE.test(f.name) && !/\bsample\b/i.test(f.name));
-    const allVids = vids.length ? vids : torrent.files.filter(f => VIDEO_RE.test(f.name));
-    const pool = allVids.length ? allVids : torrent.files;
-
-    // Se temos temporada e episódio pedidos num torrent com vários ficheiros, valida se idx corresponde ao episódio certo!
-    if (Number.isInteger(season) && Number.isInteger(episode) && pool.length > 1) {
-      if (Number.isInteger(idx) && torrent.files[idx] && VIDEO_RE.test(torrent.files[idx].name)) {
-        const cand = torrent.files[idx];
-        if (!fileHasConflictingEpisode(cand.path || cand.name, season, episode)) {
-          return cand;
-        }
-      }
-      const matchEp = pool.find(f => fileMatchesEpisode(f.path || f.name, season, episode));
-      if (matchEp) return matchEp;
-    }
-
-    if (Number.isInteger(idx) && torrent.files[idx] && VIDEO_RE.test(torrent.files[idx].name)) {
-      return torrent.files[idx];
-    }
-    return pool.reduce((a, b) => (a.length > b.length ? a : b), pool[0]);
-  }
-
-  function collectMatchingExternalSubs(torrent, videoFile, season, episode) {
-    if (!torrent || !Array.isArray(torrent.files)) return [];
-    const vidStem = videoFile ? path.basename(videoFile.name, path.extname(videoFile.name)).toLowerCase() : '';
-    const candidates = [];
-    torrent.files.forEach((f, i) => {
-      if (!SUB_FILE_RE.test(f.name) || f.length <= 50 || f.length >= 2 * 1024 * 1024) return;
-      const fullRef = f.path || f.name;
-      // NUNCA carrega legendas de outros episódios (ex: S01E01.srt quando se vê S01E02)
-      if (Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(fullRef, season, episode)) {
-        return;
-      }
-      let score = 0;
-      if (Number.isInteger(season) && Number.isInteger(episode) && fileMatchesEpisode(fullRef, season, episode)) score += 10;
-      if (vidStem && f.name.toLowerCase().includes(vidStem)) score += 8;
-      if (/por|portug|pt[-_.]?(?:pt|br)|pob/i.test(fullRef)) score += 5;
-      candidates.push({ fileIdx: i, name: f.name, length: f.length, score });
-    });
-    candidates.sort((a, b) => b.score - a.score);
-    return candidates.map(({ fileIdx, name, length }) => ({ fileIdx, name, length }));
-  }
-
-  function clearTorrentSelections(torrent) {
-    if (!torrent) return;
-    if (Array.isArray(torrent._selections)) torrent._selections.length = 0;
-    if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
-    try { torrent.deselect(0, torrent.pieces.length - 1, false); } catch (e) {}
-  }
-
-  function prioritizeFilePieces(torrent, file, byteOffset = 0, windowBytes = 16 * 1024 * 1024) {
-    if (!torrent || !file || !torrent.pieces) return;
-    try {
-      const per = torrent.pieceLength || 262144;
-      const fStart = Number.isInteger(file._startPiece) ? file._startPiece : Math.floor((file.offset || 0) / per);
-      const fEnd = Number.isInteger(file._endPiece) ? file._endPiece : Math.floor(((file.offset || 0) + file.length - 1) / per);
-      const pCur = Math.max(fStart, Math.min(fEnd, Math.floor(((file.offset || 0) + Math.max(0, byteOffset)) / per)));
-      torrent._activeReadOffset = Math.max(0, byteOffset);
-
-      let firstMissing = pCur;
-      while (firstMissing <= fEnd && torrent.bitfield && torrent.bitfield.get(firstMissing)) {
-        firstMissing++;
-      }
-      if (firstMissing > fEnd) return;
-
-      // Regra única: o episódio inteiro fica selecionado (todos os peers trabalham em paralelo)
-      // e as peças junto ao cursor de leitura são marcadas como críticas (pedidas primeiro).
-      const isPrimary = !cacheManifest.primaryHash || (torrent.infoHash && torrent.infoHash.toLowerCase() === cacheManifest.primaryHash);
-      const rangeKey = `${fStart}:${fEnd}`;
-      if (torrent._fullFileSelectedKey !== rangeKey) {
-        torrent._fullFileSelectedKey = rangeKey;
-        try { torrent.select(fStart, fEnd, isPrimary ? 1 : 0, false); } catch (e) {}
-      }
-
-      if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
-      const effectiveWindow = Math.max(512 * 1024, Number(windowBytes) || 16 * 1024 * 1024);
-      const critCount = Math.max(2, Math.min(24, Math.ceil(effectiveWindow / per)));
-      try { torrent.critical(firstMissing, Math.min(fEnd, firstMissing + critCount - 1)); } catch (e) {}
-      if (byteOffset === 0 && /\.(mp4|m4v|mov)$/i.test(file.name || '')) {
-        try { torrent.critical(Math.max(fStart, fEnd - 1), fEnd); } catch (e) {}
-      }
-
-      // Avança automaticamente a cabeça prioritária (sem desselecionar o resto do episódio!)
-      if (isPrimary && !torrent._msSlidingHooked) {
-        torrent._msSlidingHooked = true;
-        let lastSlideAt = 0;
-        torrent.on('download', () => {
-          const now = Date.now();
-          if (now - lastSlideAt < 400) return;
-          lastSlideAt = now;
-          const activeFile = torrent.files && torrent.files[torrent._selectedFileIdx || 0];
-          if (activeFile) prioritizeFilePieces(torrent, activeFile, torrent._activeReadOffset || 0, 16 * 1024 * 1024);
-        });
-      }
-    } catch (e) {}
-  }
-
-  const activePumps = new Map();
-  function startReadAheadPump(infoHash, file, startByte = 0, spanBytes = 16 * 1024 * 1024) {
-    if (!file) return;
-    const pumpKey = `${infoHash}:${startByte > 0 ? 'seek' : 'head'}`;
-    if (activePumps.has(pumpKey)) {
-      const prev = activePumps.get(pumpKey);
-      try {
-        if (prev && typeof prev._msCleanup === 'function') prev._msCleanup();
-        else if (prev) prev.destroy();
-      } catch (e) {}
-      activePumps.delete(pumpKey);
-    }
-    try {
-      const sByte = Math.max(0, Math.min(file.length - 1, startByte));
-      const endByte = Math.min(file.length - 1, sByte + spanBytes);
-      if (endByte <= sByte) return;
-      const sHead = file.createReadStream({ start: sByte, end: endByte });
-      let cleaned = false;
-      let to = null;
-      const clean = () => {
-        if (cleaned) return;
-        cleaned = true;
-        if (to) { clearTimeout(to); to = null; }
-        if (activePumps.get(pumpKey) === sHead) activePumps.delete(pumpKey);
-        try { sHead.destroy(); } catch (e) {}
-      };
-      sHead._msCleanup = clean;
-      activePumps.set(pumpKey, sHead);
-      sHead.on('data', () => {});
-      sHead.on('end', clean);
-      sHead.on('error', clean);
-      to = setTimeout(clean, 30000);
-      if (typeof to.unref === 'function') to.unref();
-    } catch (e) {
-      console.warn('[engine] falha em startReadAheadPump:', e && e.message ? e.message : e);
-    }
-  }
-
-  function findExistingTorrent(c, magnetOrBuf) {
-    const hash = extractInfoHash(magnetOrBuf);
-    if (hash) {
-      const byHash = c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === hash);
-      if (byHash) return byHash;
-    }
-    try {
-      const got = c.get(magnetOrBuf);
-      if (got && typeof got.then !== 'function') return got;
-    } catch (e) {}
-    return null;
-  }
-
-  function kickTorrentWires(t) {
-    if (!t) return;
-    try {
-      if (t.paused && typeof t.resume === 'function') t.resume();
-      (t.wires || []).forEach(w => {
-        try { w.interested(); } catch (e) {}
-      });
-      if (typeof t._update === 'function') t._update();
-    } catch (e) {}
-  }
-
-  function injectMetadataIntoTorrent(c, hash, buf) {
-    if (!hash || !isValidTorrentBuffer(buf)) return false;
-    notifyTorrentBufWaiters(hash, buf);
-    if (!c) return true;
-    const t = findExistingTorrent(c, hash);
-    if (!t || t.ready) return Boolean(t && t.ready);
-    const savedPeers = [];
-    try {
-      (t.wires || []).forEach(w => {
-        if (w && w.remoteAddress && w.remotePort) savedPeers.push(`${w.remoteAddress}:${w.remotePort}`);
-      });
-    } catch (e) {}
-    const savedAnnounce = Array.from(new Set([...(Array.isArray(t.announce) ? t.announce : []), ...TRACKERS]));
-    const tPath = t.path || getTorrentDir(hash);
-    try {
-      if (typeof t._onMetadata === 'function') {
-        t._onMetadata(buf);
-        t.once('ready', () => kickTorrentWires(t));
-        if (t.ready) {
-          kickTorrentWires(t);
-          return true;
-        }
-      }
-    } catch (e) {}
-    setTimeout(() => {
-      try {
-        const cur = findExistingTorrent(c, hash);
-        if (cur && !cur.ready) {
-          try { cur.destroy({ destroyStore: false }); } catch (e) {}
-          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
-          attachWireMetadataHelper(nt, c, hash);
-          savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) {} });
-          nt.once('ready', () => kickTorrentWires(nt));
-        }
-      } catch (e) {}
-    }, 180);
-    return true;
-  }
-
-  function attachWireMetadataHelper(t, c, hash) {
-    if (!t || t._msHooked) return;
-    t._msHooked = true;
-    if (hash) {
-      fetchCachedTorrentBuffer(hash, 5000, onRequestTorrentBuf).then((buf) => {
-        if (buf && !t.ready && !t.destroyed) {
-          injectMetadataIntoTorrent(c, hash, buf);
-        }
-      }).catch(() => {});
-    }
-    t.on('wire', (wire) => {
-      try {
-        if (typeof wire.setTimeout === 'function') wire.setTimeout(10000);
-        if (t.ready) {
-          wire.interested();
-          if (typeof t._updateWire === 'function') t._updateWire(wire);
-        } else if (wire.ut_metadata && typeof wire.ut_metadata.fetch === 'function') {
-          wire.ut_metadata.fetch();
-        }
-      } catch (e) {}
-    });
-  }
+  const { activePumps, pickFile, collectMatchingExternalSubs, clearTorrentSelections, prioritizeFilePieces, startReadAheadPump, findExistingTorrent, kickTorrentWires, injectMetadataIntoTorrent, attachWireMetadataHelper } = createTorrentHelpers({ path, VIDEO_RE, SUB_FILE_RE, TRACKERS, fileHasConflictingEpisode, fileMatchesEpisode, extractInfoHash, isValidTorrentBuffer, notifyTorrentBufWaiters, fetchCachedTorrentBuffer, getTorrentDir, getCacheManifest: () => cacheManifest, onRequestTorrentBuf });
 
   function registerCacheWatchers(torrent, file, idx, meta = {}) {
     if (!torrent || !file || !torrent.infoHash) return;
@@ -1458,9 +1239,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (e.name === 'cache-state.json' || e.name === 'user-state.json' || e.name === '_models') continue;
         const p = path.join(dir, e.name);
         if (e.isDirectory()) total += dirSize(p, false);
-        else try { const st = fs.statSync(p); total += st.blocks ? Math.min(st.size, st.blocks * 512) : st.size; } catch (x) {}
+        else try { const st = fs.statSync(p); total += st.blocks ? Math.min(st.size, st.blocks * 512) : st.size; } catch (x) { if (x && x.code !== 'ENOENT') console.warn('[cache] dirSize statSync falhou:', x.message || x); }
       }
-    } catch (e) {}
+    } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[cache] dirSize readdirSync falhou:', e.message || e); }
     if (isRoot) {
       cachedDirBytes = total;
       cachedDirBytesAt = Date.now();
@@ -1553,7 +1334,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     injectTorrent(hash, buf) {
       return injectMetadataIntoTorrent(getClient(), hash, buf);
     },
-    setBattery(on) { batteryMode = !!on; if (client) { try { client.maxConns = batteryMode ? 60 : 120; } catch (_) {} } },
+    setBattery(on) { batteryMode = !!on; if (client) { try { client.maxConns = batteryMode ? 60 : 120; } catch (e) { console.warn('[engine] falha ao ajustar maxConns:', e && e.message ? e.message : e); } } },
     stop() {
       console.error = origErr;
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }
@@ -1573,7 +1354,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         client = null;
       }
       if (isTempTestDir) {
-        try { fs.rmSync(DL_DIR, { recursive: true, force: true }); } catch (e) {}
+        try { fs.rmSync(DL_DIR, { recursive: true, force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[engine] falha ao limpar diretório temporário:', e.message || e); }
       }
     }
   };

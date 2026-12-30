@@ -366,6 +366,22 @@
       function playIptvChannelById(channelId, opts = {}) {
         const ch = findIptvChannel(channelId);
         if (!ch) return;
+        if (state && state.isOffline) {
+          const mon = iptvMon && iptvMon.screen1;
+          if (mon) {
+            clearTimeout(mon.retryTimer);
+            mon.retryTimer = null;
+            mon.retrying = false;
+            mon.failed = true;
+          }
+          if (typeof setIptvPrimaryStatus === 'function') {
+            setIptvPrimaryStatus('offline', ch.name || 'TV em Direto', 'Sem ligação à Internet — TV em Direto indisponível');
+          }
+          if (typeof showToast === 'function') {
+            showToast('📡 Sem ligação à Internet — TV em Direto indisponível', 'warn');
+          }
+          return;
+        }
 
         // Séries Xtream: abrir lista de episódios em vez de tentar reproduzir a série
         if (ch.section === 'series' && ch.xtreamStreamId && !ch.url) {
@@ -459,6 +475,18 @@
           videoElem.load();
         }
 
+        if (state && state.isOffline) {
+          mon.failed = true;
+          mon.retrying = false;
+          if (typeof showScreenHealStatus === 'function') {
+            showScreenHealStatus(isPrimary, '📡 Sem ligação à Internet — TV em Direto indisponível', 4000);
+          }
+          if (isPrimary && typeof setIptvPrimaryStatus === 'function') {
+            setIptvPrimaryStatus('offline', ch ? ch.name : 'TV em Direto', 'Sem ligação à Internet — TV em Direto indisponível');
+          }
+          return;
+        }
+
         // Escalada Automática com cooldown para libertar slot max_connections=1 no servidor Xtream:
         // Stage 1 (Remux FFmpeg) -> Stage 2 (Proxy VLC TS) -> Stage 3 (Proxy VLC HLS) -> Stage 4 (Direct Chromium DoH + HLS) -> Stage 5 (Variante Irmã não tentada)
         if (ch && (ch.section || 'live') === 'live') {
@@ -522,6 +550,21 @@
       function loadIptvStreamOnVideo(videoElem, ch, isPrimary, modeOverride) {
         if (!ch || !videoElem) return;
         const mon = iptvMon[isPrimary ? 'screen1' : 'screen2'];
+        if (state && state.isOffline) {
+          clearTimeout(mon.retryTimer);
+          mon.retryTimer = null;
+          mon.retrying = false;
+          mon.failed = true;
+          if (isPrimary && typeof destroyPrimaryIptvEngines === 'function') destroyPrimaryIptvEngines();
+          else if (!isPrimary && typeof destroySecondaryIptvEngines === 'function') destroySecondaryIptvEngines();
+          if (isPrimary && typeof setIptvPrimaryStatus === 'function') {
+            setIptvPrimaryStatus('offline', ch.name || 'TV em Direto', 'Sem ligação à Internet — TV em Direto indisponível');
+          }
+          if (typeof showToast === 'function') {
+            showToast('📡 Sem ligação à Internet — TV em Direto indisponível', 'warn');
+          }
+          return;
+        }
         const loadToken = ++mon.loadToken;
         clearTimeout(mon.retryTimer);
         mon.retryTimer = null;
