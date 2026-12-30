@@ -2,8 +2,9 @@
 
 const crypto = require('crypto');
 
-function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE = /^user-state-\d{4}-\d{2}-\d{2}\.json$/, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny, getBatteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, keyframeCache, keyframeInFlight, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }) {
+function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE = /^user-state-\d{4}-\d{2}-\d{2}\.json$/, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny, getBatteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }) {
   return async (req, res) => {
+    res._msOrigin = req.headers && req.headers.origin ? String(req.headers.origin) : '';
     const remote = req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : '';
     if (!remote || (remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1')) {
       return json(res, 403, { ok: false, error: 'forbidden' });
@@ -209,7 +210,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
     }
 
     if (parts[0] === 'subdl') {
-      const apiKey = String(req.headers['x-subdl-key'] || u.searchParams.get('apiKey') || '').trim();
+      const apiKey = String(req.headers['x-subdl-key'] || '').trim();
       const imdbId = String(u.searchParams.get('imdbId') || '').trim();
       const season = parseInt(u.searchParams.get('season') || '0', 10) || 0;
       const episode = parseInt(u.searchParams.get('episode') || '0', 10) || 0;
@@ -278,7 +279,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           const fin = (b) => { if (!done) { done = true; resolve(b); } };
           let dlReq = null;
           const to = setTimeout(() => { try { if (dlReq) dlReq.destroy(); } catch (e) {} fin(null); }, 6500);
-          dlReq = https.get(urlStr, { headers: { 'User-Agent': 'MacStream/4.0' }, timeout: 6500 }, (r) => {
+          dlReq = https.get(urlStr, { headers: { 'User-Agent': 'MacStream/4.0' }, lookup: createSafeDnsLookup(false), timeout: 6500 }, (r) => {
             if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location) {
               r.resume();
               clearTimeout(to);
@@ -435,7 +436,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           let done = false;
           const fin = (b) => { if (!done) { done = true; resolve(b); } };
           const to = setTimeout(() => fin(null), 6000);
-          https.get(targetUrl, { headers: { 'User-Agent': 'TemporaryUserAgent' }, timeout: 6000 }, (r) => {
+          https.get(targetUrl, { headers: { 'User-Agent': 'TemporaryUserAgent' }, lookup: createSafeDnsLookup(false), timeout: 6000 }, (r) => {
             if (r.statusCode !== 200) { r.resume(); clearTimeout(to); return fin(null); }
             const ch = [];
             let len = 0;
@@ -613,6 +614,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         return json(res, 200, { ok: true, pausedHash: targetHash, cached: true, items: Object.keys(cacheManifest.items).length });
       }
       killPlaybackProcs();
+      cacheManifest.primaryKey = null;
+      cacheManifest.primaryHash = null;
       for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
       activePumps.clear();
       const pauseSwarm = u.searchParams.get('pauseSwarm') !== '0';
@@ -659,6 +662,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
 
     if (parts[0] === 'stop') {
       killAllProcs();
+      cacheManifest.primaryKey = null;
+      cacheManifest.primaryHash = null;
       for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
       activePumps.clear();
       const _cClr = getClientIfAny();

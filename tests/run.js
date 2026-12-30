@@ -1584,6 +1584,237 @@ function get(port, p, headers) {
     assert.strictEqual(opened.length, 1, 'URL HTTPS público válido deve continuar permitido');
   });
 
+
+  await test('[77] Corrida altMagnet real com 2 torrents simulados persiste altMag vencedor + reconstrução de magnet a partir de Buffer', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const loseHash = '1'.repeat(40);
+    const winAltHash = '2'.repeat(40);
+    const loseMag = `magnet:?xt=urn:btih:${loseHash}&dn=SeasonPack`;
+    const winAltMag = `magnet:?xt=urn:btih:${winAltHash}&dn=Shameless.S06E04`;
+    let savedMeta = null;
+    const cacheManifest = { primaryHash: null, primaryKey: null, preloadHash: null, items: {} };
+    const loseTorrent = {
+      infoHash: loseHash, ready: false, numPeers: 0, files: [], pieceLength: 1024 * 1024,
+      _selections: [], _critical: [], select() {}, deselect() {}, destroy() {}, once() {}, on() {}
+    };
+    const altTorrent = {
+      infoHash: winAltHash, ready: true, numPeers: 4,
+      files: [{ name: 'Shameless.S06E04.1080p.mkv', length: 850_000_000, progress: 0.05, offset: 0, select() {}, deselect() {} }],
+      pieceLength: 1024 * 1024, _selections: [], _critical: [], select() {}, deselect() {}, destroy() {}, once() {}, on() {}
+    };
+    const fakeClient = {
+      torrents: [loseTorrent],
+      add(target) {
+        if (String(target).toLowerCase().includes(winAltHash)) {
+          if (!fakeClient.torrents.includes(altTorrent)) fakeClient.torrents.push(altTorrent);
+          return altTorrent;
+        }
+        return loseTorrent;
+      }
+    };
+    const lc = createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: {}, MAX_CACHED_EPISODES: 6, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+      hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+      buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+      getClient: () => fakeClient, getExistingClient: () => fakeClient,
+      findExistingTorrent: (c, m) => c.torrents.find(t => String(m).toLowerCase().includes(t.infoHash)),
+      kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: null,
+      cacheManifest, makeCacheKey: (h, idx) => `${String(h).toLowerCase()}:${idx || 0}`,
+      getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+      pickFile: (t) => t.files[0] || null, prioritizeFilePieces: () => {},
+      registerCacheWatchers: (t, f, idx, meta) => { savedMeta = meta; },
+      enforceCachePolicy: () => {},
+      collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {}
+    });
+    // Caso A: altMagnet vence a corrida contra primário sem peers
+    const resRace = await lc.startTorrent(loseMag, 0, [winAltMag], 6, 4, { imdbId: 'tt1586680' });
+    assert.strictEqual(resRace.infoHash, winAltHash, 'altTorrent vencedor deve ser devolvido');
+    assert.strictEqual(savedMeta.magnet, winAltMag, 'Deve gravar o magnet do altTorrent vencedor e nunca o do perdedor');
+
+    // Caso B: arranque via Buffer sem string magnet reconstrói magnet:?xt=urn:btih:<winHash>
+    const bufHash = '3'.repeat(40);
+    const bufTorrent = {
+      infoHash: bufHash, ready: true, numPeers: 3,
+      files: [{ name: 'Movie.2025.1080p.mkv', length: 900_000_000, progress: 0.2, offset: 0, select() {}, deselect() {} }],
+      pieceLength: 1024 * 1024, _selections: [], _critical: [], select() {}, deselect() {}, destroy() {}, once() {}, on() {}
+    };
+    fakeClient.torrents = [bufTorrent];
+    fakeClient.add = () => bufTorrent;
+    savedMeta = null;
+    await lc.startTorrent(Buffer.from('d8:announce0:e'), 0, [], null, null, { imdbId: 'tt9999999' });
+    assert.strictEqual(savedMeta.magnet, `magnet:?xt=urn:btih:${bufHash}`, 'Buffer sem magnet deve reconstruir magnet mínimo com winHash');
+  });
+
+  await test('[78] saveCurrentPlaybackProgress cruza state.episodeCacheItems e só chama /cache-remove para entradas realmente em cache (nunca 60+ episódios)', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const i0 = ppSrc.indexOf('async function saveCurrentPlaybackProgress(');
+    const i1 = ppSrc.indexOf('function computeAdjacentEpisode(');
+    assert.ok(i0 > -1 && i1 > i0, 'Não foi possível localizar saveCurrentPlaybackProgress');
+    const fnCode = ppSrc.slice(i0, i1) + '; return saveCurrentPlaybackProgress;';
+
+    const removedUrls = [];
+    const activeHash = 'a'.repeat(40);
+    const cachedOldHash = 'b'.repeat(40);
+    const watchProgressMap = {};
+    for (let ep = 1; ep <= 65; ep++) {
+      const h = ep === 65 ? activeHash : (ep === 64 ? cachedOldHash : String(ep).padStart(40, '0'));
+      watchProgressMap[`series:tt1586680:1:${ep}`] = {
+        imdbId: 'tt1586680', type: 'series', season: 1, episode: ep,
+        completed: ep < 65, currentTime: 1800, duration: 2400,
+        infoHash: h, fileIdx: 0
+      };
+    }
+    const mockState = {
+      playingContext: {
+        item: { imdbId: 'tt1586680', type: 'series', title: 'Shameless' },
+        season: 1, episode: 65, episodeTitle: 'Ep 65',
+        stream: { infoHash: activeHash, fileIdx: 0 }
+      },
+      engineInfo: { infoHash: activeHash, fileIdx: 0 },
+      watchProgressMap,
+      episodesCache: {},
+      episodeCacheItems: [
+        { infoHash: activeHash, fileIdx: 0, progress: 0.4 },
+        { infoHash: cachedOldHash, fileIdx: 0, progress: 1.0 }
+      ]
+    };
+    const mockEl = {
+      cineVideoPlayer: { currentSrc: 'http://127.0.0.1:9999/tok/stream', readyState: 4, currentTime: 25, duration: 2400 },
+      playerWatchedPill: { classList: { remove() {} } }
+    };
+    const saveFn = new Function(
+      'state', 'el', 'window', 'fetch', 'getProgressKey', 'pbCur', 'pbDur',
+      'CineDB', 'syncUserStateToDisk', 'markEarlierEpisodesWatched', 'showToast', 'renderContinueWatchingRow', 'renderCatalogGrid', 'updateDetailButtonsState', 'ssResolveEpisodeMapping', 'refreshEpisodeCacheList',
+      fnCode
+    )(
+      mockState,
+      mockEl,
+      { macstreamApp: { engineUrl: 'http://127.0.0.1:9999/tok' } },
+      (url) => { removedUrls.push(url); return Promise.resolve({ ok: true }); },
+      (id, type, s, e) => `${type}:${id}:${s}:${e}`,
+      () => 25,
+      () => 2400,
+      { put: async () => {} },
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      () => {},
+      () => null,
+      () => {}
+    );
+    await saveFn(true);
+    await new Promise(r => setTimeout(r, 40));
+    assert.strictEqual(removedUrls.length, 1, `Devia disparar exatamente 1 /cache-remove (recebeu ${removedUrls.length})`);
+    assert.strictEqual(removedUrls[0], `http://127.0.0.1:9999/tok/cache-remove/${cachedOldHash}/0`, 'Deve remover apenas o episódio anterior presente na cache e nunca o ativo');
+  });
+
+  await test('[79] shouldFallbackFromAacAt só desativa aac_at em falha real de encoder/AudioToolbox (nunca em SIGKILL/code===null)', async () => {
+    const { shouldFallbackFromAacAt } = require(path.join(root, 'engine.js'));
+    assert.strictEqual(typeof shouldFallbackFromAacAt, 'function', 'shouldFallbackFromAacAt deve ser exportado');
+    assert.strictEqual(shouldFallbackFromAacAt(null, 'aac_at', 'aac_at AudioToolbox failed'), false, 'SIGKILL (code===null) nunca pode desativar aac_at');
+    assert.strictEqual(shouldFallbackFromAacAt(0, 'aac_at', 'aac_at'), false, 'code===0 nunca faz fallback');
+    assert.strictEqual(shouldFallbackFromAacAt(1, 'aac_at', 'No such file or directory'), false, 'Erro de I/O sem erro de encoder não deve desativar aac_at');
+    assert.strictEqual(shouldFallbackFromAacAt(1, 'aac', "Unknown encoder 'aac'"), false, 'Quando já está em aac software não repete fallback');
+    assert.strictEqual(shouldFallbackFromAacAt(1, 'aac_at', "Unknown encoder 'aac_at'"), true, 'Erro real de encoder desconhecido deve ativar fallback');
+    assert.strictEqual(shouldFallbackFromAacAt(1, 'aac_at', 'Error initializing output stream 0:1 -- AudioToolbox failed'), true, 'Erro real AudioToolbox deve ativar fallback');
+  });
+
+  await test('[80] /iptv-remux bloqueia redirect SSRF e fecha socket upstream em res.close; /subdl rejeita ?apiKey= e restringe CORS', async () => {
+    const { createIptvHandler } = require(path.join(root, 'engine', 'iptv-proxy.js'));
+    const { EventEmitter } = require('events');
+    let upstreamClosed = false;
+    let upstreamServer = null;
+    try {
+      upstreamServer = http.createServer((req, res) => {
+        if (req.url === '/redirect-ssrf') {
+          res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+          return res.end();
+        }
+        if (req.url === '/hang') {
+          req.on('close', () => { upstreamClosed = true; });
+          res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+          res.write(Buffer.alloc(188, 0x47));
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+      await new Promise(r => upstreamServer.listen(0, '127.0.0.1', r));
+      const upPort = upstreamServer.address().port;
+
+      const iptvProcs = new Map();
+      const iptvProxyReqs = new Map();
+      const p80 = 22000 + Math.floor(Math.random() * 15000);
+      const t80 = 'tok80' + Math.random().toString(16).slice(2);
+      const handler = createIptvHandler({
+        SELF: `http://127.0.0.1:${p80}/${t80}`,
+        ffmpegPath: '/usr/bin/ffmpeg',
+        runFF: () => ({ stdin: new (require('stream').PassThrough)(), stdout: new (require('stream').PassThrough)(), stderr: new (require('stream').PassThrough)(), on() {}, kill() {} }),
+        iptvProcs,
+        iptvProxyReqs,
+        closeIptvScreen: () => {},
+        isSafeIptvUrl: (raw) => {
+          try {
+            const p = new URL(raw);
+            return p.hostname === '127.0.0.1' && Number(p.port) === upPort;
+          } catch (e) { return false; }
+        },
+        createSafeDnsLookup: () => (host, opts, cb) => {
+          const fn = typeof opts === 'function' ? opts : cb;
+          fn(null, '127.0.0.1', 4);
+        },
+        isTestEnv: true,
+        cors: () => {},
+        json: (r, code, obj) => { r.statusCode = code; r.body = obj; r.headersSent = true; r.emit('done'); },
+        log: () => {}
+      });
+
+      // 1) Redirect para IP privado 169.254.169.254 deve devolver 403
+      const req1 = new EventEmitter();
+      const res1 = Object.assign(new EventEmitter(), { headersSent: false, statusCode: 0, body: null, setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; }, end() { this.emit('done'); } });
+      const u1 = new URL(`http://127.0.0.1:${p80}/${t80}/iptv-remux?screen=1&url=${encodeURIComponent(`http://127.0.0.1:${upPort}/redirect-ssrf`)}`);
+      await new Promise((resolve) => {
+        res1.once('done', resolve);
+        handler.handleIptvRemux(req1, res1, u1);
+      });
+      assert.ok(res1.statusCode === 400 || res1.statusCode === 403, `Redirect SSRF em /iptv-remux deve bloquear com 400/403 (recebeu ${res1.statusCode})`);
+
+      // 2) Fechar res durante ligação upstream em /iptv-remux fecha socket upstream
+      const req2 = new EventEmitter();
+      const res2 = Object.assign(new EventEmitter(), { headersSent: false, statusCode: 0, body: null, setHeader() {}, writeHead(c) { this.statusCode = c; this.headersSent = true; }, end() {} });
+      const u2 = new URL(`http://127.0.0.1:${p80}/${t80}/iptv-remux?screen=1&url=${encodeURIComponent(`http://127.0.0.1:${upPort}/hang`)}`);
+      handler.handleIptvRemux(req2, res2, u2);
+      await new Promise(r => setTimeout(r, 120));
+      res2.emit('close');
+      await new Promise(r => setTimeout(r, 150));
+      assert.strictEqual(upstreamClosed, true, 'Fechar resposta do cliente em /iptv-remux deve destruir o socket upstream');
+    } finally {
+      if (upstreamServer) try { upstreamServer.close(); } catch (e) {}
+    }
+
+    // 3) /subdl rejeita ?apiKey= sem header X-SubDL-Key e CORS não usa wildcard '*'
+    const pSub = 23000 + Math.floor(Math.random() * 15000);
+    const tSub = 'toksub' + Math.random().toString(16).slice(2);
+    const dSub = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-subdl80-'));
+    const engSub = startEngine({ port: pSub, token: tSub, cacheDir: dSub });
+    await new Promise(r => setTimeout(r, 200));
+    try {
+      const subRes = await get(pSub, `/${tSub}/subdl?imdbId=tt0386676&season=1&episode=1&apiKey=LEAKED_QUERY_KEY`, { Origin: 'null' });
+      assert.strictEqual(subRes.status, 200);
+      const subData = JSON.parse(subRes.body);
+      assert.deepStrictEqual(subData.subtitles, [], '/subdl não deve aceitar apiKey na query string');
+      assert.notStrictEqual(subRes.headers['access-control-allow-origin'], '*', 'CORS do motor não deve expor wildcard *');
+      assert.strictEqual(subRes.headers['access-control-allow-origin'], 'null', 'CORS deve devolver a origem autorizada (null)');
+    } finally {
+      engSub.stop();
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

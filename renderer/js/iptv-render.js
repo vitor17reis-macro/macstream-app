@@ -356,16 +356,9 @@
         slice.forEach((grp, idx) => {
           const ch = grp.primary;
           const isCurrent = grp.variants.some(v => String(v.ch.id) === String(state.iptvCurrentChannelId));
-          const isFav = state.iptvFavorites.includes(String(ch.id));
-          const epgPct = computeChannelEpgPct(ch);
           const epgSubText = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name)
             ? `● ${ch.epgNow.title}`
             : (ch.epgNone ? 'Sem guia de programação do fornecedor' : cleanCategoryDisplayName(ch.category || 'Emissão Direta'));
-
-          const activeVar = grp.variants.find(v => String(v.ch.id) === String(state.iptvCurrentChannelId)) || grp.variants[0];
-          const varPillsHtml = activeVar
-            ? `<button type="button" data-var-id="${esc(activeVar.ch.id)}" class="ms-q-pill ${isCurrent ? 'active' : ''}" title="${esc(activeVar.ch.name)}">${esc(activeVar.tag)}</button>`
-            : '';
 
           const row = document.createElement('div');
           row.className = 'tv-channel-card flex items-center gap-2.5 cursor-pointer iptv-channel-item ' + (isCurrent ? 'channel-active' : '');
@@ -391,17 +384,7 @@
               playIptvChannelById(varBtn.getAttribute('data-var-id'));
               return;
             }
-            if (ev.target.closest('[data-row-2nd]')) {
-              ev.stopPropagation();
-              if (!state.multiViewActive) el.headerMultiViewBtn.click();
-              playSecondaryIptvChannelById(ch.id);
-              return;
-            }
-            if (ev.target.closest('[data-row-fav]')) {
-              ev.stopPropagation();
-              toggleIptvFavorite(ch.id);
-              return;
-            }
+
             playIptvChannelById(ch.id);
           });
           listFrag.appendChild(row);

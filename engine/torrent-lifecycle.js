@@ -183,6 +183,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               torrent = at;
               fileIdx = undefined;
               if (altMagByHash.has(ah)) winMagnet = altMagByHash.get(ah);
+              else winMagnet = `magnet:?xt=urn:btih:${ah}`;
               clearInterval(check);
               clearTimeout(to);
               cleanupLosers(torrent);
@@ -233,9 +234,12 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     selectOnlyFile(torrent, file, 1, allowedSubIdxs);
 
     const winHash = torrent.infoHash.toLowerCase();
+    const resolvedWinMagnet = (winMagnet && typeof winMagnet === 'string' && winMagnet.trim())
+      ? winMagnet.trim()
+      : `magnet:?xt=urn:btih:${winHash}`;
     cacheManifest.primaryHash = winHash;
     cacheManifest.primaryKey = makeCacheKey(winHash, idx);
-    registerCacheWatchers(torrent, file, idx, { ...meta, season, episode, magnet: winMagnet });
+    registerCacheWatchers(torrent, file, idx, { ...meta, season, episode, magnet: resolvedWinMagnet });
     enforceCachePolicy(winHash, cacheManifest.preloadHash === winHash ? null : cacheManifest.preloadHash, { imdbId: meta && meta.imdbId ? meta.imdbId : '' });
     releaseDownloadThrottle(torrent);
 

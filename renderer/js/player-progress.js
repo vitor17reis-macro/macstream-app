@@ -38,6 +38,10 @@
             const curIdx = Number.isInteger(engInf.fileIdx)
               ? engInf.fileIdx
               : (stream && Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0);
+            const cachedItems = Array.isArray(state.episodeCacheItems) ? state.episodeCacheItems : null;
+            const cachedPairs = cachedItems
+              ? new Set(cachedItems.map(c => c && c.infoHash ? `${String(c.infoHash).toLowerCase()}:${Number.isInteger(c.fileIdx) && c.fileIdx >= 0 ? c.fileIdx : 0}` : '').filter(Boolean))
+              : null;
             const seen = new Set();
             const targets = [];
             Object.values(state.watchProgressMap || {}).forEach((r) => {
@@ -48,6 +52,7 @@
               if (!/^[a-f0-9]{40}$/.test(rh)) return;
               if (curHash && rh === curHash && rIdx === curIdx) return;
               const pairKey = `${rh}:${rIdx}`;
+              if (cachedPairs && !cachedPairs.has(pairKey)) return;
               if (seen.has(pairKey)) return;
               seen.add(pairKey);
               targets.push({ rh, rIdx });
@@ -244,18 +249,6 @@
           return;
         }
 
-        if (opts && opts.evictPrev && opts.evictPrev.hash && Number.isInteger(opts.evictPrev.idx)) {
-          const E = window.macstreamApp && window.macstreamApp.engineUrl;
-          const prevHash = String(opts.evictPrev.hash).toLowerCase();
-          const prevIdx = opts.evictPrev.idx;
-          const pickHash = pick && pick.infoHash ? String(pick.infoHash).toLowerCase() : '';
-          const pickIdx = pick && Number.isInteger(pick.fileIdx) ? pick.fileIdx : 0;
-          const sameAsTarget = Boolean(pickHash && pickHash === prevHash && pickIdx === prevIdx);
-          if (E && !sameAsTarget) {
-            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
-          }
-        }
-
         if (state.selectedItem && state.selectedItem.imdbId === ctx.item.imdbId) {
           state.selectedSeason = target.season;
           state.selectedEpisode = target.episode;
@@ -269,6 +262,22 @@
           stream: pick,
           resumeSeconds: saved && !saved.completed ? saved.currentTime : 0
         });
+
+        if (opts && opts.evictPrev && opts.evictPrev.hash && Number.isInteger(opts.evictPrev.idx)) {
+          const E = window.macstreamApp && window.macstreamApp.engineUrl;
+          const prevHash = String(opts.evictPrev.hash).toLowerCase();
+          const prevIdx = opts.evictPrev.idx;
+          const pickHash = pick && pick.infoHash ? String(pick.infoHash).toLowerCase() : '';
+          const pickIdx = pick && Number.isInteger(pick.fileIdx) ? pick.fileIdx : null;
+          const hasExplicitTorrent = Boolean(pickHash && pickIdx !== null);
+          const resolvedDistinct = Boolean(
+            (pick && pick.directUrl) ||
+            (hasExplicitTorrent && (pickHash !== prevHash || pickIdx !== prevIdx))
+          );
+          if (E && resolvedDistinct) {
+            fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
+          }
+        }
       }
 
       function jumpToNextEpisodeNow() { return jumpToEpisode(1); }

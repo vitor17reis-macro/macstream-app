@@ -320,7 +320,7 @@
         if (dot) {
           dot.className = mode === 'offline'
             ? 'w-2 h-2 rounded-full bg-red-500 shrink-0'
-            : 'w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0';
+            : 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
         }
       }
       window.__msSetIptvPrimaryStatus = setIptvPrimaryStatus;
@@ -444,9 +444,12 @@
 
         const app = window.macstreamApp;
         const screenNum = isPrimary ? 1 : 2;
-        if (app && app.engineUrl) {
-          fetch(`${app.engineUrl}/iptv-close?screen=${screenNum}`).catch(() => {});
-        }
+        const closePromise = (app && app.engineUrl)
+          ? Promise.race([
+              fetch(`${app.engineUrl}/iptv-close?screen=${screenNum}`).catch(() => {}),
+              new Promise(r => setTimeout(r, 450))
+            ])
+          : Promise.resolve();
         if (videoElem) {
           videoElem.onerror = null;
           videoElem.pause();
@@ -467,11 +470,14 @@
             mon.retrying = true;
             showScreenHealStatus(isPrimary, label, 2800);
             if (isPrimary) setIptvPrimaryStatus('connecting', ch ? ch.name : 'TV Direto', label);
-            mon.retryTimer = setTimeout(() => {
+            closePromise.finally(() => {
               if (curTok !== mon.loadToken || state.appMode !== 'iptv') return;
-              mon.retrying = false;
-              loadIptvStreamOnVideo(videoElem, ch, isPrimary, mode);
-            }, 900);
+              mon.retryTimer = setTimeout(() => {
+                if (curTok !== mon.loadToken || state.appMode !== 'iptv') return;
+                mon.retrying = false;
+                loadIptvStreamOnVideo(videoElem, ch, isPrimary, mode);
+              }, 900);
+            });
           };
 
           if (autoMode) {
@@ -785,7 +791,7 @@
 
         label.textContent = text;
         badge.classList.remove('hidden');
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
 
         clearTimeout(badge._hideTimer);
         badge._hideTimer = setTimeout(() => {

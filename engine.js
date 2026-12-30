@@ -216,6 +216,34 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   let _cachedAacEncoder = null;
+  const deferredRemuxQueue = new Map();
+  let deferredRemuxTimer = null;
+  function hasActiveLiveFfmpeg() {
+    return transcodeProcs.size > 0 || iptvProcs.size > 0;
+  }
+  function scheduleDeferredRemux(key, h, fIdx, localPath, fileName) {
+    deferredRemuxQueue.set(key, { h, fIdx, localPath, fileName });
+    if (deferredRemuxTimer) return;
+    deferredRemuxTimer = setInterval(() => {
+      if (hasActiveLiveFfmpeg()) return;
+      const next = deferredRemuxQueue.entries().next();
+      if (next.done) {
+        clearInterval(deferredRemuxTimer);
+        deferredRemuxTimer = null;
+        return;
+      }
+      const [k, item] = next.value;
+      deferredRemuxQueue.delete(k);
+      if (deferredRemuxQueue.size === 0) {
+        clearInterval(deferredRemuxTimer);
+        deferredRemuxTimer = null;
+      }
+      try { triggerAutoRemuxIfNeeded(item.h, item.fIdx, item.localPath, item.fileName); } catch (e) {
+        console.warn('[remux] erro ao retomar remux diferido:', e && e.message ? e.message : e);
+      }
+    }, 15000);
+    if (typeof deferredRemuxTimer.unref === 'function') deferredRemuxTimer.unref();
+  }
   function resolveAacEncoder(forceFallback = false) {
     if (forceFallback || process.platform !== 'darwin') return 'aac';
     if (_cachedAacEncoder) return _cachedAacEncoder;
@@ -411,7 +439,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const tmpPath = mp4Path + '.tmp';
     try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
 
-    const playbackActive = transcodeProcs.size > 0 || iptvProcs.size > 0;
+    const remuxOpts = arguments[4] || {};
+    const playbackActive = hasActiveLiveFfmpeg();
+    if (playbackActive && !remuxOpts.ignoreLiveDefer) {
+      entry.remuxing = false;
+      saveCacheManifest();
+      scheduleDeferredRemux(key, h, fIdx, localPath, fileName);
+      return;
+    }
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
@@ -462,14 +497,15 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (code !== 0) console.error('[remux] falhou:', code, remuxErrTail.trim());
         try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
         if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
-        if (code !== 0 && aacEnc === 'aac_at' && curEntry && fs.existsSync(localPath)) {
+        if (shouldFallbackFromAacAt(code, aacEnc, remuxErrTail) && curEntry && fs.existsSync(localPath)) {
           _cachedAacEncoder = 'aac';
           console.warn('[remux] aac_at falhou, a tentar novamente com encoder aac');
           triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName, { forceSoftwareAac: true });
         }
       }
     });
-    p.on('error', () => {
+    p.on('error', (err) => {
+      console.warn('[remux] erro ao lançar ffmpeg:', err && err.message ? err.message : err);
       remuxProcs.delete(key);
       try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
       const curEntry = getCacheEntry(h, fIdx);
@@ -854,8 +890,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   function cors(res) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, X-MacStream');
+    const reqOrigin = res && typeof res._msOrigin === 'string' ? res._msOrigin : '';
+    const allowOrigin = (reqOrigin === 'null' || /^file:/i.test(reqOrigin) || /^http:\/\/127\.0\.0\.1(?::\d+)?$/i.test(reqOrigin))
+      ? reqOrigin
+      : 'null';
+    res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, X-MacStream, X-SubDL-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, X-MacStream-Source');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1234,8 +1275,6 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
   const { serveDiskFileRange, serveFile } = createDiskServeHelpers({ fs, cors, json, MIME, getCacheEntry, isDiskFileTrulyComplete, prioritizeFilePieces, kickTorrentWires, makeCacheKey, acquireStreamRef, releaseStreamRef });
 
-  const keyframeCache = {};
-  const keyframeInFlight = {};
   const activeMuxStart = {};
 
   const tracksCache = {};
@@ -1308,7 +1347,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     });
   }
 
-  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, keyframeCache, keyframeInFlight, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
+  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
 
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');
@@ -1323,6 +1362,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     stop() {
       console.error = origErr;
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }
+      if (deferredRemuxTimer) { clearInterval(deferredRemuxTimer); deferredRemuxTimer = null; }
+      deferredRemuxQueue.clear();
       killAllProcs();
       for (const [, s] of activePumps) { try { s.destroy(); } catch (e) {} }
       activePumps.clear();
@@ -1336,4 +1377,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   };
 }
 
-module.exports = { startEngine, parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr };
+function shouldFallbackFromAacAt(code, aacEnc, errTail) {
+  if (aacEnc !== 'aac_at') return false;
+  if (code === 0 || code === null || code === undefined) return false;
+  const txt = String(errTail || '');
+  return /\b(aac_at|audiotoolbox|encoder|unknown encoder|error initializing output stream|cannot open|failed to open|audio encoder|avcodec_open2)\b/i.test(txt);
+}
+
+module.exports = { startEngine, shouldFallbackFromAacAt, parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr };

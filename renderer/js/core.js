@@ -954,6 +954,7 @@
               }, { once: true });
             }).catch(() => {
               stopIptvScreenEl(el.iptvPrimaryVideo, 1);
+              if (typeof stopIptvWatchdogLoop === 'function') stopIptvWatchdogLoop();
             });
           } else {
             stopIptvScreenEl(el.iptvPrimaryVideo, 1);

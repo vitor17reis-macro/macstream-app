@@ -72,6 +72,12 @@ ipcMain.handle('cache-size', (e) => isTrustedIpcSender(e) ? session.defaultSessi
 ipcMain.handle('cache-clear', (e) => isTrustedIpcSender(e) ? session.defaultSession.clearCache().then(() => true).catch(() => false) : false);
 
 const SECRET_PREFIX = 'enc:v1:';
+let _warnedSafeStorageUnavailable = false;
+function warnSafeStorageUnavailable() {
+  if (_warnedSafeStorageUnavailable) return;
+  _warnedSafeStorageUnavailable = true;
+  console.warn('[security] safeStorage indisponível — credenciais sem encriptação de keychain.');
+}
 ipcMain.on('secret-encrypt', (e, plain) => {
   if (!isTrustedIpcSender(e)) { e.returnValue = ''; return; }
   try {
@@ -81,7 +87,10 @@ ipcMain.on('secret-encrypt', (e, plain) => {
       e.returnValue = SECRET_PREFIX + safeStorage.encryptString(str).toString('base64');
       return;
     }
-  } catch (err) {}
+    warnSafeStorageUnavailable();
+  } catch (err) {
+    console.warn('[security] falha em secret-encrypt:', err && err.message ? err.message : err);
+  }
   e.returnValue = typeof plain === 'string' ? plain : '';
 });
 ipcMain.on('secret-decrypt', (e, payload) => {
@@ -95,6 +104,7 @@ ipcMain.on('secret-decrypt', (e, payload) => {
       e.returnValue = safeStorage.decryptString(buf);
       return;
     }
+    warnSafeStorageUnavailable();
     e.returnValue = '';
     return;
   } catch (err) {
@@ -535,7 +545,11 @@ app.whenReady().then(() => {
       if (isAppInitiator && kl.startsWith('access-control-allow-')) delete h[k];
     }
     if (isAppInitiator) {
-      h['Access-Control-Allow-Origin'] = ['*'];
+      const allowOrigin = (initiator === 'null' || initiator.startsWith('file://') || /^http:\/\/127\.0\.0\.1(?::\d+)?$/i.test(initiator))
+        ? initiator
+        : 'null';
+      h['Access-Control-Allow-Origin'] = [allowOrigin];
+      h['Vary'] = ['Origin'];
       h['Access-Control-Allow-Headers'] = ['Content-Type, Range, Accept, X-Requested-With'];
       h['Access-Control-Allow-Methods'] = ['GET, HEAD, POST, OPTIONS'];
     }

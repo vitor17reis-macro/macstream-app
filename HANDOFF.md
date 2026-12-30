@@ -1,3 +1,24 @@
+# HANDOFF — MacStream v4.6 Hotfixes `291b1ee`, Hardening Onda 2 & Controlo de Recursos Intel 2019 (2026-12-30)
+
+## Resumo Atual (v4.6 — Pós-`291b1ee`)
+- **Fase 1 — Hotfixes a `291b1ee`:**
+  - `renderer/js/player-progress.js`: `saveCurrentPlaybackProgress()` cruza candidatos com `state.episodeCacheItems` em memória antes de disparar `POST /cache-remove` (elimina dezenas de pedidos em séries longas); `playEpisodeTarget()` só executa `evictPrev` depois de `launchVideoPlayer(...)` e com `pick.infoHash` + `pick.fileIdx` explicitamente resolvidos e distintos de `prevHash:prevIdx` (ou `pick.directUrl`).
+  - `engine.js`: `shouldFallbackFromAacAt(code, aacEnc, errTail)` (exportado) só desativa `aac_at` em falha real de encoder/AudioToolbox (`code !== 0 && code !== null` + stderr de encoder), nunca em `SIGKILL`/evicção/shutdown.
+  - `engine/torrent-lifecycle.js`: se `winMagnet` estiver vazio (ex.: `.torrent` via `Buffer` em `POST /start`), reconstrói `magnet:?xt=urn:btih:${winHash}` para retoma fiável após reiniciar.
+  - Limpeza: corrigidos os 5 `hidden hidden` duplicados em `renderer/index.html` e removidos `keyframeCache`/`keyframeInFlight` mortos em `engine.js` e `engine/http-router.js`.
+- **Fase 2 — Controlo Global de FFmpeg (Intel 2019) & Logs Críticos:**
+  - `engine.js`: `hasActiveLiveFfmpeg()` + fila diferida `scheduleDeferredRemux()` evitam que `remuxProcs` concorra por CPU no dual-core i5 enquanto `transcodeProcs` ou `iptvProcs` estão ativos (limpa timer em `stop()`).
+  - Adicionados `console.warn` contextuais em blocos `catch` críticos de persistência (`engine/user-state.js`) e erro de arranque de remux (`engine.js`), mantendo silêncio em erros benignos de `destroy()`/`AbortError`.
+- **Fase 3 — IPTV & Segurança Onda 2:**
+  - IPTV: removidas variáveis mortas e handlers órfãos `[data-row-2nd]`/`[data-row-fav]` em `renderer/js/iptv-render.js`; `showIptvPlaybackProblem()` aguarda `/iptv-close` (com timeout de 450ms) antes de agendar reconexão (`max_connections=1`); `core.js` chama `stopIptvWatchdogLoop()` no `.catch()` do Auto-PiP.
+  - Segurança: `Access-Control-Allow-Origin` restrito à origem autorizada (`null`/`file://`/`127.0.0.1`, zero `*`) em `engine.js` e `main.js`; removido fallback `?apiKey=` em `/subdl` (apenas header `X-SubDL-Key`); aplicado `lookup: createSafeDnsLookup(false)` em `/subdl-dl` e `/opensubs-dl`; aviso explícito em `main.js` quando `safeStorage.isEncryptionAvailable()` é `false`.
+- **Fase 4 — Design System & UHD 617:**
+  - Substituídos hexes/rgba hardcoded em `renderer/styles/base.css` por variáveis de `tokens.css` (mantendo `0 !important` e `0 backdrop-filter: blur`); removidas animações contínuas `animate-ping` (`iptv.js`) e `animate-pulse` (`catalog-grid.js`).
+- **Fase 5 — Testes Comportamentais `[77]`–`[80]`:**
+  - Validado `80/80` (`node tests/run.js`), `50/50` (`node tests/suite50.js`) e `58/58` (`node tests/extra.js`).
+
+---
+
 # HANDOFF — MacStream v4.5.1 Otimização Auto-Remux AudioToolbox, Blindagem de RAM V8 & Polimento Visual Fino (2026-12-26)
 
 ## Resumo Atual (v4.5.1 — `5ecc590`, `b9137a9`, `1b7e164` + Polimento Visual Detalhado)

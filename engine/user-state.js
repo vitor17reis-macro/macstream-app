@@ -77,7 +77,9 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
       const tmp = USER_STATE_PATH + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(stateObj, null, 2));
       fs.renameSync(tmp, USER_STATE_PATH);
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[user-state] falha ao gravar user-state.json:', e && e.message ? e.message : e);
+    }
   }
 
   function maybeWriteAutoBackup(stateObj) {
@@ -103,7 +105,9 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
           try { fs.rmSync(path.join(BACKUP_DIR, old.name), { force: true }); } catch (e) {}
         });
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[user-state] falha ao gravar backup diário:', e && e.message ? e.message : e);
+    }
   }
 
   function loadUserStateFromDisk() {
@@ -114,6 +118,7 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
         if (raw && typeof raw === 'object') return raw;
         brokenOrMissing = true;
       } catch (e) {
+        console.warn('[user-state] user-state.json corrompido ou ilegível, a tentar backup:', e && e.message ? e.message : e);
         brokenOrMissing = true;
       }
     }
@@ -126,7 +131,9 @@ function createUserStateStore({ dlDir, backupDir, maxAutoBackups = 7 }) {
             writeUserStateAtomically(recovered);
             return recovered;
           }
-        } catch (e) {}
+        } catch (e) {
+          console.warn('[user-state] backup ilegível:', b.name, e && e.message ? e.message : e);
+        }
       }
     }
     return {

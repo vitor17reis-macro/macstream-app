@@ -350,7 +350,7 @@
           CAT.renderedKey = '';
           if (CAT.loading) {
             el.catalogGrid.innerHTML = Array.from({ length: 12 }, () => `
-              <div class="rounded-2xl overflow-hidden bg-white/[0.03] border border-white/5 animate-pulse">
+              <div class="rounded-2xl overflow-hidden bg-white/[0.03] border border-white/5">
                 <div class="aspect-[2/3] ms-skeleton-block"></div>
                 <div class="p-2.5 space-y-2">
                   <div class="h-3 ms-skeleton-block rounded w-3/4"></div>
