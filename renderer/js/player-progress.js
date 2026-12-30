@@ -374,13 +374,14 @@
           const row = document.createElement('button');
           row.type = 'button';
           row.className = 'w-full text-left p-2.5 rounded-xl border flex items-center gap-2 ' + (isCur ? 'bg-indigo-600/25 border-indigo-500/60' : 'bg-white/5 hover:bg-white/10 border-white/10');
+          row.setAttribute('aria-label', `Episódio ${ep.episode}: ${ep.title}${isCur ? ' (a reproduzir)' : ''}`);
           row.innerHTML = `
-            <span class="font-mono text-[11px] text-slate-400 w-7 shrink-0">E${pad2(ep.episode)}</span>
+            <span class="font-mono text-[11px] ms-text-muted w-7 shrink-0">E${pad2(ep.episode)}</span>
             <span class="flex-1 min-w-0">
               <span class="block text-xs font-semibold text-white truncate">${esc(ep.title)}</span>
               ${pct ? `<span class="block h-1 mt-1 bg-slate-800 rounded"><span class="block h-full bg-amber-400 rounded" style="width:${pct}%"></span></span>` : ''}
             </span>
-            ${isCur ? '<span class="text-[10px] text-indigo-300 font-bold">▶ A ver</span>' : (isEpisodeWatched(ctx.item.imdbId, ep.season, ep.episode) ? '<span class="text-[10px] text-emerald-300 font-bold">✓</span>' : '')}`;
+            ${isCur ? '<span class="text-[10px] ms-text-accent font-bold">▶ A ver</span>' : (isEpisodeWatched(ctx.item.imdbId, ep.season, ep.episode) ? '<span class="text-[10px] ms-text-ok font-bold">✓</span>' : '')}`;
           row.addEventListener('click', () => { if (!isCur) playEpisodeTarget(ctx, ep); });
           list.appendChild(row);
         });
@@ -401,7 +402,7 @@
           const recent = lsGet('ms_recent', []) || [];
           if (!q) {
             if (!recent.length) { box.classList.add('hidden'); return; }
-            box.innerHTML = recent.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 text-slate-200">🕘 ${esc(r)}</button>`).join('');
+            box.innerHTML = recent.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 ms-text-ink">🕘 ${esc(r)}</button>`).join('');
             box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
               ev.preventDefault();
               input.value = recent[parseInt(b.getAttribute('data-i'), 10)];
@@ -427,29 +428,29 @@
           if (!cineMatches.length && !iptvMatches.length && !cachedMatches.length && !quickCmds.length) { box.classList.add('hidden'); return; }
           let out = '';
           if (quickCmds.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-emerald-300">Comandos Rápidos (Command-K)</div>`;
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-ok">Comandos Rápidos (Command-K)</div>`;
             quickCmds.forEach((cmd, idx) => {
-              out += `<div data-qcmd="${idx}" class="px-3 py-2 hover:bg-emerald-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-medium">${esc(cmd.label)}</span><span class="text-[10px] text-emerald-300 font-mono">⏎ Executar</span></div>`;
+              out += `<div data-qcmd="${idx}" class="px-3 py-2 hover:bg-emerald-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-medium">${esc(cmd.label)}</span><span class="text-[10px] ms-text-ok font-mono">⏎ Executar</span></div>`;
             });
           }
           if (cachedMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-amber-300">Episódios em Cache no Disco (0ms)</div>`;
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-warn">Episódios em Cache no Disco (0ms)</div>`;
             cachedMatches.forEach((ci, idx) => {
               const epTag = (ci.season && ci.episode) ? ` S${pad2(ci.season)}E${pad2(ci.episode)}` : '';
-              out += `<div data-cacheidx="${idx}" class="px-3 py-2 hover:bg-amber-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] text-amber-300 font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
+              out += `<div data-cacheidx="${idx}" class="px-3 py-2 hover:bg-amber-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${esc((ci.title || ci.name) + epTag)}</span><span class="text-[10px] ms-text-warn font-bold">▶ Disco ${Math.round((ci.progress || 0) * 100)}%</span></div>`;
             });
           }
           if (cineMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-indigo-300">Filmes e Séries</div>`;
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Filmes e Séries</div>`;
             cineMatches.forEach((c, idx) => {
-              out += `<div data-cidx="${idx}" class="px-3 py-2 hover:bg-indigo-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100 font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="text-slate-400 font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">▶ Ver</button></div>`;
+              out += `<div data-cidx="${idx}" class="px-3 py-2 hover:bg-indigo-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink font-semibold">${c.type === 'series' ? 'SÉRIE' : 'FILME'} · ${esc(c.title)} <span class="ms-text-muted font-normal">(${esc(c.year || '')}) ★ ${esc(c.rating || '')}</span></span><button type="button" data-splay="${idx}" class="px-2 py-0.5 rounded ms-btn-primary text-[10px] font-bold" aria-label="Reproduzir ${esc(c.title)}">▶ Ver</button></div>`;
             });
           }
           if (iptvMatches.length) {
-            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase text-blue-300">Canais IPTV &amp; EPG em Direto</div>`;
+            out += `<div class="px-3 py-1 bg-[#090d16] text-[10px] font-bold uppercase ms-text-accent">Canais IPTV &amp; EPG em Direto</div>`;
             iptvMatches.forEach((ch, idx) => {
-              const epgSub = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name) ? ` • <span class="text-emerald-300">${esc(ch.epgNow.title)}</span>` : '';
-              out += `<div data-iidx="${idx}" class="px-3 py-2 hover:bg-blue-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate text-slate-100">${esc(ch.name)}${epgSub}</span><span class="text-[10px] text-blue-300 font-bold">▶ Direto</span></div>`;
+              const epgSub = (ch.epgNow && ch.epgNow.title && ch.epgNow.title !== ch.name) ? ` • <span class="ms-text-ok">${esc(ch.epgNow.title)}</span>` : '';
+              out += `<div data-iidx="${idx}" class="px-3 py-2 hover:bg-blue-600/25 flex items-center justify-between gap-2 cursor-pointer border-b border-white/5"><span class="truncate ms-text-ink">${esc(ch.name)}${epgSub}</span><span class="text-[10px] ms-text-accent font-bold">▶ Direto</span></div>`;
             });
           }
           box.innerHTML = out;
@@ -498,10 +499,10 @@
           if (!q) recent.forEach(r => rows.push({ t: r, label: '🕘 ' + r }));
           else {
             recent.filter(r => r.toLowerCase().includes(q) && r.toLowerCase() !== q).slice(0, 2).forEach(r => rows.push({ t: r, label: '🕘 ' + r }));
-            state.catalog.filter(c => String(c.title).toLowerCase().includes(q)).slice(0, 6).forEach(c => rows.push({ t: c.title, label: `${c.type === 'series' ? '📺' : '🎬'} ${esc(c.title)} <span class="text-slate-500">${esc(c.year || '')}</span>`, raw: true }));
+            state.catalog.filter(c => String(c.title).toLowerCase().includes(q)).slice(0, 6).forEach(c => rows.push({ t: c.title, label: `${c.type === 'series' ? '📺' : '🎬'} ${esc(c.title)} <span class="ms-text-muted">${esc(c.year || '')}</span>`, raw: true }));
           }
           if (!rows.length) { box.classList.add('hidden'); return; }
-          box.innerHTML = rows.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 text-slate-200">${r.raw ? r.label : esc(r.label)}</button>`).join('');
+          box.innerHTML = rows.map((r, i) => `<button type="button" data-i="${i}" class="w-full text-left px-3 py-2 hover:bg-indigo-600/30 ms-text-ink">${r.raw ? r.label : esc(r.label)}</button>`).join('');
           box.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', (ev) => {
             ev.preventDefault();
             input.value = rows[parseInt(b.getAttribute('data-i'), 10)].t;
@@ -685,16 +686,26 @@
           const det = ctx.detectedIntro;
           const pref = lsGet('ms_intro_' + ctx.item.imdbId, null);
           let vis = false;
+          let ariaLabel = 'Saltar introdução';
           if (det && det.ok && det.endSec > det.startSec) {
             vis = (cur >= Math.max(0, det.startSec - 2) && cur <= det.endSec - 2);
-            if (vis) btn.textContent = `⏭ Saltar Intro (${formatTime(det.endSec)})`;
+            if (vis) {
+              const targetTxt = formatTime(det.endSec);
+              btn.textContent = `⏭ Saltar Intro (${targetTxt})`;
+              ariaLabel = `Saltar introdução para ${targetTxt}`;
+            }
           } else if (pref) {
             vis = (cur >= pref.at - 12 && cur <= pref.at + 35);
-            if (vis) btn.textContent = `⏭ Saltar Intro (+${pref.len || 32}s)`;
+            if (vis) {
+              const lenSec = pref.len || 32;
+              btn.textContent = `⏭ Saltar Intro (+${lenSec}s)`;
+              ariaLabel = `Saltar introdução, avançar ${lenSec} segundos`;
+            }
           } else {
             vis = (cur >= 3 && cur <= 210);
             if (vis) btn.textContent = '⏭ Saltar Intro';
           }
+          if (vis && btn && typeof btn.setAttribute === 'function') btn.setAttribute('aria-label', ariaLabel);
           btn.classList.toggle('hidden', !vis);
         } else btn.classList.add('hidden');
         // Cartão "A seguir": nos últimos 25 s
@@ -999,7 +1010,7 @@
           state.privateMode = !state.privateMode;
           pmb.textContent = state.privateMode ? '🕵️ Modo Privado: ON' : '🕵️ Modo Privado: OFF';
           pmb.classList.toggle('border-emerald-500/60', state.privateMode);
-          pmb.classList.toggle('text-emerald-300', state.privateMode);
+          pmb.classList.toggle('ms-text-ok', state.privateMode);
           showToast(state.privateMode ? '🕵️ Modo Privado ativo: histórico e pesquisas não serão gravados.' : 'Modo Privado desativado.');
         });
         const chb = document.getElementById('clearHistoryBtn');

@@ -193,7 +193,7 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'px-3 py-1 rounded-xl text-xs font-semibold shrink-0 mac-transition ' +
-            (active ? 'bg-indigo-600 text-white' : 'bg-[#131825] text-slate-300 hover:text-white border mac-border');
+            (active ? 'ms-btn-primary' : 'ms-btn-ghost');
           btn.textContent = `Temporada ${sNum}`;
           btn.title = 'Clique direito: marcar a temporada toda como vista';
           btn.addEventListener('contextmenu', (ev) => {
@@ -242,10 +242,10 @@
                     const m = ssResolveEpisodeMapping(episodes, ep.season, ep.episode, ep.title, '');
                     if (!m || !m.isMergedPair) return '';
                     return m.isSecondHalf
-                      ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-mono" title="Este episódio faz parte do ficheiro duplo de 42 min do E${pad2(m.pairEps[0])}">🔗 Unido ao E${pad2(m.pairEps[0])}</span>`
-                      : `<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/35 text-[9px] font-mono" title="Episódio duplo de 42 min (inclui E${pad2(m.pairEps[0])}+E${pad2(m.pairEps[1])})">⏱ Duplo E${pad2(m.pairEps[0])}+E${pad2(m.pairEps[1])}</span>`;
+                      ? `<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-warn text-[9px] font-mono" title="Este episódio faz parte do ficheiro duplo de 42 min do E${pad2(m.pairEps[0])}">🔗 Unido ao E${pad2(m.pairEps[0])}</span>`
+                      : `<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-accent text-[9px] font-mono" title="Episódio duplo de 42 min (inclui E${pad2(m.pairEps[0])}+E${pad2(m.pairEps[1])})">⏱ Duplo E${pad2(m.pairEps[0])}+E${pad2(m.pairEps[1])}</span>`;
                   })()}
-                  ${isWatched ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">✓ Visto</span>` : (ep.released && (Date.now() - new Date(ep.released).getTime()) < 14 * 864e5 && new Date(ep.released).getTime() <= Date.now() ? `<span class="px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 text-[10px] font-bold shrink-0">🆕 Novo</span>` : '')}
+                  ${isWatched ? `<span class="px-2 py-0.5 rounded ms-badge ms-badge-ok text-[10px] font-bold shrink-0">✓ Visto</span>` : (ep.released && (Date.now() - new Date(ep.released).getTime()) < 14 * 864e5 && new Date(ep.released).getTime() <= Date.now() ? `<span class="px-2 py-0.5 rounded ms-badge ms-badge-accent text-[10px] font-bold shrink-0">🆕 Novo</span>` : '')}
                 </div>
               </div>
               <p class="text-[11px] ms-text-muted line-clamp-1 mt-0.5">${esc(ep.overview)}</p>
@@ -253,6 +253,8 @@
           `;
 
           row.title = 'Clique direito: marcar como visto / por ver';
+          row.setAttribute('role', 'button');
+          row.setAttribute('aria-label', `Episódio ${ep.episode}: ${ep.title}${isWatched ? ' (visto)' : ''}`);
           row.addEventListener('contextmenu', (ev) => {
             ev.preventDefault();
             setEpisodeWatched(state.selectedItem, ep, !isEpisodeWatched(state.selectedItem.imdbId, ep.season, ep.episode));
@@ -628,7 +630,7 @@
 
         if (!state.addons.some(a => a.enabled !== false)) {
           const warn = document.createElement('div');
-          warn.className = 'p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200';
+          warn.className = 'p-3 rounded-xl ms-badge-warn border text-[11px]';
           warn.textContent = 'Não tens nenhum add-on de streams ativo. Abre ⚙️ TMDB & Add-ons para instalar um.';
           el.streamsListContainer.appendChild(warn);
         }
@@ -641,8 +643,8 @@
         filtered.forEach(st => {
           const inCache = isStreamCached(st);
           const resColor = st.resolution === '4K'
-            ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
-            : (st.resolution === '1080p' ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40');
+            ? 'ms-badge-warn'
+            : (st.resolution === '1080p' ? 'ms-badge-accent' : 'ms-badge-ok');
 
           let hint;
           if (inCache) hint = '⚡ Já guardado em disco • arranque imediato';
@@ -651,27 +653,29 @@
           else hint = window.macstreamApp ? '🧲 Torrent • motor interno da app (TCP/UDP/DHT)' : '🧲 Torrent • Stremio local ou WebTorrent (só peers WebRTC)';
 
           const packBadge = st.isPack
-            ? '<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-semibold" title="Season Pack: descarrega apenas este episódio">📦 Pack (só 1 ep)</span>'
+            ? '<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-accent text-[10px] font-semibold" title="Season Pack: descarrega apenas este episódio">📦 Pack (só 1 ep)</span>'
             : (st.infoHash ? '<span class="px-1.5 py-0.5 rounded ms-badge text-[10px] font-semibold">🎬 Episódio único</span>' : '');
 
           const card = document.createElement('div');
           card.className = `ms-stream-card space-y-2 group ${inCache ? 'border-emerald-500/45' : ''}`;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-label', `Reproduzir ${st.resolution || ''} via ${st.addon || 'fonte'}${inCache ? ' (em cache)' : ''}`);
 
           card.innerHTML = `
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${resColor}">${esc(st.resolution)}</span>
                 <span class="text-[11px] font-bold ms-text-ink">${esc(st.addon)}</span>
-                ${inCache ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">⚡ Em Cache</span>' : ''}
-                ${st._tag ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 text-[10px] font-semibold">${esc(st._tag)}</span>` : ''}
+                ${inCache ? '<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-ok text-[10px] font-bold">⚡ Em Cache</span>' : ''}
+                ${st._tag ? `<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-accent text-[10px] font-semibold">${esc(st._tag)}</span>` : ''}
                 ${packBadge}
-                ${st.hdr ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-semibold">${esc(st.hdr)}</span>` : ''}
+                ${st.hdr ? `<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-ok text-[10px] font-mono font-semibold">${esc(st.hdr)}</span>` : ''}
                 ${st.codec ? `<span class="px-1.5 py-0.5 rounded ms-badge text-[10px] font-mono">${esc(st.codec)}</span>` : ''}
-                ${st.subPtLabel ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${st.subPtMatch === 'exact' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-blue-500/15 text-blue-300 border-blue-500/30'}">${esc(st.subPtLabel)}</span>` : ''}
-                ${/HEVC|x265/i.test(st.codec || '') || st.resolution === '4K' ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold" title="Ficheiro pesado de descodificar: o Mac pode aquecer">⚠ Aquece o Mac</span>' : ''}
+                ${st.subPtLabel ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${st.subPtMatch === 'exact' ? 'ms-badge-ok' : 'ms-badge-accent'}">${esc(st.subPtLabel)}</span>` : ''}
+                ${/HEVC|x265/i.test(st.codec || '') || st.resolution === '4K' ? '<span class="px-1.5 py-0.5 rounded ms-badge ms-badge-warn text-[10px] font-semibold" title="Ficheiro pesado de descodificar: o Mac pode aquecer">⚠ Aquece o Mac</span>' : ''}
               </div>
               <div class="flex items-center gap-2 font-mono text-[11px] shrink-0">
-                ${st.seeders != null ? `<span class="${st.seeders < 3 ? 'text-rose-400' : (st.seeders >= 50 ? 'text-emerald-300' : 'text-emerald-400')} font-semibold" title="Segundo o índice de fontes — o número real ligado costuma ser menor">${st.seeders >= 50 ? '🔥' : (st.seeders < 3 ? '💀' : '👤')} ${st.seeders}</span>` : ''}
+                ${st.seeders != null ? `<span class="${st.seeders < 3 ? 'ms-text-danger' : 'ms-text-ok'} font-semibold" title="Segundo o índice de fontes — o número real ligado costuma ser menor">${st.seeders >= 50 ? '🔥' : (st.seeders < 3 ? '💀' : '👤')} ${st.seeders}</span>` : ''}
                 <span class="ms-text-muted">💾 ${esc(st.size)}</span>
               </div>
             </div>

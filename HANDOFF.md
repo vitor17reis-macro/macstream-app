@@ -1,3 +1,29 @@
+# HANDOFF — MacStream v5.6 Polling/Timers em Background, Cleanup `beforeunload`, Tokens Semânticos & A11y Dinâmica (2026-12-30)
+
+## Resumo Atual (v5.6 — Pós-`7eb9133`)
+- **Fase 1 — Polling & Timers em Background (CPU/Bateria Intel 2019 — P1):**
+  - `renderer/js/core.js`: `window.__msEpgPrefetchInterval` passa a guardar `if (document.hidden || state.appMode !== 'iptv') return;` antes de `prefetchSportsAndPtEpg()`.
+  - `renderer/js/player-engine.js`: adicionado `clearInterval(state.telemetryTimer)` + `if (document.hidden) return;` no modo Stremio server e `if (document.hidden) return;` no modo WebRTC (mantendo a guarda já ativa em `pollTelemetry`).
+  - `renderer/js/events-init.js`: `window.__msEpisodeCacheInterval` passa a ignorar ticks em `document.hidden || (state.appMode === 'iptv' && !state.playingContext)`; `beforeunload` limpa explicitamente `bootTimer`, `window.__msEpisodeCacheInterval`, `window.__msEpgPrefetchInterval`, `state.telemetryTimer`, `state.progressSaveTimer` e `stopIptvWatchdogLoop()`.
+- **Fase 2 — Migração de Tokens Semânticos em `renderer/js/` (P2):**
+  - Redução de classes Tailwind de cor hardcoded nos 3 maiores ficheiros JS (**110 → 25**, **-77,3%**):
+    - `renderer/js/catalog-detail.js`: **53 → 5** (`-48`)
+    - `renderer/js/player-progress.js`: **32 → 11** (`-21`)
+    - `renderer/js/iptv.js`: **25 → 9** (`-16`)
+  - Substituídas exclusivamente classes com equivalente direto em `components.css`/`tokens.css` (`ms-text-*`, `ms-badge-*`, `ms-btn-primary`, `ms-btn-ghost`).
+- **Fase 3 — Acessibilidade Dinâmica em Controlos Gerados (P2):**
+  - `renderer/js/player-progress.js`: `#skipIntroBtn` atualiza `aria-label` em `pt-PT` com o tempo de salto (`"Saltar introdução para MM:SS"` / `"+Ns"`) ao ficar visível; linhas de episódios e botões `▶ Ver` passam a incluir `aria-label` descritivo.
+  - `renderer/js/catalog-detail.js`: cartões de episódios e de fontes recebem `role="button"` e `aria-label` em `pt-PT`.
+  - `renderer/js/iptv.js`: botões `.iptv-view-mode-btn` expõem `aria-pressed` e `#iptvExpandTheaterBtn` atualiza `aria-label` dinâmico em `pt-PT`.
+- **Fase 4 — Testes Comportamentais `[124]`–`[128]` & Validação:**
+  - `node tests/run.js`: **`128/128`** (`0` falhas — novos `[124]`–`[128]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v5.5 Throttling DOM UHD 617, Caps de Memória `hls.js`, Dedup `O(n)` & Sidebar IPTV (2026-12-30)
 
 ## Resumo Atual (v5.5 — Pós-`bcd524b`)

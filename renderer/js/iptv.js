@@ -235,7 +235,8 @@
         document.querySelectorAll('.iptv-view-mode-btn').forEach(btn => {
           const m = btn.getAttribute('data-iptv-view');
           btn.className = 'iptv-view-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold mac-transition ' +
-            (m === valid ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:text-white');
+            (m === valid ? 'ms-btn-primary shadow-sm' : 'ms-text-ink-2');
+          btn.setAttribute('aria-pressed', m === valid ? 'true' : 'false');
         });
 
         const listBox = el.iptvChannelListContainer;
@@ -250,6 +251,7 @@
         }
         if (thBtn) {
           thBtn.textContent = valid === 'theater' ? '🖥 Voltar ao Workspace' : '🎬 Teatro';
+          thBtn.setAttribute('aria-label', valid === 'theater' ? 'Voltar ao Workspace IPTV' : 'Expandir para modo Teatro');
         }
         renderIptvChannelList();
 
@@ -1019,11 +1021,11 @@
       }
 
       function showXtreamModalFeedback(msg, type) {
-        el.xtreamFeedbackBox.classList.remove('hidden', 'bg-rose-500/15', 'text-rose-300', 'border-rose-500/30', 'bg-emerald-500/15', 'text-emerald-300', 'border-emerald-500/30', 'bg-indigo-500/15', 'text-indigo-300', 'border-indigo-500/30');
+        el.xtreamFeedbackBox.classList.remove('hidden', 'bg-rose-500/15', 'ms-text-danger', 'border-rose-500/30', 'ms-badge-ok', 'ms-badge-accent');
         el.xtreamFeedbackBox.classList.add('border');
-        if (type === 'error') el.xtreamFeedbackBox.classList.add('bg-rose-500/15', 'text-rose-300', 'border-rose-500/30');
-        else if (type === 'success') el.xtreamFeedbackBox.classList.add('bg-emerald-500/15', 'text-emerald-300', 'border-emerald-500/30');
-        else el.xtreamFeedbackBox.classList.add('bg-indigo-500/15', 'text-indigo-300', 'border-indigo-500/30');
+        if (type === 'error') el.xtreamFeedbackBox.classList.add('bg-rose-500/15', 'ms-text-danger', 'border-rose-500/30');
+        else if (type === 'success') el.xtreamFeedbackBox.classList.add('ms-badge-ok');
+        else el.xtreamFeedbackBox.classList.add('ms-badge-accent');
         el.xtreamFeedbackBox.textContent = msg;
       }
 

@@ -3979,6 +3979,222 @@ function get(port, p, headers) {
     assert.ok(copied.includes('~/Documents/macstream-app/engine/server.js'), 'Caminho redigido deve preservar o sufixo ~/Documents/...');
   });
 
+
+  await test('[124] window.__msEpgPrefetchInterval respeita document.hidden e state.appMode', async () => {
+    const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'core.js'), 'utf8');
+    const anchor = coreSrc.indexOf('window.__msEpgPrefetchInterval = setInterval(');
+    assert.ok(anchor > 0, '__msEpgPrefetchInterval deve existir em core.js');
+    const bodyStart = coreSrc.indexOf('{', anchor);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < coreSrc.length; i++) {
+      if (coreSrc[i] === '{') depth++;
+      else if (coreSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const cbBody = coreSrc.slice(bodyStart, bodyEnd);
+
+    let calls = 0;
+    const mockDoc = { hidden: true };
+    const mockState = { appMode: 'iptv' };
+    const cb = new Function('document', 'state', 'prefetchSportsAndPtEpg', `return () => ${cbBody};`)
+      (mockDoc, mockState, () => { calls++; });
+
+    // 1) document.hidden = true em modo iptv -> não chama
+    cb();
+    assert.strictEqual(calls, 0, 'Não deve chamar prefetchSportsAndPtEpg quando document.hidden === true');
+
+    // 2) document.hidden = false em modo cine -> não chama
+    mockDoc.hidden = false;
+    mockState.appMode = 'cine';
+    cb();
+    assert.strictEqual(calls, 0, 'Não deve chamar prefetchSportsAndPtEpg fora do modo iptv');
+
+    // 3) document.hidden = false em modo iptv -> chama exatamente 1x
+    mockState.appMode = 'iptv';
+    cb();
+    assert.strictEqual(calls, 1, 'Deve chamar prefetchSportsAndPtEpg quando visível e em modo iptv');
+  });
+
+  await test('[125] pollTelemetry ignora fetch(/status) quando document.hidden === true', async () => {
+    const peSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-engine.js'), 'utf8');
+    const startIdx = peSrc.indexOf('const pollTelemetry = async () => {');
+    assert.ok(startIdx > 0, 'pollTelemetry deve existir em player-engine.js');
+    const bodyStart = peSrc.indexOf('{', startIdx);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < peSrc.length; i++) {
+      if (peSrc[i] === '{') depth++;
+      else if (peSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const fnSrc = peSrc.slice(startIdx, bodyEnd) + ';';
+
+    let fetchCalls = 0, lastUrl = '';
+    const mockDoc = { hidden: true };
+    const mockState = { playToken: 7, engineInfo: { infoHash: 'a'.repeat(40), fileIdx: 0 }, compat: null };
+    const mockEl = {
+      cineVideoPlayer: { paused: false, seeking: false, readyState: 4, currentTime: 10 },
+      playerModal: { classList: { contains: () => true } },
+      playerLoadingOverlay: { classList: { contains: () => true } },
+      p2pDownSpeed: {}, p2pPeersCount: {}, p2pBufferPct: {}, ecoHudLabel: {}, p2pStatusDot: {}, playerLoadingText: {}, playerLoadingSub: {}
+    };
+    const mockFetch = async (u) => {
+      fetchCalls++;
+      lastUrl = u;
+      return { ok: true, json: async () => ({ downloadSpeed: 1048576, downloaded: 2097152, numPeers: 3, ready: true, progress: 0.5 }) };
+    };
+    const pollFn = new Function(
+      'document', 'state', 'stream', 'token', 'E', 'fetch', 'el', 'renderPlayerCacheMapBar',
+      'describePlayerWaitStatus', 'pbCur', 'saveCurrentPlaybackProgress', 'updatePlayModePillsUI',
+      'remountAllSubtitles', 'attachMediaSource', 'schedulePlaybackTimer',
+      `${fnSrc}\nreturn pollTelemetry;`
+    )(
+      mockDoc, mockState, { infoHash: 'a'.repeat(40) }, 7, 'http://127.0.0.1:49999/tok', mockFetch, mockEl,
+      () => {}, () => '', () => 10, () => {}, () => {}, () => {}, () => {}, () => {}
+    );
+
+    await pollFn();
+    assert.strictEqual(fetchCalls, 0, 'Não deve fazer fetch(/status) quando document.hidden === true');
+
+    mockDoc.hidden = false;
+    await pollFn();
+    assert.strictEqual(fetchCalls, 1, 'Deve fazer 1 fetch(/status) quando document.hidden === false');
+    assert.ok(lastUrl.includes('/status?hash='), 'URL de telemetria deve apontar para /status');
+  });
+
+  await test('[126] __msEpisodeCacheInterval evita polling em modo iptv sem reprodução ativa', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const anchor = eiSrc.indexOf('window.__msEpisodeCacheInterval = setInterval(');
+    assert.ok(anchor > 0, '__msEpisodeCacheInterval deve existir em events-init.js');
+    const bodyStart = eiSrc.indexOf('{', anchor);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < eiSrc.length; i++) {
+      if (eiSrc[i] === '{') depth++;
+      else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const cbBody = eiSrc.slice(bodyStart, bodyEnd);
+
+    let pollCalls = 0;
+    const mockDoc = { hidden: true };
+    const mockState = { appMode: 'cine', playingContext: null };
+    const cb = new Function('document', 'state', 'guardedPoll', `return () => ${cbBody};`)
+      (mockDoc, mockState, () => { pollCalls++; });
+
+    // 1) document.hidden = true -> ignora
+    cb();
+    assert.strictEqual(pollCalls, 0, 'Não deve fazer polling quando document.hidden === true');
+
+    // 2) appMode === 'iptv' sem playingContext -> ignora
+    mockDoc.hidden = false;
+    mockState.appMode = 'iptv';
+    mockState.playingContext = null;
+    cb();
+    assert.strictEqual(pollCalls, 0, 'Não deve fazer polling de cache de episódios em modo IPTV sem reprodução ativa');
+
+    // 3) appMode === 'cine' -> executa
+    mockState.appMode = 'cine';
+    cb();
+    assert.strictEqual(pollCalls, 1, 'Deve executar guardedPoll em modo cine visível');
+
+    // 4) appMode === 'iptv' COM playingContext ativo -> executa
+    mockState.appMode = 'iptv';
+    mockState.playingContext = { item: { imdbId: 'tt0386676' } };
+    cb();
+    assert.strictEqual(pollCalls, 2, 'Deve executar guardedPoll se houver playingContext ativo');
+  });
+
+  await test('[127] Handler beforeunload limpa todos os timers principais', async () => {
+    const eiSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-init.js'), 'utf8');
+    const anchor = eiSrc.indexOf("window.addEventListener('beforeunload',");
+    assert.ok(anchor > 0, 'Handler beforeunload deve existir em events-init.js');
+    const bodyStart = eiSrc.indexOf('{', anchor);
+    let depth = 0, bodyEnd = bodyStart;
+    for (let i = bodyStart; i < eiSrc.length; i++) {
+      if (eiSrc[i] === '{') depth++;
+      else if (eiSrc[i] === '}') { depth--; if (depth === 0) { bodyEnd = i + 1; break; } }
+    }
+    const cbBody = eiSrc.slice(bodyStart, bodyEnd);
+
+    const cleared = [];
+    let stopWatchdogCalls = 0;
+    const mockWin = { __msEpisodeCacheInterval: 102, __msEpgPrefetchInterval: 103, macstreamApp: null };
+    const mockState = { telemetryTimer: 104, progressSaveTimer: 105, playingContext: null, privateMode: true };
+    const handler = new Function(
+      'window', 'state', 'bootTimer', 'clearInterval', 'stopIptvWatchdogLoop', 'navigator',
+      'saveCurrentPlaybackProgress', 'buildLocalUserStatePayload', 'Blob',
+      `return () => ${cbBody};`
+    )(
+      mockWin, mockState, 101, (id) => cleared.push(id), () => { stopWatchdogCalls++; }, {},
+      () => {}, () => ({}), function() {}
+    );
+
+    handler();
+    for (const expectedId of [101, 102, 103, 104, 105]) {
+      assert.ok(cleared.includes(expectedId), `beforeunload deve chamar clearInterval(${expectedId})`);
+    }
+    assert.strictEqual(stopWatchdogCalls, 1, 'beforeunload deve invocar stopIptvWatchdogLoop()');
+  });
+
+  await test('[128] #skipIntroBtn atualiza aria-label em pt-PT ao aparecer durante reprodução de série', async () => {
+    const ppSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('function onPlayerTimeUpdate(');
+    assert.ok(startIdx > 0, 'onPlayerTimeUpdate deve existir em player-progress.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < ppSrc.length; i++) {
+      if (ppSrc[i] === '{') { depth++; started = true; }
+      else if (ppSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+
+    const attrs = {};
+    let isHidden = true;
+    const skipBtn = {
+      textContent: '',
+      setAttribute(k, v) { attrs[k] = v; },
+      getAttribute(k) { return attrs[k]; },
+      classList: {
+        toggle(cls, force) { if (cls === 'hidden') isHidden = Boolean(force); },
+        add(cls) { if (cls === 'hidden') isHidden = true; }
+      }
+    };
+    const mockDoc = {
+      getElementById(id) {
+        if (id === 'skipIntroBtn') return skipBtn;
+        if (id === 'playerPlayedBar') return { style: { width: '' } };
+        return null;
+      }
+    };
+    const mockEl = {
+      cineVideoPlayer: { paused: false, seeking: false, readyState: 4, currentTime: 15, playbackRate: 1 },
+      playerCurrentTime: { textContent: '' },
+      playerDurationTime: { textContent: '' },
+      playerSeekInput: { value: '' }
+    };
+    const mockState = {
+      compat: null, seekLockUntil: 0, seekTarget: null, showFinishTime: false, seeking: false, lastTick: 0,
+      playingContext: {
+        item: { imdbId: 'tt0386676', type: 'series' },
+        season: 2, episode: 1,
+        detectedIntro: { ok: true, startSec: 10, endSec: 42 }
+      },
+      lastTel: {}
+    };
+    const fmt = (s) => {
+      const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+      return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    };
+    const onTimeUpdate = new Function(
+      'el', 'state', 'document', 'pbCur', 'pbDur', 'formatTime', 'updateBufferBar', 'clearTimeout',
+      'localStorage', 'getProgressKey', 'lsGet', 'triggerUpNextEpisodePrompt', 'preloadNextEpisode', 'window',
+      `${fnSrc}\nreturn onPlayerTimeUpdate;`
+    )(
+      mockEl, mockState, mockDoc, () => 15, () => 1320, fmt, () => {}, () => {},
+      { setItem() {} }, () => 'k', () => null, () => {}, () => {}, {}
+    );
+
+    onTimeUpdate();
+    assert.strictEqual(isHidden, false, '#skipIntroBtn deve ficar visível dentro do intervalo detectedIntro');
+    assert.ok(skipBtn.textContent.includes('00:42'), 'Texto do botão deve indicar o tempo de destino 00:42');
+    assert.strictEqual(skipBtn.getAttribute('aria-label'), 'Saltar introdução para 00:42', 'aria-label em pt-PT deve indicar o tempo de destino');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

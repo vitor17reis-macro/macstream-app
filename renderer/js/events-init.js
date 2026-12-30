@@ -129,12 +129,16 @@
           }, 300);
           clearInterval(window.__msEpisodeCacheInterval);
           window.__msEpisodeCacheInterval = setInterval(() => {
-            if (document.hidden) return;
+            if (document.hidden || (state.appMode === 'iptv' && !state.playingContext)) return;
             guardedPoll();
           }, 8000);
           window.addEventListener('beforeunload', () => {
             clearInterval(bootTimer);
             clearInterval(window.__msEpisodeCacheInterval);
+            clearInterval(window.__msEpgPrefetchInterval);
+            clearInterval(state.telemetryTimer);
+            clearInterval(state.progressSaveTimer);
+            if (typeof stopIptvWatchdogLoop === 'function') { try { stopIptvWatchdogLoop(); } catch (_) {} }
             try {
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;

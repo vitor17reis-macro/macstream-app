@@ -511,7 +511,9 @@
           el.p2pStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           attachMediaSource(`${STREMIO_SERVER_URL}/${stream.infoHash}/${fileIdx}`, resumeSeconds, token);
 
+          clearInterval(state.telemetryTimer);
           state.telemetryTimer = setInterval(async () => {
+            if (document.hidden) return;
             try {
               const res = await fetch(`${STREMIO_SERVER_URL}/${stream.infoHash}/stats.json`);
               if (!res.ok) return;
@@ -611,6 +613,7 @@
 
           clearInterval(state.telemetryTimer);
           state.telemetryTimer = setInterval(() => {
+            if (document.hidden) return;
             const t = state.activeTorrent;
             if (!t) return;
             const mbps = (t.downloadSpeed / (1024 * 1024)).toFixed(2);

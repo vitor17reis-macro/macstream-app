@@ -916,7 +916,8 @@
               prefetchSportsAndPtEpg();
               clearInterval(window.__msEpgPrefetchInterval);
               window.__msEpgPrefetchInterval = setInterval(() => {
-                if (state.appMode === 'iptv') prefetchSportsAndPtEpg();
+                if (document.hidden || state.appMode !== 'iptv') return;
+                prefetchSportsAndPtEpg();
               }, 600000);
             }
           };
