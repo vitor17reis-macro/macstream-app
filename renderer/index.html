@@ -72,7 +72,7 @@
       <button id="updateAvailableBtn" type="button" class="hidden px-2.5 py-1 text-[10px] font-mono uppercase border rounded-full items-center gap-1" title="Nova versão do MacStream disponível no GitHub Releases" aria-label="Nova versão do MacStream disponível"></button>
 
       <span id="headerP2pStatusPill" class="ms-header-p2p-pill items-center gap-1.5 px-2.5 py-1 border font-mono text-[9px] uppercase tracking-[0.14em]" title="Estado do motor P2P e cache local">
-        <span id="headerP2pStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span id="headerP2pStatusDot" class="w-1.5 h-1.5 rounded-full ms-dot-ok"></span>
         <span id="headerP2pStatusText">P2P PRONTO</span>
       </span>
 
@@ -164,7 +164,7 @@
             </svg>
             <span class="sidebar-text hidden md:inline truncate">A Minha Biblioteca</span>
           </div>
-          <span id="dockLibraryBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300">0</span>
+          <span id="dockLibraryBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md ms-badge-danger">0</span>
         </button>
 
         <button type="button" data-nav="profile" class="nav-dock-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium ms-text-ink-2 mac-transition">
@@ -174,13 +174,13 @@
             </svg>
             <span class="sidebar-text hidden md:inline truncate">O Meu Perfil</span>
           </div>
-          <span id="dockProfileBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/20 ms-text-ok">0</span>
+          <span id="dockProfileBadge" class="hidden md:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded-md ms-badge-ok">0</span>
         </button>
 
         <div class="pt-2 mt-2 border-t mac-border">
           <button id="dockJumpToLiveTvBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold ms-text-accent bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/25 mac-transition">
             <div class="flex items-center gap-3 truncate">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span class="w-2 h-2 rounded-full ms-dot-ok shrink-0"></span>
               <span class="sidebar-text hidden md:inline truncate">TV Direto (IPTV)</span>
             </div>
             <span class="hidden md:inline text-[10px] font-mono">→</span>
@@ -192,7 +192,7 @@
       <div id="sidebarSystemCard" class="hidden md:block p-2 rounded-2xl ms-inset-card/90 border mac-border space-y-1.5 shadow-sm">
         <div class="flex items-center justify-between px-1 text-[11px] ms-text-ink-2">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-sm"></span>
+            <span class="w-2 h-2 rounded-full ms-dot-ok shadow-sm"></span>
             <span class="font-semibold ms-text-ink-2">P2P</span>
           </div>
           <span class="font-mono ms-text-ok font-bold text-[10px]" id="ecoHudLabel">Em pausa</span>
@@ -314,7 +314,7 @@
           <details class="group">
             <summary class="ms-cache-summary flex items-center justify-between gap-3 cursor-pointer select-none list-none">
               <div class="flex items-center gap-3 min-w-0">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                <span class="w-2 h-2 rounded-full ms-dot-ok shrink-0"></span>
                 <span class="ms-cache-label font-mono text-[10px] uppercase tracking-[0.16em] font-semibold shrink-0">Cache em Disco</span>
                 <div id="episodeCacheMeterBar" class="ms-cache-meter hidden sm:block" title="Ocupação da cache face ao limite em disco">
                   <div id="episodeCacheMeterFill" class="ms-cache-meter-fill" style="width: 0%;"></div>
@@ -462,7 +462,7 @@
               <label class="flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-xl ms-card border mac-border ms-text-ink-2">
                 <input id="fltHideSeen" type="checkbox" class="accent-indigo-500"> Só por ver
               </label>
-              <button id="fltReset" type="button" class="hidden px-2.5 py-1 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-500/30 font-semibold">✕ Limpar</button>
+              <button id="fltReset" type="button" class="hidden px-2.5 py-1 rounded-xl ms-badge-danger border font-semibold">✕ Limpar</button>
             </div>
             <div id="catalogThemes" class="flex items-center gap-1.5 overflow-x-auto pt-1 border-t mac-border"></div>
           </div>
@@ -522,7 +522,7 @@
     <div id="iptvSignalPopover" class="ms-signal-popover hidden space-y-3 text-xs">
       <div class="flex items-center justify-between border-b mac-border pb-2">
         <div class="flex items-center gap-1.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="w-2 h-2 rounded-full ms-dot-ok"></span>
           <span class="font-bold ms-text-ink">Motor de Sinal &amp; Auto-Cura</span>
         </div>
         <span id="engineBadge" class="text-[10px] font-mono px-2 py-0.5 rounded ms-badge-accent ms-text-accent border">Auto Remux</span>
@@ -667,9 +667,9 @@
 
               <!-- Pill discreto de estado (canto superior direito) -->
               <div class="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-white/10 pointer-events-none z-10">
-                <span id="screen1HealthDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="screen1HealthDot" class="w-2 h-2 rounded-full ms-dot-ok"></span>
                 <span id="osdChannelName" class="text-[11px] font-semibold text-white truncate max-w-[160px]">Seleciona um canal</span>
-                <span id="osdEngineTag" class="text-[9px] font-mono opacity-75 text-slate-200">Auto</span>
+                <span id="osdEngineTag" class="text-[9px] font-mono opacity-75 ms-text-ink">Auto</span>
               </div>
 
               <!-- Auto-Healing Overlay Pill -->
@@ -685,7 +685,7 @@
                     <span id="iptvStatusSpinner" class="ms-iptv-status-spinner" aria-hidden="true"></span>
                     <div class="min-w-0">
                       <p id="iptvStatusTitle" class="text-xs font-bold text-white truncate">A ligar emissão...</p>
-                      <p id="iptvStatusSubtitle" class="text-[11px] text-slate-300 truncate">A preparar sinal de TV Direto</p>
+                      <p id="iptvStatusSubtitle" class="text-[11px] ms-text-ink-2 truncate">A preparar sinal de TV Direto</p>
                     </div>
                   </div>
                   <div id="iptvStatusActions" class="hidden flex flex-wrap items-center gap-2 pt-3">
@@ -702,9 +702,9 @@
                   <p class="text-[11px] text-amber-200/90">Tenta recarregar com Remux FFmpeg ou alternar para outro sinal do canal:</p>
                 </div>
                 <div class="flex flex-wrap gap-2 pt-2">
-                  <button id="tryTsEngineBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold">↻ Tentar Remux</button>
-                  <button id="switchScreen1LighterVariantBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">🔀 Outro Sinal</button>
-                  <button id="dismissSafariBannerBtn" type="button" class="px-3 py-1.5 rounded-lg ms-kbd text-slate-200 text-[11px]">Fechar</button>
+                  <button id="tryTsEngineBtn" type="button" class="px-3 py-1.5 rounded-lg ms-btn-primary text-[11px] font-semibold">↻ Tentar Remux</button>
+                  <button id="switchScreen1LighterVariantBtn" type="button" class="px-3 py-1.5 rounded-lg ms-btn-ok text-[11px] font-semibold">🔀 Outro Sinal</button>
+                  <button id="dismissSafariBannerBtn" type="button" class="px-3 py-1.5 rounded-lg ms-kbd ms-text-ink text-[11px]">Fechar</button>
                 </div>
               </div>
             </div>
@@ -714,16 +714,16 @@
               <video id="iptvSecondaryVideo" class="w-full h-full object-contain bg-black" playsinline muted controls></video>
               <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-1 px-2 py-1 rounded-xl bg-black/80 border border-white/10 z-10">
                 <div class="flex items-center gap-1 min-w-0">
-                  <span id="screen2HealthDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-                  <span class="text-[11px] font-semibold text-indigo-300 truncate max-w-[95px]" id="secondaryChannelTitle">2.º Ecrã</span>
+                  <span id="screen2HealthDot" class="w-2 h-2 rounded-full ms-dot-ok shrink-0"></span>
+                  <span class="text-[11px] font-semibold ms-text-accent truncate max-w-[95px]" id="secondaryChannelTitle">2.º Ecrã</span>
                 </div>
                 <div class="flex items-center gap-1">
-                  <select id="secondaryChannelSelect" class="bg-slate-900 border mac-border rounded-lg px-1.5 py-0.5 text-[10px] text-slate-100 max-w-[120px]">
+                  <select id="secondaryChannelSelect" class="ms-select rounded-lg px-1.5 py-0.5 text-[10px] max-w-[120px]">
                     <option value="">2.º Canal...</option>
                   </select>
                   <button id="reloadSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded bg-indigo-600/30 text-[10px] text-indigo-200" title="Recarregar 2.º Ecrã" aria-label="Recarregar segundo ecrã">↻</button>
-                  <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded bg-emerald-600/25 text-[10px] text-emerald-300" title="Sinal Leve" aria-label="Otimizar qualidade do segundo ecrã">⚡</button>
-                  <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-kbd text-[10px] text-slate-200" title="Alternar Áudio">🔇 Som 2</button>
+                  <button id="optimizeSecondaryVariantBtn" type="button" class="px-1.5 py-0.5 rounded ms-btn-ok text-[10px]" title="Sinal Leve" aria-label="Otimizar qualidade do segundo ecrã">⚡</button>
+                  <button id="swapAudioSecondaryBtn" type="button" class="px-1.5 py-0.5 rounded ms-kbd text-[10px] ms-text-ink" title="Alternar Áudio">🔇 Som 2</button>
                 </div>
               </div>
               <div id="screen2HealBadge" class="hidden absolute bottom-10 left-2 right-2 px-2.5 py-1 rounded-xl bg-amber-500/95 text-slate-950 font-semibold text-[10px] z-20">
@@ -782,7 +782,7 @@
             <p id="epgNowTitle" class="text-xs font-semibold truncate">Emissão em Direto</p>
             <p id="epgNowDesc" class="text-[11px] opacity-65 mt-0.5 line-clamp-1">Guia sincronizado automaticamente.</p>
             <div class="w-full h-1 ms-inset-card rounded-full overflow-hidden mt-2">
-              <div id="epgProgressBar" class="h-full bg-emerald-400 rounded-full" style="width: 35%;"></div>
+              <div id="epgProgressBar" class="h-full ms-dot-ok rounded-full" style="width: 35%;"></div>
             </div>
           </div>
 
@@ -900,7 +900,7 @@
         <div class="flex items-center justify-between">
           <div>
             <h3 class="text-sm font-bold ms-text-ink flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span class="w-2 h-2 rounded-full ms-dot-ok"></span>
               <span>Fontes de Stream (Add-ons)</span>
             </h3>
             <p id="streamsSubtitleTarget" class="text-[11px] ms-text-muted mt-0.5">Ordenadas por Resolução, link direto e Seeders</p>
@@ -952,7 +952,7 @@
         <div class="truncate max-w-[240px] sm:max-w-md">
           <div class="flex items-center gap-2">
             <h3 id="playerTitle" class="text-xs sm:text-sm font-bold text-white truncate">A reproduzir...</h3>
-            <span id="playerWatchedPill" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">✓ Visto</span>
+            <span id="playerWatchedPill" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ms-badge-ok border shrink-0">✓ Visto</span>
           </div>
           <p id="playerStreamSubtitle" class="text-[10px] font-mono ms-player-subline truncate">⚡ P2P Sequencial • Download em Tempo Real enquanto assistes</p>
         </div>
@@ -960,13 +960,13 @@
 
       <!-- Center: Seletor de motor de reprodução (sem Python) -->
       <div id="playModePills" class="flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border mac-border">
-        <button type="button" data-playmode="direct" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0" title="Link direto HTTP/HLS (Debrid ou add-on com URL direto) — a opção mais fiável">
+        <button type="button" data-playmode="direct" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:text-white mac-transition shrink-0" title="Link direto HTTP/HLS (Debrid ou add-on com URL direto) — a opção mais fiável">
           ☁️ Link Direto
         </button>
-        <button type="button" data-playmode="stremio" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0" title="Usa o servidor do Stremio Desktop (127.0.0.1:11470) se a app Stremio estiver aberta">
+        <button type="button" data-playmode="stremio" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:text-white mac-transition shrink-0" title="Usa o servidor do Stremio Desktop (127.0.0.1:11470) se a app Stremio estiver aberta">
           🖥️ Stremio Local
         </button>
-        <button type="button" data-playmode="webtorrent" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white mac-transition shrink-0" title="WebTorrent no browser — apenas peers WebRTC">
+        <button type="button" data-playmode="webtorrent" class="play-mode-pill px-3 py-1 rounded-lg text-[11px] font-medium ms-text-ink-2 hover:text-white mac-transition shrink-0" title="WebTorrent no browser — apenas peers WebRTC">
           🌐 WebTorrent
         </button>
       </div>
@@ -974,27 +974,27 @@
       <!-- Right: Real P2P Telemetry + Episode Nav + Script Downloader -->
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <div id="playerEpisodeNavGroup" class="hidden items-center gap-1 bg-slate-900/90 p-1 rounded-xl border mac-border">
-          <button id="playerPrevEpBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-200 text-[11px] font-semibold mac-transition" title="Episódio Anterior">
+          <button id="playerPrevEpBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-white/15 ms-text-ink text-[11px] font-semibold mac-transition" title="Episódio Anterior">
             ⏮ Ant.
           </button>
           <button id="playerNextEpBtn" type="button" class="ms-player-next-ep-btn px-2 py-0.5 rounded-lg text-[11px] font-semibold mac-transition" title="Saltar para o Próximo Episódio">
             Próx. Ep ⏭
           </button>
-          <button id="playerEpisodesBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-semibold mac-transition" title="Escolher outro episódio (E)">
+          <button id="playerEpisodesBtn" type="button" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 ms-text-ink text-[11px] font-semibold mac-transition" title="Escolher outro episódio (E)">
             ☰ Episódios
           </button>
-          <span id="playerPreloadStatusBadge" class="hidden px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono font-bold" title="O episódio seguinte é pré-carregado automaticamente aos 75%">⚡ Próx. 0ms</span>
+          <span id="playerPreloadStatusBadge" class="hidden px-2 py-0.5 rounded-lg ms-badge-ok border text-[10px] font-mono font-bold" title="O episódio seguinte é pré-carregado automaticamente aos 75%">⚡ Próx. 0ms</span>
         </div>
 
         <!-- 100% REAL P2P Telemetry Pill -->
         <div class="px-2.5 py-1 rounded-xl bg-slate-900/90 border mac-border flex items-center gap-2 font-mono text-[11px]">
           <span id="p2pStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="p2pEngineModeBadge" class="ms-player-mode-txt font-semibold">P2P Sequencial</span>
-          <span class="text-slate-600">|</span>
-          <span id="p2pDownSpeed" class="text-emerald-400">↓ 0.00 MB/s</span>
-          <span class="text-slate-600">|</span>
+          <span class="ms-text-muted">|</span>
+          <span id="p2pDownSpeed" class="ms-text-ok">↓ 0.00 MB/s</span>
+          <span class="ms-text-muted">|</span>
           <span id="p2pPeersCount" class="text-blue-300">👤 0 Peers</span>
-          <span class="text-slate-600 hidden sm:inline">|</span>
+          <span class="ms-text-muted hidden sm:inline">|</span>
           <span id="p2pBufferPct" class="text-amber-300 hidden sm:inline">0%</span>
         </div>
       </div>
@@ -1019,9 +1019,9 @@
         <div class="ms-player-spinner w-10 h-10 rounded-full border-2 animate-spin"></div>
         <div class="space-y-2 max-w-lg">
           <p id="playerLoadingText" class="text-sm sm:text-base font-bold text-white">A iniciar download P2P sequencial do episódio...</p>
-          <p id="playerLoadingSub" class="text-xs font-mono text-slate-400">A ligar aos seeders e a preparar os primeiros pedaços do vídeo para reprodução imediata</p>
+          <p id="playerLoadingSub" class="text-xs font-mono ms-text-muted">A ligar aos seeders e a preparar os primeiros pedaços do vídeo para reprodução imediata</p>
           <div id="loadingQuickActions" class="pt-1 flex items-center justify-center gap-2">
-            <button id="loadingNextSourceBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-600 text-slate-200 hover:text-white border border-white/15 text-xs font-semibold mac-transition">
+            <button id="loadingNextSourceBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-indigo-600 ms-text-ink hover:text-white border border-white/15 text-xs font-semibold mac-transition">
               ⏭ Trocar para outra fonte mais rápida
             </button>
           </div>
@@ -1029,14 +1029,14 @@
 
         <!-- Box shown when Local Python P2P Engine (127.0.0.1:8888) is not yet running -->
         <div id="localEngineMissingCard" class="hidden w-full max-w-xl p-4 rounded-2xl bg-[#131825] border border-amber-500/40 text-left space-y-3 shadow-2xl">
-          <p id="engineHelpText" class="text-xs text-slate-200 leading-relaxed"></p>
+          <p id="engineHelpText" class="text-xs ms-text-ink leading-relaxed"></p>
           <div class="flex flex-wrap items-center gap-2">
-            <button id="helpRetryBtn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold mac-transition">↻ Tentar outra vez</button>
-            <button id="helpNextSourceBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border mac-border text-xs font-semibold mac-transition">⏭ Outra fonte</button>
-            <button id="helpTryWebtorrentBtn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold mac-transition">🌐 Tentar WebTorrent</button>
-            <button id="helpRetryStremioBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border mac-border text-xs font-semibold mac-transition">🖥️ Tentar Stremio Local</button>
+            <button id="helpRetryBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">↻ Tentar outra vez</button>
+            <button id="helpNextSourceBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn border mac-border text-xs font-semibold mac-transition">⏭ Outra fonte</button>
+            <button id="helpTryWebtorrentBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">🌐 Tentar WebTorrent</button>
+            <button id="helpRetryStremioBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn border mac-border text-xs font-semibold mac-transition">🖥️ Tentar Stremio Local</button>
             <button id="helpCompatBtn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-500/40 text-xs font-semibold mac-transition">🔊 Modo compatibilidade (converter áudio)</button>
-            <button id="helpOpenSettingsBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 text-xs font-semibold mac-transition">⚙️ Configurar Add-ons / Debrid</button>
+            <button id="helpOpenSettingsBtn" type="button" class="px-3.5 py-2 rounded-xl ms-btn-ok border text-xs font-semibold mac-transition">⚙️ Configurar Add-ons / Debrid</button>
           </div>
         </div>
       </div>
@@ -1044,7 +1044,7 @@
       <button id="skipIntroBtn" type="button" class="hidden absolute bottom-28 right-6 z-30 px-4 py-2 rounded-xl bg-white/90 hover:bg-white text-black text-xs font-bold shadow-xl">⏭ Saltar intro</button>
       <div id="playerStallBox" class="hidden absolute bottom-28 left-1/2 z-30 px-4 py-2.5 rounded-xl bg-black/85 border border-white/15 text-xs text-white text-center space-y-1.5" style="transform:translateX(-50%)">
         <p id="playerStallText"></p>
-        <button id="playerStallNextBtn" type="button" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-[11px] font-semibold">⏭ Tentar outra fonte</button>
+        <button id="playerStallNextBtn" type="button" class="px-3 py-1 rounded-lg ms-btn-primary text-[11px] font-semibold">⏭ Tentar outra fonte</button>
       </div>
 
       <!-- Subtle Non-Blocking Fast Seek Pill -->
@@ -1056,8 +1056,8 @@
       <!-- Painel: escolher qualquer episódio sem sair do player (FORA da zona drag do topo!) -->
       <div id="playerEpisodesPanel" class="hidden absolute right-0 bottom-0 w-96 max-w-full bg-[#0b0f19] border-l border-white/15 flex flex-col" style="top:56px;z-index:60;-webkit-app-region:no-drag">
         <div class="p-3 flex items-center justify-between gap-2 border-b border-white/10 bg-[#111726]" style="-webkit-app-region:no-drag">
-          <select id="playerEpSeasonSelect" class="flex-1 bg-slate-900 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer focus:outline-none focus:border-indigo-500" style="-webkit-app-region:no-drag"></select>
-          <button id="playerEpCloseBtn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-600 text-xs font-bold text-rose-200 hover:text-white border border-rose-500/30 cursor-pointer" style="-webkit-app-region:no-drag" title="Fechar lista de episódios (ESC)">✕ Fechar</button>
+          <select id="playerEpSeasonSelect" class="flex-1 ms-select rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer" style="-webkit-app-region:no-drag"></select>
+          <button id="playerEpCloseBtn" type="button" class="px-3 py-1.5 rounded-lg ms-btn-danger border text-xs font-bold cursor-pointer" style="-webkit-app-region:no-drag" title="Fechar lista de episódios (ESC)">✕ Fechar</button>
         </div>
         <div id="playerEpList" class="flex-1 overflow-y-auto p-2.5 space-y-1.5" style="-webkit-app-region:no-drag"></div>
       </div>
@@ -1065,20 +1065,20 @@
       <!-- UP-NEXT EPISODE AUTOMATION FLOATING CARD (Triggers when <= 2 min remaining) -->
       <div id="upNextEpisodeCard" class="hidden absolute bottom-24 right-6 z-30 w-80 p-4 rounded-2xl mac-glass-heavy border border-indigo-500/50 shadow-2xl space-y-2.5">
         <div class="flex items-center justify-between text-[11px]">
-          <span class="font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+          <span class="font-bold uppercase tracking-wider ms-text-ok flex items-center gap-1">
             <span>✓ Episódio Marcado como Visto</span>
           </span>
-          <span id="upNextCountdownBadge" class="font-mono text-indigo-300">Auto em 10s</span>
+          <span id="upNextCountdownBadge" class="font-mono ms-text-accent">Auto em 10s</span>
         </div>
         <div>
-          <p class="text-[11px] text-slate-400">A seguir:</p>
+          <p class="text-[11px] ms-text-muted">A seguir:</p>
           <h4 id="upNextEpisodeTitle" class="text-sm font-bold text-white truncate">S01E02 — Próximo Episódio</h4>
         </div>
         <div class="flex items-center gap-2 pt-1">
-          <button id="playNextEpisodeNowBtn" type="button" class="flex-1 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold mac-transition">
+          <button id="playNextEpisodeNowBtn" type="button" class="flex-1 py-1.5 rounded-xl ms-btn-primary text-xs font-semibold mac-transition">
             ▶ Reproduzir Seguinte
           </button>
-          <button id="dismissUpNextBtn" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
+          <button id="dismissUpNextBtn" type="button" class="px-2.5 py-1.5 rounded-xl ms-btn text-xs">
             Cancelar
           </button>
         </div>
@@ -1090,7 +1090,7 @@
       <div class="ms-player-deck max-w-6xl mx-auto p-3.5 sm:p-4 space-y-3">
         <!-- Interactive Precision Timeline Scrubber -->
         <div class="flex items-center gap-3 text-xs font-mono">
-          <span id="playerCurrentTime" class="text-slate-100 w-14 text-right font-semibold tracking-wider">00:00</span>
+          <span id="playerCurrentTime" class="ms-text-ink w-14 text-right font-semibold tracking-wider">00:00</span>
           <div id="playerSeekWrap" class="ms-seek-wrap relative flex-1 h-7 flex items-center cursor-pointer group">
             <div class="ms-seek-track absolute inset-x-0 pointer-events-none"></div>
             <div id="playerBufferBar" class="ms-seek-buffer absolute left-0 pointer-events-none" style="width:0"></div>
@@ -1099,7 +1099,7 @@
             <input id="playerSeekInput" type="range" min="0" max="1000" value="0" class="seek-range relative w-full" />
             <div id="playerSeekTip" class="hidden absolute -top-8 px-2 py-0.5 bg-[#0B0B0D] border border-white/20 text-[11px] font-mono text-white pointer-events-none whitespace-nowrap" style="transform:translateX(-50%)">00:00</div>
           </div>
-          <span id="playerDurationTime" class="text-slate-400 w-14 font-semibold tracking-wider">00:00</span>
+          <span id="playerDurationTime" class="ms-text-muted w-14 font-semibold tracking-wider">00:00</span>
         </div>
 
         <!-- Controls Row -->
@@ -1119,7 +1119,7 @@
             </button>
 
             <div class="ms-player-vol-box hidden sm:flex items-center gap-2 px-2.5 h-8">
-              <button id="playerMuteBtn" aria-label="Silenciar ou ativar som" type="button" class="text-xs text-slate-200 hover:text-white" title="Silenciar (Tecla M)">🔊</button>
+              <button id="playerMuteBtn" aria-label="Silenciar ou ativar som" type="button" class="text-xs ms-text-ink hover:text-white" title="Silenciar (Tecla M)">🔊</button>
               <input id="playerVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" class="w-16 h-1 cursor-pointer" />
             </div>
 
@@ -1133,16 +1133,16 @@
           <!-- Right Controls: Subtitles (.srt/.vtt), Speed, PiP, Fullscreen -->
           <div class="flex flex-wrap items-center gap-2">
             <div id="playerAudioWrap" class="hidden items-center gap-1.5 bg-white/10 border border-white/10 rounded-2xl px-3 py-1.5">
-              <span class="text-[11px] text-slate-300">Áudio:</span>
-              <select id="playerAudioSelect" class="bg-transparent text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer max-w-[190px]"></select>
+              <span class="text-[11px] ms-text-ink-2">Áudio:</span>
+              <select id="playerAudioSelect" class="bg-transparent text-xs font-semibold ms-text-accent focus:outline-none cursor-pointer max-w-[190px]"></select>
             </div>
             <!-- Subtitle Selector & Local .SRT/.VTT Loader -->
             <div class="flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-2xl px-3 py-1.5">
-              <span class="text-[11px] text-slate-300">Legendas:</span>
-              <select id="subtitleTrackSelect" class="bg-transparent text-xs font-semibold text-indigo-300 focus:outline-none cursor-pointer">
-                <option value="off" class="bg-slate-900">Sem legendas</option>
+              <span class="text-[11px] ms-text-ink-2">Legendas:</span>
+              <select id="subtitleTrackSelect" class="bg-transparent text-xs font-semibold ms-text-accent focus:outline-none cursor-pointer">
+                <option value="off">Sem legendas</option>
               </select>
-              <span id="subCalibStatusBadge" class="hidden px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/35 text-[10px] font-mono text-emerald-300 whitespace-nowrap"></span>
+              <span id="subCalibStatusBadge" class="hidden px-2 py-0.5 rounded-full ms-badge-ok border text-[10px] font-mono whitespace-nowrap"></span>
               <details class="ms-player-popover">
                 <summary>Ajustes</summary>
                 <div class="ms-player-popover-menu">
@@ -1201,7 +1201,7 @@
           <h3 id="trailerModalTitle" class="text-sm font-semibold text-white truncate">Trailer</h3>
         </div>
         <div class="flex items-center gap-4 shrink-0">
-          <a id="trailerOpenExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-[10px] uppercase text-slate-300 hover:text-white" style="letter-spacing:0.12em;">Abrir no YouTube ↗</a>
+          <a id="trailerOpenExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono text-[10px] uppercase ms-text-ink-2 hover:text-white" style="letter-spacing:0.12em;">Abrir no YouTube ↗</a>
           <button id="closeTrailerModalBtn" aria-label="Fechar trailer" type="button" class="ms-trailer-close">✕ ESC</button>
         </div>
       </div>

@@ -609,7 +609,7 @@
         const E = window.macstreamApp && window.macstreamApp.engineUrl;
         const info = state.engineInfo;
 
-        if (item.type === 'series' && (!state.episodesCache[item.imdbId] || !state.episodesCache[item.imdbId][sNum])) {
+        if (!state.isOffline && item.type === 'series' && (!state.episodesCache[item.imdbId] || !state.episodesCache[item.imdbId][sNum])) {
           try { await getSeriesEpisodesMap(item); } catch (e) {}
           if (myToken !== state.subToken) return;
         }
@@ -666,6 +666,11 @@
               }
             } catch (e) {}
           }
+        }
+
+        if (state.isOffline) {
+          state.lastSubCands = cands;
+          return;
         }
 
         // 2. Obtém o videoHash OSDB de 64 bits (do behaviorHints do stream, da cache em disco ou do endpoint /videohash)

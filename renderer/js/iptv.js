@@ -950,7 +950,7 @@
       // para que a pesquisa (ex.: "benfica", "bournemouth") encontre o canal onde o jogo está a dar.
       let _epgPrefetchRunning = false;
       async function prefetchSportsAndPtEpg() {
-        if (_epgPrefetchRunning || document.hidden) return;
+        if (_epgPrefetchRunning || document.hidden || state.isOffline) return;
         if (!state.xtreamConfig || !state.xtreamConfig.server || !(state.iptvChannels || []).length) return;
         _epgPrefetchRunning = true;
         try {

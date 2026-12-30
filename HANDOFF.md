@@ -1,3 +1,22 @@
+# HANDOFF — MacStream v6.1 Curto-Circuito Offline Completo & 1.ª Vaga de Tokens em `index.html` (2026-12-30)
+
+## Resumo Atual (v6.1 — Pós-`996ee4c`)
+- **Fase 1 — Curto-Circuito Offline Completo no Renderer (Dim 7 — P1):**
+  - `renderer/js/catalog.js` (`syncCatalogFromApis`): retorna imediatamente quando `state.isOffline === true`, preservando o catálogo guardado sem disparar `fetch()` nem spinner.
+  - `renderer/js/iptv.js` (`prefetchSportsAndPtEpg`): retorna imediatamente quando `state.isOffline === true`, evitando pedidos HTTP de EPG em background.
+  - `renderer/js/events-settings.js` (`checkForAppUpdates`): retorna imediatamente em modo offline sem consultar a API do GitHub; quando `manual === true`, mostra `showToast('📡 Sem ligação à Internet — não foi possível verificar atualizações', 'warn')`.
+  - `renderer/js/subtitles.js` (`loadOnlineSubtitles`): em `state.isOffline === true`, preserva eventuais legendas embutidas/locais do torrent e salta os pedidos externos (OpenSubtitles, SubDL, Stremio, Cinemeta).
+- **Fase 2 — 1.ª Vaga de Tokens Semânticos em `renderer/index.html` (Dim 6 — P1):**
+  - Redução de classes Tailwind de cor hardcoded em `renderer/index.html`: **`132 → 46`** (`-86`, **-65,2%**, meta `<= 80`), mantendo todos os IDs `el.*` intactos e `0` classes Tailwind de cor em `renderer/js/`.
+- **Fase 3 — Testes Comportamentais `[149]`–`[153]` & Validação:**
+  - `node tests/run.js`: **`153/153`** (`0` falhas — novos `[149]`–`[153]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, `0` Tailwind hardcoded em `renderer/js/`.
+  - Pendente no macOS local: `npx playwright test`, `npm run dist`, instalação em `/Applications/MacStream.app` e `git push origin main`.
+
+---
+
 # HANDOFF — MacStream v6.0 Zero Tailwind Hardcoded em JS, Navegação ⌘K por Setas & Curto-Circuito Offline no Catálogo (2026-12-30)
 
 ## Resumo Atual (v6.0 — Pós-`30c00ee`)

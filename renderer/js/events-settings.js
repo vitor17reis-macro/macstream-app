@@ -598,6 +598,10 @@ function bindSettingsAndBackupEvents({ refreshICloudBackupStatus } = {}) {
 
       async function checkForAppUpdates(manual = false) {
         if (!manual && state.privateMode) return;
+        if (state.isOffline) {
+          if (manual && typeof showToast === 'function') showToast('📡 Sem ligação à Internet — não foi possível verificar atualizações', 'warn');
+          return;
+        }
         const curVer = String((window.macstreamApp && window.macstreamApp.version) || '3.0.0').replace(/^v/i, '');
         if (el.settingsAppVersionLabel) el.settingsAppVersionLabel.textContent = `v${curVer}`;
         if (manual && el.updateCheckStatusLabel) el.updateCheckStatusLabel.textContent = 'A verificar no GitHub Releases...';

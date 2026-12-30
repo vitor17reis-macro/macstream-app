@@ -8,6 +8,7 @@
       };
 
       async function syncCatalogFromApis(forceRefresh = false) {
+        if (state.isOffline) return;
         el.syncIcon.classList.add('animate-spin');
         try {
           if (!forceRefresh) {

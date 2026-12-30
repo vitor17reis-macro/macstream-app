@@ -5163,6 +5163,171 @@ function get(port, p, headers) {
     assert.strictEqual(createdOpts[0].className, '', 'Option criada em subtitles.js não deve ter bg-slate-900');
   });
 
+
+  await test('[149] syncCatalogFromApis em modo offline faz 0 chamadas a fetch()', async () => {
+    const catSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'catalog.js'), 'utf8');
+    const startIdx = catSrc.indexOf('async function syncCatalogFromApis(');
+    assert.ok(startIdx > 0, 'syncCatalogFromApis deve existir em catalog.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < catSrc.length; i++) {
+      if (catSrc[i] === '{') { depth++; started = true; }
+      else if (catSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = catSrc.slice(startIdx, endIdx);
+
+    let fetchCalls = 0;
+    let spinAdded = false;
+    const mockEl = {
+      syncIcon: { classList: { add: () => { spinAdded = true; }, remove() {} } },
+      activeMetadataProviderLabel: { textContent: '' }
+    };
+    const fn = new Function(
+      'state', 'el', 'localStorage', 'CineDB', 'fetch', 'mergeCatalogItems', 'renderAllSections', 'TMDB_GENRES',
+      `${fnSrc}\nreturn syncCatalogFromApis;`
+    )(
+      { isOffline: true, tmdbApiKey: 'valid_tmdb_key_123456' },
+      mockEl,
+      { getItem: () => null, setItem() {} },
+      { get: async () => null, put: async () => {} },
+      async () => { fetchCalls++; return { ok: true, json: async () => ({}) }; },
+      () => {}, () => {}, {}
+    );
+
+    await fn(true);
+    assert.strictEqual(fetchCalls, 0, 'syncCatalogFromApis em modo offline não deve chamar fetch()');
+    assert.strictEqual(spinAdded, false, 'syncCatalogFromApis em modo offline não deve iniciar spinner de sync');
+  });
+
+  await test('[150] prefetchSportsAndPtEpg em modo offline faz 0 chamadas a fetch()', async () => {
+    const iptvSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'iptv.js'), 'utf8');
+    const startIdx = iptvSrc.indexOf('async function prefetchSportsAndPtEpg(');
+    assert.ok(startIdx > 0, 'prefetchSportsAndPtEpg deve existir em iptv.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < iptvSrc.length; i++) {
+      if (iptvSrc[i] === '{') { depth++; started = true; }
+      else if (iptvSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = iptvSrc.slice(startIdx, endIdx);
+
+    let epgCalls = 0;
+    const fn = new Function(
+      'document', 'state', '_epgPrefetchRunning', '_iptvSearchIndex', '_iptvSearchIndexLen', '_epgFetchedAt',
+      'rebuildIptvSearchIndex', 'fetchXtreamShortEpg', 'renderIptvRichExplorer', 'renderIptvChannelList',
+      `${fnSrc}\nreturn prefetchSportsAndPtEpg;`
+    )(
+      { hidden: false },
+      { isOffline: true, appMode: 'iptv', searchQuery: '', xtreamConfig: { server: 'http://tv.example' }, iptvChannels: [{ id: '1', section: 'live', xtreamStreamId: '1' }] },
+      false,
+      [{ ch: { id: '1', section: 'live', xtreamStreamId: '1' }, isSports: true, country: 'PT' }],
+      1,
+      {},
+      () => {},
+      async () => { epgCalls++; },
+      () => {}, () => {}
+    );
+
+    await fn();
+    assert.strictEqual(epgCalls, 0, 'prefetchSportsAndPtEpg em modo offline não deve chamar fetchXtreamShortEpg');
+  });
+
+  await test('[151] checkForAppUpdates em modo offline faz 0 chamadas a fetch() e avisa em modo manual', async () => {
+    const esSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'events-settings.js'), 'utf8');
+    const startIdx = esSrc.indexOf('async function checkForAppUpdates(');
+    assert.ok(startIdx > 0, 'checkForAppUpdates deve existir em events-settings.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < esSrc.length; i++) {
+      if (esSrc[i] === '{') { depth++; started = true; }
+      else if (esSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = esSrc.slice(startIdx, endIdx);
+
+    let fetchCalls = 0;
+    const toasts = [];
+    const fn = new Function(
+      'state', 'window', 'el', 'fetch', 'showToast', 'compareSemver', 'AbortController', 'setTimeout', 'clearTimeout',
+      `${fnSrc}\nreturn checkForAppUpdates;`
+    )(
+      { isOffline: true, privateMode: false },
+      { macstreamApp: { version: '6.1.0' } },
+      {},
+      async () => { fetchCalls++; return { ok: true, json: async () => ({}) }; },
+      (msg, type) => toasts.push({ msg, type }),
+      () => 0,
+      AbortController, setTimeout, clearTimeout
+    );
+
+    await fn(false);
+    assert.strictEqual(fetchCalls, 0, 'checkForAppUpdates(false) offline não deve chamar fetch()');
+    assert.strictEqual(toasts.length, 0, 'checkForAppUpdates(false) offline não deve mostrar toast');
+
+    await fn(true);
+    assert.strictEqual(fetchCalls, 0, 'checkForAppUpdates(true) offline não deve chamar fetch()');
+    assert.strictEqual(toasts.length, 1, 'checkForAppUpdates(true) offline deve mostrar 1 toast de aviso');
+    assert.strictEqual(toasts[0].type, 'warn');
+    assert.ok(/Sem ligação/i.test(toasts[0].msg), 'Toast manual offline deve mencionar ausência de ligação');
+  });
+
+  await test('[152] loadOnlineSubtitles em modo offline não bloqueia em fetch() externos', async () => {
+    const subSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const startIdx = subSrc.indexOf('async function loadOnlineSubtitles(');
+    assert.ok(startIdx > 0, 'loadOnlineSubtitles deve existir em subtitles.js');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < subSrc.length; i++) {
+      if (subSrc[i] === '{') { depth++; started = true; }
+      else if (subSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = subSrc.slice(startIdx, endIdx);
+
+    let fetchCalls = 0;
+    let epMapCalls = 0;
+    const mockState = {
+      isOffline: true,
+      subToken: 1,
+      engineInfo: null,
+      episodesCache: {},
+      cwMaps: {},
+      subdlApiKey: 'key123',
+      lastSubCands: null
+    };
+    const fn = new Function(
+      'window', 'state', 'el', 'fetch', 'clearSubtitleTracks', 'getSeriesEpisodesMap', 'ssResolveEpisodeMapping',
+      'pad2', 'ssInspectEpisode', 'decodeSubtitleBuffer', 'convertSrtToVtt', 'ssParseCues', 'ssScoreSubtitle',
+      'appendSubtitleTrack', 'OPENSUBS_URL',
+      `${fnSrc}\nreturn loadOnlineSubtitles;`
+    )(
+      {}, mockState, {},
+      async () => { fetchCalls++; return { ok: true, json: async () => ({ subtitles: [] }) }; },
+      () => {},
+      async () => { epMapCalls++; return {}; },
+      () => ({ dvdEp: 1, allowedEps: [1], baseTitle: 'Pilot', otherBaseTitles: [], isMergedPair: false }),
+      (n) => String(n).padStart(2, '0'),
+      () => ({ wrongEpisode: false }),
+      () => '', () => '', () => [], () => ({ totalScore: 0, wrongEpisode: false }),
+      () => {}, 'https://opensubtitles-v3.strem.io'
+    );
+
+    await fn({ item: { imdbId: 'tt0386676', type: 'series', title: 'The Office' }, season: 1, episode: 1, episodeTitle: 'Pilot', stream: { directUrl: 'http://x' } });
+    assert.strictEqual(fetchCalls, 0, 'loadOnlineSubtitles em modo offline não deve fazer pedidos fetch() externos');
+    assert.strictEqual(epMapCalls, 0, 'loadOnlineSubtitles em modo offline não deve tentar carregar episódios remotos');
+    assert.ok(Array.isArray(mockState.lastSubCands), 'lastSubCands deve ser inicializado mesmo em modo offline');
+  });
+
+  await test('[153] renderer/index.html reduz classes Tailwind de cor hardcoded para <= 80 mantendo todos os IDs el.* intactos', async () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
+    const re = /\b(?:text|bg|border|from|to|via)-(?:amber|emerald|indigo|slate|rose|red|green|blue|purple|cyan|yellow|zinc|gray|neutral)-\d{2,3}(?:\/\d{1,3})?\b/g;
+    const matches = html.match(re) || [];
+    assert.ok(matches.length <= 80, `renderer/index.html deve ter <= 80 classes Tailwind de cor hardcoded (atual: ${matches.length})`);
+
+    const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'core.js'), 'utf8');
+    const idRe = /document\.getElementById\(['"]([A-Za-z0-9_-]+)['"]\)/g;
+    const missing = [];
+    let m;
+    while ((m = idRe.exec(coreSrc)) !== null) {
+      if (!html.includes(`id="${m[1]}"`)) missing.push(m[1]);
+    }
+    assert.deepStrictEqual(missing, [], `IDs de core.js ausentes em renderer/index.html: ${missing.join(', ')}`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
