@@ -43,7 +43,17 @@ function createIptvHandler({
       return json(res, 400, { ok: false, error: 'URL IPTV inválido.' });
     }
     if (!isSeg) closeIptvScreen(screenId);
+    let clientClosed = false;
+    let currentUpReq = null;
+    let currentUpRes = null;
+    res.on('close', () => {
+      clientClosed = true;
+      if (currentUpReq && iptvProxyReqs.get(screenId) === currentUpReq) iptvProxyReqs.delete(screenId);
+      try { if (currentUpReq) currentUpReq.destroy(); } catch (err) {}
+      try { if (currentUpRes) currentUpRes.destroy(); } catch (err) {}
+    });
     const proxyFetch = (urlStr, redirectsLeft = 6, triedTsFallback = false, isRedirect = false) => {
+      if (clientClosed || res.writableEnded) return;
       if (redirectsLeft < 0) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
       let uObj;
       try { uObj = new URL(urlStr); } catch (err) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
@@ -55,8 +65,14 @@ function createIptvHandler({
       };
       if (req.headers.range) headers['Range'] = req.headers.range;
       const upReq = mod.get(urlStr, { headers, timeout: 12000, lookup: createSafeDnsLookup(isTestEnv && !isRedirect) }, (upRes) => {
+        if (clientClosed || res.writableEnded) {
+          try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+          return;
+        }
+        currentUpRes = upRes;
         if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
           upRes.resume();
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
           let nextUrl = upRes.headers.location;
           try { nextUrl = new URL(nextUrl, urlStr).toString(); } catch (err) { if (!res.headersSent) json(res, 502, { ok: false }); return; }
           if (!isSafeIptvUrl(nextUrl, true)) { if (!res.headersSent) json(res, 400, { ok: false }); return; }
@@ -64,6 +80,7 @@ function createIptvHandler({
         }
         if (upRes.statusCode !== 200 && upRes.statusCode !== 206) {
           upRes.resume();
+          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
           if (!hlsOnly && !triedTsFallback && /\/live\/[^/]+\/[^/]+\/\d+\.m3u8/i.test(urlStr)) {
             const tsUrl = urlStr.replace(/\.m3u8(\?|$)/i, '.ts$1');
             return proxyFetch(tsUrl, 5, true);
@@ -76,11 +93,22 @@ function createIptvHandler({
         if (isM3u8) {
           const chunks = [];
           let len = 0;
+          upRes.on('error', () => {
+            if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+            if (!res.headersSent) json(res, 502, { ok: false });
+          });
           upRes.on('data', d => {
             len += d.length;
-            if (len <= 4 * 1024 * 1024) chunks.push(d);
+            if (len > 4 * 1024 * 1024) {
+              try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+              if (!res.headersSent) json(res, 502, { ok: false });
+              return;
+            }
+            chunks.push(d);
           });
           upRes.on('end', () => {
+            if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+            if (clientClosed || res.writableEnded) return;
             try {
               const rawBuf = Buffer.concat(chunks);
               if (rawBuf.length > 188 && rawBuf[0] === 0x47 && rawBuf[188] === 0x47) {
@@ -130,7 +158,6 @@ function createIptvHandler({
           });
           return;
         }
-        if (!isSeg) iptvProxyReqs.set(screenId, upReq);
         cors(res);
         const outHeaders = {
           'Content-Type': upRes.headers['content-type'] || 'video/mp2t',
@@ -140,14 +167,18 @@ function createIptvHandler({
         if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
         res.writeHead(upRes.statusCode, outHeaders);
         upRes.pipe(res);
-        res.on('close', () => {
-          if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); upRes.destroy(); } catch (err) {}
-        });
       });
-      upReq.on('error', () => { if (!res.headersSent) json(res, 502, { ok: false }); });
-      upReq.on('timeout', () => { upReq.destroy(); if (!res.headersSent) json(res, 504, { ok: false }); });
-      res.on('close', () => { try { upReq.destroy(); } catch (err) {} });
+      currentUpReq = upReq;
+      if (!isSeg) iptvProxyReqs.set(screenId, upReq);
+      upReq.on('error', () => {
+        if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+        if (!res.headersSent) json(res, 502, { ok: false });
+      });
+      upReq.on('timeout', () => {
+        if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
+        upReq.destroy();
+        if (!res.headersSent) json(res, 504, { ok: false });
+      });
     };
     proxyFetch(rawTarget);
   }
@@ -170,16 +201,27 @@ function createIptvHandler({
       : rawTarget;
 
     let clientClosed = false;
-    res.on('close', () => { clientClosed = true; });
+    let currentRemuxReq = null;
+    res.on('close', () => {
+      clientClosed = true;
+      if (currentRemuxReq) {
+        if (iptvProxyReqs.get(screenId) === currentRemuxReq) iptvProxyReqs.delete(screenId);
+        try { currentRemuxReq.destroy(); } catch (_) {}
+      }
+    });
 
     const startFfmpegRemux = (sourceArg, pipeFromStream, activeUpReq, activeUpRes) => {
       if (clientClosed || res.writableEnded) {
         try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (_) {}
         return;
       }
+      const safeSourceArg = pipeFromStream
+        ? sourceArg
+        : `${SELF}/iptv-proxy?url=${encodeURIComponent(sourceArg)}&screen=${encodeURIComponent(screenId)}&mode=hls&seg=1`;
       const commonArgs = [
         '-hide_banner', '-nostats', '-loglevel', 'error',
         ...(pipeFromStream ? [] : [
+          '-protocol_whitelist', 'http,https,tcp,tls,crypto',
           '-user_agent', 'VLC/3.0.20 LibVLC/3.0.20',
           '-rw_timeout', '12000000',
           '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4'
@@ -189,7 +231,7 @@ function createIptvHandler({
         '-flags', 'low_delay',
         '-probesize', '1M', '-analyzeduration', '1500000',
         ...(pipeFromStream ? ['-f', 'mpegts'] : []),
-        '-i', sourceArg,
+        '-i', safeSourceArg,
         '-map', '0:v:0', '-map', '0:a:0?',
         '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ac', '2',
         '-max_muxing_queue_size', '1024',
@@ -280,6 +322,7 @@ function createIptvHandler({
         }
         return startFfmpegRemux('pipe:0', upRes, upReq, upRes);
       });
+      currentRemuxReq = upReq;
       iptvProxyReqs.set(screenId, upReq);
       upReq.on('error', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
@@ -289,10 +332,6 @@ function createIptvHandler({
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
         try { upReq.destroy(); } catch (_) {}
         if (!res.headersSent) json(res, 504, { ok: false });
-      });
-      res.on('close', () => {
-        if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        try { upReq.destroy(); } catch (_) {}
       });
     };
     remuxFetch(inputUrl);

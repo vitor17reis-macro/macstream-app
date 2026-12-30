@@ -697,12 +697,19 @@
         if (engine === 'hls' && window.Hls && window.Hls.isSupported()) {
           const hls = new window.Hls({ enableWorker: false, maxBufferLength: 20, manifestLoadingTimeOut: 7000 });
           if (isPrimary) primaryIptvHls = hls; else secondaryIptvHls = hls;
-          let recoveries = 0;
+          let mediaRecoveries = 0;
+          let netRecoveries = 0;
           hls.on(window.Hls.Events.ERROR, (ev, data) => {
             if (loadToken !== mon.loadToken || !data || !data.fatal) return;
-            if (recoveries++ >= 1) { failOnce(); return; }
-            if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-            else failOnce();
+            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRecoveries < 1) {
+              netRecoveries++;
+              try { hls.startLoad(); } catch (e) { failOnce(); }
+            } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 1) {
+              mediaRecoveries++;
+              try { hls.recoverMediaError(); } catch (e) { failOnce(); }
+            } else {
+              failOnce();
+            }
           });
           hls.loadSource(streamUrl);
           hls.attachMedia(videoElem);

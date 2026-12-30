@@ -8,9 +8,12 @@ function createDiskServeHelpers({
   getCacheEntry,
   isDiskFileTrulyComplete,
   prioritizeFilePieces,
-  kickTorrentWires
+  kickTorrentWires,
+  makeCacheKey,
+  acquireStreamRef = () => {},
+  releaseStreamRef = () => {}
 }) {
-  function serveDiskFileRange(req, res, diskPath, mimeType) {
+  function serveDiskFileRange(req, res, diskPath, mimeType, refKey = null) {
     let stat;
     try { stat = fs.statSync(diskPath); } catch (e) { return json(res, 404, { ok: false }); }
     const total = stat.size;
@@ -44,10 +47,18 @@ function createDiskServeHelpers({
     if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
     res.writeHead(partial ? 206 : 200, headers);
     if (req.method === 'HEAD') return res.end();
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (refKey) releaseStreamRef(refKey);
+    };
+    if (refKey) acquireStreamRef(refKey);
     const stream = fs.createReadStream(diskPath, { start, end });
-    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
+    stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
+    stream.on('end', release);
     stream.pipe(res);
-    res.on('close', () => { try { stream.destroy(); } catch (e) {} });
+    res.on('close', () => { release(); try { stream.destroy(); } catch (e) {} });
   }
 
   function serveFile(req, res, file, torrent, hash, idx) {
@@ -73,9 +84,10 @@ function createDiskServeHelpers({
     }
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const h = String(hash || (torrent && torrent.infoHash) || '').toLowerCase();
+    const refKey = h ? (typeof makeCacheKey === 'function' ? makeCacheKey(h, idx) : `${h}:${idx || 0}`) : null;
     const entry = getCacheEntry(h, idx);
     if (entry && entry.completed && isDiskFileTrulyComplete(entry.localPath, total, file, entry.completed)) {
-      return serveDiskFileRange(req, res, entry.localPath, MIME[ext] || 'application/octet-stream');
+      return serveDiskFileRange(req, res, entry.localPath, MIME[ext] || 'application/octet-stream', refKey);
     }
 
     const isBgRead = Boolean(req.url && req.url.includes('bg=1'));
@@ -94,10 +106,18 @@ function createDiskServeHelpers({
     if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
     res.writeHead(partial ? 206 : 200, headers);
     if (req.method === 'HEAD') return res.end();
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (refKey) releaseStreamRef(refKey);
+    };
+    if (refKey) acquireStreamRef(refKey);
     const stream = file.createReadStream({ start, end });
-    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
+    stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
+    stream.on('end', release);
     stream.pipe(res);
-    res.on('close', () => { try { stream.destroy(); } catch (e) {} });
+    res.on('close', () => { release(); try { stream.destroy(); } catch (e) {} });
   }
 
   return { serveDiskFileRange, serveFile };

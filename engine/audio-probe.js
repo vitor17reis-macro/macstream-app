@@ -1,6 +1,6 @@
 "use strict";
 
-function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token }) {
+function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef = () => {}, releaseStreamRef = () => {}, resolveAacEncoder = () => (process.platform === 'darwin' ? 'aac_at' : 'aac') }) {
   function hasAudioSignal(buf) {
     if (!buf || buf.length < 16000 * 15) return false;
     const samples = new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
@@ -193,8 +193,15 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       args.push('-c:v', 'copy');
       if (isHevc) args.push('-tag:v', 'hvc1');
     }
-    args.push('-avoid_negative_ts', 'make_zero', '-c:a', (process.platform === 'darwin' ? 'aac_at' : 'aac'), '-b:a', '192k', '-ac', '2',
+    args.push('-avoid_negative_ts', 'make_zero', '-c:a', resolveAacEncoder(), '-b:a', '192k', '-ac', '2',
       '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      releaseStreamRef(cacheKey);
+    };
+    acquireStreamRef(cacheKey);
     const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, transcodeProcs);
     let hdrStderr = '';
     let hdrParsed = Boolean(tracksCache[cacheKey]);
@@ -212,9 +219,10 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         console.error('[ffmpeg]', s.trim().slice(0, 220));
       }
     });
-    ff.on('error', (e) => { console.error('[ffmpeg] falhou:', e.message); try { res.destroy(); } catch (x) {} });
+    ff.on('close', release);
+    ff.on('error', (e) => { release(); console.error('[ffmpeg] falhou:', e.message); try { res.destroy(); } catch (x) {} });
     ff.stdout.pipe(res);
-    res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
+    res.on('close', () => { release(); try { ff.kill('SIGKILL'); } catch (e) {} });
   }
   return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode };
 }

@@ -650,7 +650,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const hash = (u.searchParams.get('hash') || '').toLowerCase();
       const fi = u.searchParams.get('fileIdx');
       if (!HASH_RE.test(hash)) return json(res, 400, { ok: false });
-      evictCacheEntry(hash, fi !== null && fi !== '' ? parseInt(fi, 10) : undefined);
+      const evRes = evictCacheEntry(hash, fi !== null && fi !== '' ? parseInt(fi, 10) : undefined);
+      if (evRes && evRes.skipped === 'active') {
+        return json(res, 409, { ok: false, skipped: 'active', error: 'Episódio em reprodução ativa não pode ser apagado.' });
+      }
       return json(res, 200, { ok: true, bytes: dirSize(DL_DIR) });
     }
 
@@ -721,7 +724,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         return json(res, 400, { ok: false, error: 'Parâmetros inválidos.' });
       }
       const key = makeCacheKey(h, idx);
-      evictCacheEntry(h, idx);
+      const evRes = evictCacheEntry(h, idx);
+      if (evRes && evRes.skipped === 'active') {
+        return json(res, 409, { ok: false, skipped: 'active', activeKey: key, error: 'Episódio em reprodução ativa não pode ser apagado.' });
+      }
       return json(res, 200, { ok: true, removed: key });
     }
 
@@ -821,7 +827,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           if (resolved !== dlBase && !resolved.startsWith(dlBase + path.sep)) continue;
           const st = fs.statSync(resolved);
           if (st.isFile() && st.size > 0) {
-            return serveDiskFileRange(req, res, resolved, 'video/mp4');
+            return serveDiskFileRange(req, res, resolved, 'video/mp4', makeCacheKey(h, idx));
           }
         } catch (_) {}
       }

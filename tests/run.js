@@ -1402,6 +1402,188 @@ function get(port, p, headers) {
     assert.ok(initJs.includes('window.__msBootAutoResumed') && initJs.includes("state.cacheExitPolicy !== 'continue'"), 'events-init.js deve retomar no máximo 1 episódio parcial recente (<24h)');
   });
 
+  await test('[73] Proteção anti-evicção do episódio ativo: /cache-remove, /evict e /cache-remove-series NUNCA apagam primaryKey nem streams abertos', async () => {
+    const port = 22000 + Math.floor(Math.random() * 14000);
+    const token = 'tok' + Math.random().toString(16).slice(2);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-active-protect-'));
+    const activeHash = 'a'.repeat(40);
+    const otherHash = 'c'.repeat(40);
+    const streamHash = 'd'.repeat(40);
+    const activeFile = path.join(tmpDir, `${activeHash}_0.remux.mp4`);
+    const otherFile = path.join(tmpDir, `${otherHash}_0.remux.mp4`);
+    const streamFile = path.join(tmpDir, `${streamHash}_0.remux.mp4`);
+    fs.writeFileSync(activeFile, Buffer.alloc(128 * 1024, 0x41));
+    fs.writeFileSync(otherFile, Buffer.alloc(64 * 1024, 0x42));
+    fs.writeFileSync(streamFile, Buffer.alloc(512 * 1024, 0x43));
+    fs.writeFileSync(path.join(tmpDir, 'cache-state.json'), JSON.stringify({
+      primaryHash: activeHash,
+      primaryKey: `${activeHash}:0`,
+      preloadHash: null,
+      items: {
+        [`${activeHash}:0`]: { infoHash: activeHash, fileIdx: 0, imdbId: 'tt1586680', season: 6, episode: 4, localPath: activeFile, remuxMp4Path: activeFile, completed: true, length: 128 * 1024 },
+        [`${otherHash}:0`]: { infoHash: otherHash, fileIdx: 0, imdbId: 'tt1586680', season: 6, episode: 3, localPath: otherFile, remuxMp4Path: otherFile, completed: true, length: 64 * 1024 },
+        [`${streamHash}:0`]: { infoHash: streamHash, fileIdx: 0, imdbId: 'tt9999999', season: 1, episode: 1, localPath: streamFile, remuxMp4Path: streamFile, completed: true, length: 512 * 1024 }
+      }
+    }));
+    const reqJson = (method, reqPath, bodyObj) => new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : null;
+      const headers = payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {};
+      const rq = http.request({ host: '127.0.0.1', port, path: `/${token}${reqPath}`, method, headers }, (res) => {
+        let body = '';
+        res.on('data', d => body += d);
+        res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(body || '{}') }));
+      });
+      rq.on('error', reject);
+      if (payload) rq.end(payload); else rq.end();
+    });
+    const eng = startEngine({ port, token, cacheDir: tmpDir });
+    await new Promise(r => setTimeout(r, 150));
+    try {
+      // 1. POST /cache-remove no episódio ativo -> 409 Conflict e ficheiro preservado
+      const r1 = await reqJson('POST', `/cache-remove/${activeHash}/0`);
+      assert.strictEqual(r1.status, 409, `Esperado 409 ao tentar apagar episódio ativo, obtido ${r1.status}`);
+      assert.strictEqual(r1.json.skipped, 'active');
+      assert.ok(fs.existsSync(activeFile), 'Ficheiro do episódio ativo tem de continuar intacto em disco');
+
+      // 2. GET /evict no episódio ativo -> 409 Conflict e ficheiro preservado
+      const r2 = await reqJson('GET', `/evict?hash=${activeHash}&fileIdx=0`);
+      assert.strictEqual(r2.status, 409, `Esperado 409 em /evict do episódio ativo, obtido ${r2.status}`);
+      assert.ok(fs.existsSync(activeFile), '/evict não pode apagar episódio ativo');
+
+      // 3. POST /cache-remove-series apaga apenas episódios inativos e preserva o ativo
+      const r3 = await reqJson('POST', '/cache-remove-series', { imdbId: 'tt1586680' });
+      assert.strictEqual(r3.status, 200);
+      assert.strictEqual(r3.json.removedCount, 1, 'Deve remover apenas o episódio inativo da série');
+      assert.strictEqual(r3.json.skippedActiveCount, 1, 'Deve reportar 1 episódio ativo protegido');
+      assert.ok(!fs.existsSync(otherFile), 'Episódio inativo deve ter sido apagado');
+      assert.ok(fs.existsSync(activeFile), 'Episódio ativo da mesma série deve permanecer intacto');
+
+      // 4. Stream HTTP aberto (/stream-mp4) protege contra evicção mesmo não sendo primaryKey
+      const streamReq = http.get({ host: '127.0.0.1', port, path: `/${token}/stream-mp4/${streamHash}/0` });
+      await new Promise((resolve, reject) => {
+        streamReq.on('response', (res) => {
+          res.pause(); // mantém ligação aberta sem consumir tudo
+          resolve();
+        });
+        streamReq.on('error', reject);
+      });
+      const r4 = await reqJson('POST', `/cache-remove/${streamHash}/0`);
+      assert.strictEqual(r4.status, 409, 'Ficheiro com stream HTTP ativo não pode ser apagado');
+      assert.ok(fs.existsSync(streamFile), 'Ficheiro com stream HTTP aberto deve continuar em disco');
+      streamReq.destroy();
+      await new Promise(r => setTimeout(r, 80));
+      const r5 = await reqJson('POST', `/cache-remove/${streamHash}/0`);
+      assert.strictEqual(r5.status, 200, 'Após fechar stream, /cache-remove deve permitir remoção');
+      assert.ok(!fs.existsSync(streamFile), 'Ficheiro deve ser removido após o fecho do stream');
+    } finally {
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[74] startTorrent regista registerCacheWatchers ANTES de enforceCachePolicy e grava winMagnet quando altMagnet vence', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const loseHash = '1'.repeat(40);
+    const winHash = '2'.repeat(40);
+    const loseMag = `magnet:?xt=urn:btih:${loseHash}&dn=SeasonPack`;
+    const winMag = `magnet:?xt=urn:btih:${winHash}&dn=SingleEpisode`;
+    const callOrder = [];
+    let savedMeta = null;
+    const cacheManifest = { primaryHash: null, primaryKey: null, preloadHash: null, items: {} };
+    const winTorrent = {
+      infoHash: winHash,
+      ready: true,
+      numPeers: 5,
+      files: [{ name: 'Shameless.S06E04.1080p.mkv', length: 900_000_000, progress: 0.1, offset: 0, select() {}, deselect() {} }],
+      pieceLength: 1024 * 1024,
+      _selections: [],
+      _critical: [],
+      select() {},
+      deselect() {},
+      destroy() {},
+      once() {}
+    };
+    const fakeClient = {
+      torrents: [winTorrent],
+      add() { return winTorrent; }
+    };
+    const lc = createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: {}, MAX_CACHED_EPISODES: 6, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+      hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+      buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+      getClient: () => fakeClient, getExistingClient: () => fakeClient,
+      findExistingTorrent: (c, m) => c.torrents.find(t => String(m).toLowerCase().includes(t.infoHash)),
+      kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: null,
+      cacheManifest, makeCacheKey: (h, idx) => `${String(h).toLowerCase()}:${idx || 0}`,
+      getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+      pickFile: (t) => t.files[0], prioritizeFilePieces: () => {},
+      registerCacheWatchers: (t, f, idx, meta) => { callOrder.push('register'); savedMeta = meta; },
+      enforceCachePolicy: () => { callOrder.push('enforce'); },
+      collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {}
+    });
+    await lc.startTorrent(winMag, 0, [loseMag], 6, 4, { imdbId: 'tt1586680' });
+    assert.deepStrictEqual(callOrder, ['register', 'enforce'], 'registerCacheWatchers tem de correr antes de enforceCachePolicy');
+    assert.strictEqual(savedMeta.magnet, winMag, 'Deve persistir o magnet vencedor em cache-state.json');
+    const lcSrc = fs.readFileSync(path.join(root, 'engine', 'torrent-lifecycle.js'), 'utf8');
+    assert.ok(lcSrc.includes('if (altMagByHash.has(ah)) winMagnet = altMagByHash.get(ah);'), 'Corrida altMagnet deve atualizar winMagnet com altMag vencedor');
+  });
+
+  await test('[75] Recuperação de cache-state.json corrompido via .bak sem apagar cache em disco', async () => {
+    const { createCacheHelpers } = require(path.join(root, 'engine', 'cache-manager.js'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-corrupt-manifest-'));
+    const h = 'e'.repeat(40);
+    const epFile = path.join(tmpDir, `${h}_0.remux.mp4`);
+    fs.writeFileSync(epFile, 'video-bytes');
+    const statePath = path.join(tmpDir, 'cache-state.json');
+    fs.writeFileSync(statePath, '{ truncated json');
+    fs.writeFileSync(statePath + '.bak', JSON.stringify({
+      primaryHash: h,
+      primaryKey: `${h}:0`,
+      preloadHash: null,
+      items: { [`${h}:0`]: { infoHash: h, fileIdx: 0, localPath: epFile, completed: true } }
+    }));
+    try {
+      const manifest = { items: {}, primaryHash: null, preloadHash: null };
+      const ch = createCacheHelpers({ dlDir: tmpDir, cacheStatePath: statePath, cacheManifest: manifest, fileHasConflictingEpisode: () => false });
+      const res = ch.loadCacheManifest();
+      assert.strictEqual(res.ok, true, 'Deve recuperar de cache-state.json.bak');
+      assert.strictEqual(res.recoveredFromBak, true);
+      assert.ok(manifest.items[`${h}:0`], 'Entrada da cache deve ser restaurada do .bak');
+
+      // Sem .bak, devolve corrupted: true para impedir pruneOrphanCacheFiles
+      fs.rmSync(statePath + '.bak', { force: true });
+      const manifest2 = { items: {}, primaryHash: null, preloadHash: null };
+      const ch2 = createCacheHelpers({ dlDir: tmpDir, cacheStatePath: statePath, cacheManifest: manifest2, fileHasConflictingEpisode: () => false });
+      const res2 = ch2.loadCacheManifest();
+      assert.strictEqual(res2.corrupted, true, 'JSON truncado sem .bak deve sinalizar corrupted: true');
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[76] Hardening: SSRF /iptv-remux (.m3u8 via proxy + protocol_whitelist), IPv6 openSafeExternal, mainWindow, subdlApiKey e zero !important inline', async () => {
+    const iptvProxySrc = fs.readFileSync(path.join(root, 'engine', 'iptv-proxy.js'), 'utf8');
+    const mainJsSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+    const htmlSrc = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
+    assert.ok(iptvProxySrc.includes("'-protocol_whitelist', 'http,https,tcp,tls,crypto'"), 'FFmpeg em /iptv-remux deve restringir protocol_whitelist');
+    assert.ok(iptvProxySrc.includes('mode=hls&seg=1'), '/iptv-remux deve passar playlists .m3u8 pelo proxy local validado por SSRF');
+    assert.ok(mainJsSrc.includes('let mainWindow = null;'), 'mainWindow deve estar declarada em main.js');
+    assert.ok(mainJsSrc.includes('delete clean.subdlApiKey;'), 'icloud-export-backup em main.js deve remover subdlApiKey');
+    assert.ok(!htmlSrc.includes('!important'), 'renderer/index.html não deve conter !important inline');
+
+    // Testa openSafeExternal contra endereços IPv6 privados/loopback
+    const s0 = mainJsSrc.indexOf('function openSafeExternal(rawUrl)'), s1 = mainJsSrc.indexOf('let mainWindow = null;');
+    const opened = [];
+    const openSafeExternal = new Function('shell', mainJsSrc.slice(s0, s1) + '; return openSafeExternal;')({ openExternal: (u) => opened.push(u) });
+    ['http://[::1]:8080/', 'http://[::ffff:127.0.0.1]/', 'http://[fe80::1]/', 'http://[fc00::1]/', 'http://100.64.0.1/'].forEach(u => openSafeExternal(u));
+    assert.strictEqual(opened.length, 0, `IPv6/CGNAT privados devem ser bloqueados em openSafeExternal (abriu: ${opened.join(', ')})`);
+    openSafeExternal('https://example.com/ok');
+    assert.strictEqual(opened.length, 1, 'URL HTTPS público válido deve continuar permitido');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

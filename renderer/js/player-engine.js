@@ -98,11 +98,14 @@
             };
             tryApplySeek();
             if (Math.abs(v.currentTime - back) > 3) {
-              v.addEventListener('loadeddata', tryApplySeek, { once: true });
-              v.addEventListener('canplay', tryApplySeek, { once: true });
+              const sig = typeof getMediaAbortSignal === 'function' ? getMediaAbortSignal() : undefined;
+              const opts = sig ? { once: true, signal: sig } : { once: true };
+              v.addEventListener('loadeddata', tryApplySeek, opts);
+              v.addEventListener('canplay', tryApplySeek, opts);
               v.addEventListener('playing', () => {
-                setTimeout(tryApplySeek, 80);
-              }, { once: true });
+                if (token !== state.playToken) return;
+                schedulePlaybackTimer(() => { if (token === state.playToken) tryApplySeek(); }, 80);
+              }, opts);
             }
             if (!exact) showPlayerOsd(`▶ Retomado aos ${formatTime(back)}`);
           }
@@ -273,8 +276,10 @@
             try {
               const inf = state.engineInfo;
               const qStr = inf && inf.infoHash ? `?hash=${inf.infoHash}&fileIdx=${inf.fileIdx}` : (stream.infoHash ? `?hash=${stream.infoHash}` : '');
+              if (token !== state.playToken) return;
               const r = await fetch(`${E}/status${qStr}`);
               const d = await r.json();
+              if (token !== state.playToken) return;
               const mbps = ((d.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
               const dlMB = ((d.downloaded || 0) / (1024 * 1024)).toFixed(1);
               state.lastTel = { mbps: parseFloat(mbps), peers: d.numPeers || 0, downloaded: d.downloaded || 0, ready: !!d.ready, remuxReady: !!d.remuxReady, remuxing: !!d.remuxing, mp4Url: d.mp4Url || null, pieceMap: d.pieceMap || [], progress: d.progress || 0, muxStartSec: d.muxStartSec, muxStartResolved: !!d.muxStartResolved };
@@ -284,7 +289,7 @@
                 const vNow = el.cineVideoPlayer;
                 if (token === state.playToken && state.compat && !(state.compat.audio > 0) && d.remuxReady && d.mp4Url && vNow && !vNow.seeking && vNow.readyState >= 2 && !state._mp4SwitchDone) {
                   state._mp4SwitchDone = true;
-                  const switchTok = state.playToken;
+                  const switchTok = ++state.playToken;
                   const at = typeof pbCur === 'function' ? pbCur() : ((state.compat.offset || 0) + (vNow.currentTime || 0));
                   const wasPaused = vNow.paused;
                   const prevSubCode = state.activeSubCode;
@@ -297,7 +302,7 @@
                   remountAllSubtitles();
                   state.seekingExact = true;
                   attachMediaSource(d.mp4Url, at, switchTok);
-                  if (wasPaused) setTimeout(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) {} } }, 300);
+                  if (wasPaused) schedulePlaybackTimer(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) {} } }, 300);
                 }
               }
               if (state.compat && d.muxStartResolved && typeof d.muxStartSec === 'number' && isFinite(d.muxStartSec)) {
@@ -407,12 +412,14 @@
             const runIntroWhenPlaying = () => {
               if (token !== state.playToken || ctx !== state.playingContext) return;
               const v = el.cineVideoPlayer;
+              const sig = typeof getMediaAbortSignal === 'function' ? getMediaAbortSignal() : undefined;
+              const lOpts = sig ? { once: true, signal: sig } : { once: true };
               if (v && !v.paused && v.readyState >= 3) {
-                setTimeout(() => { if (token === state.playToken) probeAutoSkipIntro(ctx, info); }, 3500);
+                schedulePlaybackTimer(() => { if (token === state.playToken) probeAutoSkipIntro(ctx, info); }, 3500);
               } else if (v) {
                 v.addEventListener('playing', () => {
-                  setTimeout(() => { if (token === state.playToken) probeAutoSkipIntro(ctx, info); }, 3500);
-                }, { once: true });
+                  schedulePlaybackTimer(() => { if (token === state.playToken) probeAutoSkipIntro(ctx, info); }, 3500);
+                }, lOpts);
               }
             };
             runIntroWhenPlaying();
@@ -446,8 +453,8 @@
                 if (Array.isArray(tr.subs) && tr.subs.length) loadEmbeddedSubtitlesFromTracks(info, tr.subs).catch(() => {});
               });
             };
-            setTimeout(syncTracks, 1200);
-            setTimeout(syncTracks, 3500);
+            schedulePlaybackTimer(syncTracks, 1200);
+            schedulePlaybackTimer(syncTracks, 3500);
           } else {
             if (hasReadyMp4) {
               el.p2pEngineModeBadge.textContent = 'MP4 0ms';
@@ -455,7 +462,7 @@
             }
             attachMediaSource(hasReadyMp4 ? info.mp4Url : `${E}/stream/${info.infoHash}/${info.fileIdx}`, resumeSeconds, token);
             // Se o ficheiro MKV já descarregou > 4 MB mas o demuxer nativo do Chromium ficar à espera do fim do ficheiro, muda para o remuxer -seekable 0!
-            setTimeout(() => {
+            schedulePlaybackTimer(() => {
               const v = el.cineVideoPlayer;
               if (token !== state.playToken || state.compat || v.readyState >= 1) return;
               if (state.lastTel && state.lastTel.downloaded > 4 * 1024 * 1024 && !ctx.triedCompat) {
@@ -465,11 +472,12 @@
               }
             }, 5000);
             // Só lê as faixas com o ffmpeg quando o vídeo já está a reproduzir para nunca competir no arranque!
+            const sigTr = typeof getMediaAbortSignal === 'function' ? getMediaAbortSignal() : undefined;
             el.cineVideoPlayer.addEventListener('playing', () => {
-              setTimeout(() => {
+              schedulePlaybackTimer(() => {
                 if (token === state.playToken) getTracks(info).then(tr => { if (token === state.playToken) populateAudioSelect(tr, 0); });
               }, 3000);
-            }, { once: true });
+            }, sigTr ? { once: true, signal: sigTr } : { once: true });
           }
           return;
         }

@@ -901,20 +901,19 @@
                 const triggerAutoWhenPlaying = () => {
                   if (myToken !== state.subToken || state.activeSubManual) return;
                   const v = el.cineVideoPlayer;
-                  if (v && !v.paused && v.readyState >= 3) {
-                    setTimeout(() => {
+                  const sig = typeof getMediaAbortSignal === 'function' ? getMediaAbortSignal() : undefined;
+                  const runAuto = () => {
+                    const sched = typeof schedulePlaybackTimer === 'function' ? schedulePlaybackTimer : setTimeout;
+                    sched(() => {
                       if (myToken === state.subToken && !state.activeSubManual) {
-                        calibrateActiveSubtitleNow({ autoRun: true, allowSwitch: true });
+                        calibrateActiveSubtitleNow({ autoRun: true, allowSwitch: false });
                       }
                     }, 2500);
+                  };
+                  if (v && !v.paused && v.readyState >= 3) {
+                    runAuto();
                   } else if (v) {
-                    v.addEventListener('playing', () => {
-                      setTimeout(() => {
-                        if (myToken === state.subToken && !state.activeSubManual) {
-                          calibrateActiveSubtitleNow({ autoRun: true, allowSwitch: true });
-                        }
-                      }, 2500);
-                    }, { once: true });
+                    v.addEventListener('playing', runAuto, sig ? { once: true, signal: sig } : { once: true });
                   }
                 };
                 triggerAutoWhenPlaying();

@@ -30,7 +30,7 @@
     <div class="flex items-center ms-topbar-inner min-w-0">
       <div class="ms-macos-traffic-spacer" aria-hidden="true"></div>
 
-      <button id="toggleIptvSidebarBtn" type="button" hidden style="display:none !important" aria-hidden="true">☰</button>
+      <button id="toggleIptvSidebarBtn" type="button" hidden hidden aria-hidden="true">☰</button>
 
       <div class="flex items-center cursor-pointer" id="brandHomeBtn">
         <span class="ms-wordmark">MacStream<span class="ms-text-accent">.</span></span>
@@ -114,7 +114,7 @@
   <div id="cineWorkspaceView" class="flex-1 flex min-h-0 overflow-hidden">
 
     <!-- LEFT NAVIGATION DOCK (Oculta por defeito para UX 100% Full-Width sem duplicação) -->
-    <aside id="cineSidebar" hidden style="display:none !important" aria-hidden="true">
+    <aside id="cineSidebar" hidden hidden aria-hidden="true">
       <nav class="space-y-1">
         <div class="flex items-center justify-between px-2 pb-1.5 mb-1 border-b mac-border">
           <span class="sidebar-text text-[10px] font-mono uppercase tracking-wider ms-text-muted">Navegação</span>
@@ -244,7 +244,7 @@
           <button type="button" data-cine-pill="library" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold ms-text-ink-2">05 Biblioteca</button>
           <button type="button" data-cine-pill="profile" class="tv-pill-btn px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold ms-text-ink-2">06 Perfil</button>
         </div>
-        <button id="toggleCineSidebarQuickBtn" type="button" hidden style="display:none !important" aria-hidden="true">Sistema</button>
+        <button id="toggleCineSidebarQuickBtn" type="button" hidden hidden aria-hidden="true">Sistema</button>
       </div>
 
       <!-- A1: TOPO DIVIDIDO "DASHBOARD CINEMA" (HERO COMPACTO + PAINEL CACHE / A SEGUIR) -->
@@ -491,7 +491,7 @@
   <div id="iptvWorkspaceView" data-view="workspace" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden ms-iptv-studio">
 
     <!-- COMPATIBILIDADE DOM OCULTA (preserva IDs para Teste 30 e atalhos sem poluir a UI) -->
-    <div id="iptvTopNavHeader" hidden style="display:none !important" aria-hidden="true">
+    <div id="iptvTopNavHeader" hidden hidden aria-hidden="true">
       <div>
         <button type="button" data-iptv-section="live" class="iptv-tab-btn"><span id="countLiveBadge">0</span></button>
         <button type="button" data-iptv-section="vod" class="iptv-tab-btn"><span id="countVodBadge">0</span></button>
@@ -589,7 +589,7 @@
     <div id="iptvBodyGrid" class="ms-iptv-studio-grid">
 
       <!-- COMPATIBILIDADE OCULTA DA ANTIGA BARRA DE PASTAS (eliminada da UI — Teste 30) -->
-      <aside id="iptvSidebarPanel" hidden style="display:none !important" aria-hidden="true">
+      <aside id="iptvSidebarPanel" hidden hidden aria-hidden="true">
         <select id="iptvCategorySelect"><option value="ALL">Todas as Pastas</option></select>
         <input id="iptvPortalSearchInput" type="text" />
         <button id="pinCurrentIptvCategoryBtn" type="button">📌</button>

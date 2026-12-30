@@ -187,11 +187,20 @@ function openSafeExternal(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return;
-    const h = u.hostname.toLowerCase();
-    if (h === 'localhost' || /^127\.|^0\.|^169\.254\.|^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h)) return;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === 'localhost' ||
+      h === '::1' ||
+      h === '::' ||
+      /^::ffff:/i.test(h) ||
+      /^(?:fc|fd|fe[89ab]|ff)[0-9a-f]{0,2}:/.test(h) ||
+      /^127\.|^0\.|^169\.254\.|^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)
+    ) return;
     shell.openExternal(u.toString());
   } catch (e) {}
 }
+
+let mainWindow = null;
 
 function createWindow() {
   const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -231,11 +240,12 @@ function createWindow() {
     `);
   });
 
+  mainWindow = win;
+  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   const appIndexPath = path.join(__dirname, 'renderer', 'index.html');
-  const appIndexUrl = pathToFileURL(appIndexPath).href;
 
   win.webContents.on('will-navigate', (e, url) => {
-    if (url !== appIndexUrl && !url.startsWith(appIndexUrl + '#') && !url.startsWith(appIndexUrl + '?')) {
+    if (!isTrustedAppUrl(url)) {
       e.preventDefault();
       openSafeExternal(url);
     }
@@ -288,12 +298,14 @@ app.whenReady().then(() => {
   ipcMain.on('app-version', (e) => { e.returnValue = isTrustedIpcSender(e) ? app.getVersion() : ''; });
   ipcMain.on('cache-dir', (e) => { e.returnValue = isTrustedIpcSender(e) ? episodeCacheDir : ''; });
   ipcMain.on('save-user-state-sync', (e, payloadStr) => {
-  if (!isTrustedIpcSender(e)) { e.returnValue = false; return; }
+    if (!isTrustedIpcSender(e)) { e.returnValue = false; return; }
     try {
       if (typeof payloadStr === 'string' && payloadStr.length < 10000000) {
+        const parsed = JSON.parse(payloadStr);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { e.returnValue = false; return; }
         const userStatePath = path.join(episodeCacheDir, 'user-state.json');
         const tmp = userStatePath + '.tmp';
-        fs.writeFileSync(tmp, payloadStr);
+        fs.writeFileSync(tmp, JSON.stringify(parsed), { mode: 0o600 });
         fs.renameSync(tmp, userStatePath);
         e.returnValue = true;
         return;
@@ -388,7 +400,13 @@ app.whenReady().then(() => {
       }
       const clean = { ...payload };
       delete clean.tmdbApiKey;
+      delete clean.subdlApiKey;
       delete clean.debridProvider;
+      if (Array.isArray(clean.addons)) {
+        clean.addons = clean.addons.map(a => (a && typeof a === 'object' && typeof a.url === 'string' && /realdebrid=|alldebrid=|premiumize=|torbox=|debridlink=|apikey=|api_key=/i.test(a.url))
+          ? { ...a, url: a.url.replace(/(realdebrid|alldebrid|premiumize|torbox|debridlink|apikey|api_key)=[^&|/]+/gi, '$1=REDACTED') }
+          : a);
+      }
       const serialized = JSON.stringify(clean, null, 2);
       if (Buffer.byteLength(serialized) > 5 * 1024 * 1024) {
         return { ok: false, error: 'Backup excede o limite de 5 MB.' };

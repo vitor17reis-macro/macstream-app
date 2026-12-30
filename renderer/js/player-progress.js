@@ -33,19 +33,35 @@
           ctx._prevCacheCleaned = true;
           const app = window.macstreamApp;
           if (app && app.engineUrl) {
-            const curHash = stream && stream.infoHash ? String(stream.infoHash).toLowerCase() : '';
-            const curIdx = stream && Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0;
+            const engInf = state.engineInfo || {};
+            const curHash = String(engInf.infoHash || (stream && stream.infoHash) || '').toLowerCase();
+            const curIdx = Number.isInteger(engInf.fileIdx)
+              ? engInf.fileIdx
+              : (stream && Number.isInteger(stream.fileIdx) ? stream.fileIdx : 0);
+            const seen = new Set();
+            const targets = [];
             Object.values(state.watchProgressMap || {}).forEach((r) => {
               if (!r || r.imdbId !== item.imdbId || !r.completed) return;
               if (r.season === season && r.episode === episode) return;
               const rh = r.infoHash ? String(r.infoHash).toLowerCase() : '';
               const rIdx = Number.isInteger(r.fileIdx) && r.fileIdx >= 0 ? r.fileIdx : 0;
-              if (/^[a-f0-9]{40}$/.test(rh) && (rh !== curHash || rIdx !== curIdx)) {
-                fetch(`${app.engineUrl}/cache-remove/${encodeURIComponent(rh)}/${rIdx}`, { method: 'POST' })
-                  .then(() => { if (typeof refreshEpisodeCacheList === 'function') refreshEpisodeCacheList(); })
-                  .catch(() => {});
-              }
+              if (!/^[a-f0-9]{40}$/.test(rh)) return;
+              if (curHash && rh === curHash && rIdx === curIdx) return;
+              const pairKey = `${rh}:${rIdx}`;
+              if (seen.has(pairKey)) return;
+              seen.add(pairKey);
+              targets.push({ rh, rIdx });
             });
+            if (targets.length) {
+              (async () => {
+                for (const { rh, rIdx } of targets) {
+                  try {
+                    await fetch(`${app.engineUrl}/cache-remove/${encodeURIComponent(rh)}/${rIdx}`, { method: 'POST' });
+                  } catch (e) {}
+                }
+                if (typeof refreshEpisodeCacheList === 'function') refreshEpisodeCacheList();
+              })();
+            }
           }
         }
         const key = getProgressKey(item.imdbId, item.type, season, episode);
@@ -230,9 +246,12 @@
 
         if (opts && opts.evictPrev && opts.evictPrev.hash && Number.isInteger(opts.evictPrev.idx)) {
           const E = window.macstreamApp && window.macstreamApp.engineUrl;
-          const prevHash = opts.evictPrev.hash;
+          const prevHash = String(opts.evictPrev.hash).toLowerCase();
           const prevIdx = opts.evictPrev.idx;
-          if (E) {
+          const pickHash = pick && pick.infoHash ? String(pick.infoHash).toLowerCase() : '';
+          const pickIdx = pick && Number.isInteger(pick.fileIdx) ? pick.fileIdx : 0;
+          const sameAsTarget = Boolean(pickHash && pickHash === prevHash && pickIdx === prevIdx);
+          if (E && !sameAsTarget) {
             fetch(`${E}/cache-remove/${prevHash}/${prevIdx}`, { method: 'POST' }).catch(() => {});
           }
         }

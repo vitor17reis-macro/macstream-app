@@ -189,27 +189,91 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     cachedDirBytes = -1;
     cachedDirBytesAt = 0;
   }
+  const activeStreamRefs = new Map();
+  function acquireStreamRef(key) {
+    if (!key) return;
+    const k = String(key).toLowerCase();
+    activeStreamRefs.set(k, (activeStreamRefs.get(k) || 0) + 1);
+  }
+  function releaseStreamRef(key) {
+    if (!key) return;
+    const k = String(key).toLowerCase();
+    const cur = (activeStreamRefs.get(k) || 0) - 1;
+    if (cur <= 0) activeStreamRefs.delete(k);
+    else activeStreamRefs.set(k, cur);
+  }
+  function hasActiveStreamRef(key) {
+    if (!key) return false;
+    return (activeStreamRefs.get(String(key).toLowerCase()) || 0) > 0;
+  }
+  function hasActiveStreamRefForHash(hash) {
+    if (!hash) return false;
+    const prefix = String(hash).toLowerCase() + ':';
+    for (const [k, cnt] of activeStreamRefs) {
+      if (cnt > 0 && k.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  let _cachedAacEncoder = null;
+  function resolveAacEncoder(forceFallback = false) {
+    if (forceFallback || process.platform !== 'darwin') return 'aac';
+    if (_cachedAacEncoder) return _cachedAacEncoder;
+    if (!ffmpegPath) return 'aac';
+    try {
+      const { execFileSync } = require('child_process');
+      const out = execFileSync(ffmpegPath, ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 2500, stdio: ['ignore', 'pipe', 'pipe'] });
+      _cachedAacEncoder = /\baac_at\b/.test(out) ? 'aac_at' : 'aac';
+    } catch (e) {
+      _cachedAacEncoder = 'aac';
+    }
+    return _cachedAacEncoder;
+  }
+
   function saveCacheManifest() {
     invalidateDirSizeCache();
     if (isTempTestDir) return;
     try {
-      fs.writeFileSync(CACHE_STATE_PATH, JSON.stringify(cacheManifest, null, 2));
-    } catch (e) {}
+      const data = JSON.stringify(cacheManifest, null, 2);
+      const tmpPath = CACHE_STATE_PATH + '.tmp';
+      fs.writeFileSync(tmpPath, data);
+      fs.renameSync(tmpPath, CACHE_STATE_PATH);
+      if (Object.keys(cacheManifest.items).length > 0) {
+        try { fs.writeFileSync(CACHE_STATE_PATH + '.bak', data); } catch (bakErr) {}
+      }
+    } catch (e) {
+      console.warn('[cache] falha ao gravar cache-state.json:', e && e.message ? e.message : e);
+    }
   }
-  loadCacheManifest();
+  const manifestLoadStatus = loadCacheManifest() || { ok: true, corrupted: false };
 
   function pruneOrphanCacheFiles() {
-    if (isAnyTestDir) return;
+    if (isAnyTestDir || manifestLoadStatus.corrupted) return;
     try {
       const activeHashes = new Set(Object.values(cacheManifest.items).map(x => String(x.infoHash || '').toLowerCase()).filter(Boolean));
+      const now = Date.now();
       for (const ent of fs.readdirSync(DL_DIR)) {
-        if (ent === 'cache-state.json' || ent === 'user-state.json' || ent === '_backups' || ent === '_models' || ent.endsWith('.tmp')) continue;
+        if (ent === 'cache-state.json' || ent === 'cache-state.json.bak' || ent === 'cache-state.json.tmp' || ent === 'user-state.json' || ent === 'user-state.json.tmp' || ent === '_backups' || ent === '_models') continue;
+        if (ent.endsWith('.tmp')) {
+          const hm = ent.match(/^([a-f0-9]{40})_(\d+)\.remux\.mp4\.tmp$/i);
+          const rk = hm ? `${hm[1].toLowerCase()}:${hm[2]}` : null;
+          if (rk && remuxProcs.has(rk)) continue;
+          try {
+            const st = fs.statSync(path.join(DL_DIR, ent));
+            if (now - st.mtimeMs > 5 * 60 * 1000) fs.rmSync(path.join(DL_DIR, ent), { force: true });
+          } catch (e) {}
+          continue;
+        }
         const hashMatch = ent.match(/^([a-f0-9]{40})/i);
         if (hashMatch && activeHashes.has(hashMatch[1].toLowerCase())) continue;
-        try { fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true }); } catch (e) {}
+        try { fs.rmSync(path.join(DL_DIR, ent), { recursive: true, force: true }); } catch (e) {
+          console.warn('[cache] falha ao remover órfão:', ent, e && e.message ? e.message : e);
+        }
       }
       invalidateDirSizeCache();
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[cache] erro em pruneOrphanCacheFiles:', e && e.message ? e.message : e);
+    }
   }
   setTimeout(() => { try { pruneOrphanCacheFiles(); } catch (e) {} }, 3500).unref();
 
@@ -360,10 +424,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (isHevc) args.push('-tag:v', 'hvc1');
     const canCopyAudio = Boolean(defAudio && /^(aac|mp3|mp4a)$/i.test(defAudio.codec || '') && !nameHasIncompatAudio);
     args.push('-avoid_negative_ts', 'make_zero', '-max_muxing_queue_size', '1024');
+    const aacEnc = canCopyAudio ? 'copy' : resolveAacEncoder(Boolean(arguments[4] && arguments[4].forceSoftwareAac));
     if (canCopyAudio) {
       args.push('-c:a', 'copy');
     } else {
-      const aacEnc = process.platform === 'darwin' ? 'aac_at' : 'aac';
       args.push('-c:a', aacEnc, '-b:a', '192k', '-ac', '2');
     }
     args.push('-moov_size', '6291456', '-movflags', '+faststart', '-f', 'mp4', tmpPath);
@@ -398,6 +462,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (code !== 0) console.error('[remux] falhou:', code, remuxErrTail.trim());
         try { fs.rmSync(tmpPath, { force: true }); } catch (e) {}
         if (curEntry) { curEntry.remuxing = false; saveCacheManifest(); }
+        if (code !== 0 && aacEnc === 'aac_at' && curEntry && fs.existsSync(localPath)) {
+          _cachedAacEncoder = 'aac';
+          console.warn('[remux] aac_at falhou, a tentar novamente com encoder aac');
+          triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName, { forceSoftwareAac: true });
+        }
       }
     });
     p.on('error', () => {
@@ -409,7 +478,6 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   let client = null;
-  setTimeout(() => { try { pruneOrphanPackFiles(); } catch (e) {} }, 3500).unref();
   let batteryMode = false;
   function getClient() {
     if (!WebTorrent) WebTorrent = require('webtorrent');
@@ -444,26 +512,44 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   function evictCacheEntry(hashOrKey, specificFileIdx, opts = {}) {
-    if (!hashOrKey) return;
+    if (!hashOrKey) return { ok: false, removedCount: 0, skipped: 'invalid' };
+    const force = Boolean(opts && opts.force);
     const asyncDisk = Boolean(opts && opts.asyncDisk);
     const removePath = (p, recursive = false) => {
       if (!p) return;
       if (asyncDisk && fs.promises && typeof fs.promises.rm === 'function') {
-        fs.promises.rm(p, { recursive, force: true }).catch(() => {});
+        fs.promises.rm(p, { recursive, force: true }).catch((e) => console.warn('[cache] rm async falhou:', p, e && e.message ? e.message : e));
       } else {
-        try { fs.rmSync(p, { recursive, force: true }); } catch (e) {}
+        try { fs.rmSync(p, { recursive, force: true }); } catch (e) { console.warn('[cache] rmSync falhou:', p, e && e.message ? e.message : e); }
       }
     };
     const raw = String(hashOrKey).toLowerCase();
     const h = raw.includes(':') ? raw.split(':')[0] : raw;
     const targetIdx = specificFileIdx !== undefined ? specificFileIdx : (raw.includes(':') ? parseInt(raw.split(':')[1], 10) : undefined);
+    const explicitKey = Number.isInteger(targetIdx) ? makeCacheKey(h, targetIdx) : null;
+    const isProtectedKey = (k) => !force && (k === cacheManifest.primaryKey || hasActiveStreamRef(k));
 
-    const keysToDelete = Object.keys(cacheManifest.items).filter(k => {
+    if (explicitKey && isProtectedKey(explicitKey)) {
+      return { ok: false, skipped: 'active', activeKey: explicitKey, removedCount: 0 };
+    }
+    if (!Number.isInteger(targetIdx) && !force && (cacheManifest.primaryHash === h || hasActiveStreamRefForHash(h))) {
+      return { ok: false, skipped: 'active', activeKey: cacheManifest.primaryKey || h, removedCount: 0 };
+    }
+
+    const matchingKeys = Object.keys(cacheManifest.items).filter(k => {
       const item = cacheManifest.items[k];
       if (!item || item.infoHash !== h) return false;
       if (Number.isInteger(targetIdx) && item.fileIdx !== targetIdx) return false;
       return true;
     });
+    const skippedKeys = [];
+    const keysToDelete = matchingKeys.filter(k => {
+      if (isProtectedKey(k)) { skippedKeys.push(k); return false; }
+      return true;
+    });
+    if (matchingKeys.length > 0 && keysToDelete.length === 0) {
+      return { ok: false, skipped: 'active', skippedKeys, removedCount: 0 };
+    }
 
     for (const k of keysToDelete) {
       if (remuxProcs.has(k)) {
@@ -493,7 +579,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       }
     }
 
-    const stillHasOtherFiles = hasAnyCacheForHash(h);
+    const stillHasOtherFiles = hasAnyCacheForHash(h) || (!force && (cacheManifest.primaryHash === h || hasActiveStreamRefForHash(h)));
     if (!stillHasOtherFiles) {
       for (const [k, p] of remuxProcs) {
         if (k.startsWith(h + ':')) {
@@ -538,6 +624,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     }
     invalidateDirSizeCache();
     saveCacheManifest();
+    return { ok: true, removedCount: keysToDelete.length, skippedKeys };
   }
 
   function evictCacheBySeries(imdbId) {
@@ -546,10 +633,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       return { ok: false, error: 'Identificador de série inválido.' };
     }
     const targets = Object.values(cacheManifest.items).filter(it => it && it.imdbId === cleanId);
+    let removedCount = 0;
+    let skippedActiveCount = 0;
     for (const it of targets) {
-      evictCacheEntry(it.infoHash, it.fileIdx);
+      const r = evictCacheEntry(it.infoHash, it.fileIdx);
+      if (r && r.skipped === 'active') skippedActiveCount++;
+      else removedCount++;
     }
-    return { ok: true, imdbId: cleanId, removedCount: targets.length };
+    return { ok: true, imdbId: cleanId, removedCount, skippedActiveCount };
   }
 
   function pruneOrphanPackFiles() {
@@ -662,10 +753,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     // Protege sempre o episódio ativo atual; o preload só é protegido se não for uma troca para outra série
     const activeEntry = act ? getCacheEntry(act) : null;
     const preloadEntry = pre ? getCacheEntry(pre) : null;
+    const activeImdbId = (activeEntry && activeEntry.imdbId) || (opts && opts.imdbId) || '';
     const preloadMatchesActiveSeries = Boolean(
-      activeEntry && preloadEntry &&
-      activeEntry.imdbId && preloadEntry.imdbId &&
-      activeEntry.imdbId === preloadEntry.imdbId
+      activeImdbId && preloadEntry &&
+      preloadEntry.imdbId &&
+      activeImdbId === preloadEntry.imdbId
     );
     allKeys.forEach(k => {
       const it = cacheManifest.items[k];
@@ -677,9 +769,23 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
     const entryDiskBytes = (it) => {
       if (!it) return 0;
-      let b = it.length || 0;
-      if (it.remuxMp4Path) {
-        try { if (fs.existsSync(it.remuxMp4Path)) b += fs.statSync(it.remuxMp4Path).size; } catch (_) {}
+      let b = 0;
+      if (it.localPath) {
+        try {
+          if (fs.existsSync(it.localPath)) {
+            const st = fs.statSync(it.localPath);
+            b = st.blocks ? Math.min(st.size, st.blocks * 512) : st.size;
+          }
+        } catch (_) {}
+      }
+      if (!b) b = it.length || 0;
+      if (it.remuxMp4Path && it.remuxMp4Path !== it.localPath) {
+        try {
+          if (fs.existsSync(it.remuxMp4Path)) {
+            const rst = fs.statSync(it.remuxMp4Path);
+            b += rst.blocks ? Math.min(rst.size, rst.blocks * 512) : rst.size;
+          }
+        } catch (_) {}
       }
       return b;
     };
@@ -1126,7 +1232,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     return total;
   }
 
-  const { serveDiskFileRange, serveFile } = createDiskServeHelpers({ fs, cors, json, MIME, getCacheEntry, isDiskFileTrulyComplete, prioritizeFilePieces, kickTorrentWires });
+  const { serveDiskFileRange, serveFile } = createDiskServeHelpers({ fs, cors, json, MIME, getCacheEntry, isDiskFileTrulyComplete, prioritizeFilePieces, kickTorrentWires, makeCacheKey, acquireStreamRef, releaseStreamRef });
 
   const keyframeCache = {};
   const keyframeInFlight = {};
@@ -1146,7 +1252,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     probeProcs
   });
 
-  const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode } = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token });
+  const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode } = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef, releaseStreamRef, resolveAacEncoder });
   const { serveVad } = createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
   const { serveWhisperAnchor } = createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
 

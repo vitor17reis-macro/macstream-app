@@ -123,6 +123,8 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
 
     attachWireMetadataHelper(torrent, c, hash);
 
+    let winMagnet = typeof magnet === 'string' ? magnet : '';
+    const altMagByHash = new Map();
     if (!torrent.ready) {
       const startedAt = Date.now();
       let altsLaunched = false;
@@ -162,6 +164,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
                 return;
               }
               altHashes.push(ah);
+              altMagByHash.set(ah, altMag);
               if (hash) activeAltMap.set(hash, altHashes);
               const { target: aTarget, announce: aAnn } = buildCleanInput(altMag);
               const cachedAlt = torrentBufCache.get(ah);
@@ -179,6 +182,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
               }
               torrent = at;
               fileIdx = undefined;
+              if (altMagByHash.has(ah)) winMagnet = altMagByHash.get(ah);
               clearInterval(check);
               clearTimeout(to);
               cleanupLosers(torrent);
@@ -231,9 +235,9 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     const winHash = torrent.infoHash.toLowerCase();
     cacheManifest.primaryHash = winHash;
     cacheManifest.primaryKey = makeCacheKey(winHash, idx);
-    enforceCachePolicy(winHash, cacheManifest.preloadHash === winHash ? null : cacheManifest.preloadHash);
+    registerCacheWatchers(torrent, file, idx, { ...meta, season, episode, magnet: winMagnet });
+    enforceCachePolicy(winHash, cacheManifest.preloadHash === winHash ? null : cacheManifest.preloadHash, { imdbId: meta && meta.imdbId ? meta.imdbId : '' });
     releaseDownloadThrottle(torrent);
-    registerCacheWatchers(torrent, file, idx, { ...meta, season, episode, magnet: typeof magnet === 'string' ? magnet : '' });
 
     prioritizeFilePieces(torrent, file, 0, 16 * 1024 * 1024);
     kickTorrentWires(torrent);

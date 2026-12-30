@@ -100,23 +100,38 @@ function createCacheHelpers({ dlDir, cacheStatePath, cacheManifest, fileHasConfl
   }
 
   function loadCacheManifest() {
-    try {
-      if (fs.existsSync(cacheStatePath)) {
-        const raw = JSON.parse(fs.readFileSync(cacheStatePath, 'utf8'));
-        if (raw && typeof raw.items === 'object') {
-          cacheManifest.items = {};
-          for (const [k, v] of Object.entries(raw.items)) {
-            if (!v || !v.infoHash) continue;
-            const hasDiskFile = Boolean(v.localPath && fs.existsSync(v.localPath));
-            if (!v.completed && !(Number(v.progress) > 0.005) && !hasDiskFile) continue;
-            const ck = makeCacheKey(v.infoHash, v.fileIdx || 0);
-            cacheManifest.items[ck] = { ...v, remuxing: false, cacheKey: ck, infoHash: v.infoHash.toLowerCase(), fileIdx: v.fileIdx || 0 };
-          }
-          cacheManifest.primaryHash = raw.primaryHash || null;
-          cacheManifest.preloadHash = raw.preloadHash || null;
-        }
+    const tryParseFile = (filePath) => {
+      if (!fs.existsSync(filePath)) return null;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (!raw || typeof raw.items !== 'object') return null;
+      cacheManifest.items = {};
+      for (const [k, v] of Object.entries(raw.items)) {
+        if (!v || !v.infoHash) continue;
+        const hasDiskFile = Boolean(v.localPath && fs.existsSync(v.localPath));
+        if (!v.completed && !(Number(v.progress) > 0.005) && !hasDiskFile) continue;
+        const ck = makeCacheKey(v.infoHash, v.fileIdx || 0);
+        cacheManifest.items[ck] = { ...v, remuxing: false, cacheKey: ck, infoHash: v.infoHash.toLowerCase(), fileIdx: v.fileIdx || 0 };
       }
-    } catch (e) {}
+      cacheManifest.primaryHash = raw.primaryHash || null;
+      cacheManifest.primaryKey = raw.primaryKey || null;
+      cacheManifest.preloadHash = raw.preloadHash || null;
+      return true;
+    };
+    try {
+      if (tryParseFile(cacheStatePath)) return { ok: true, corrupted: false };
+      return { ok: true, corrupted: false };
+    } catch (e) {
+      console.warn('[cache] falha ao ler cache-state.json:', e && e.message ? e.message : e);
+      try {
+        if (tryParseFile(cacheStatePath + '.bak')) {
+          console.warn('[cache] recuperado a partir de cache-state.json.bak');
+          return { ok: true, corrupted: false, recoveredFromBak: true };
+        }
+      } catch (bakErr) {
+        console.warn('[cache] falha ao ler cache-state.json.bak:', bakErr && bakErr.message ? bakErr.message : bakErr);
+      }
+      return { ok: false, corrupted: true };
+    }
   }
 
   return {

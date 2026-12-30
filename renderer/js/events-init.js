@@ -128,7 +128,10 @@
             guardedPoll(true);
           }, 300);
           clearInterval(window.__msEpisodeCacheInterval);
-          window.__msEpisodeCacheInterval = setInterval(guardedPoll, 8000);
+          window.__msEpisodeCacheInterval = setInterval(() => {
+            if (document.hidden) return;
+            guardedPoll();
+          }, 8000);
           window.addEventListener('beforeunload', () => {
             clearInterval(bootTimer);
             clearInterval(window.__msEpisodeCacheInterval);

@@ -1,6 +1,34 @@
 'use strict';
       // =======================================================================
+      function getMediaAbortSignal() {
+        if (!state._mediaAbortController || state._mediaAbortController.signal.aborted) {
+          state._mediaAbortController = new AbortController();
+        }
+        return state._mediaAbortController.signal;
+      }
+
+      function schedulePlaybackTimer(fn, ms) {
+        if (!Array.isArray(state._playbackTimers)) state._playbackTimers = [];
+        const id = setTimeout(() => {
+          if (Array.isArray(state._playbackTimers)) {
+            const i = state._playbackTimers.indexOf(id);
+            if (i >= 0) state._playbackTimers.splice(i, 1);
+          }
+          fn();
+        }, ms);
+        state._playbackTimers.push(id);
+        return id;
+      }
+
       function teardownMedia() {
+        if (state._mediaAbortController) {
+          try { state._mediaAbortController.abort(); } catch (e) {}
+          state._mediaAbortController = null;
+        }
+        if (Array.isArray(state._playbackTimers)) {
+          state._playbackTimers.forEach(id => clearTimeout(id));
+          state._playbackTimers.length = 0;
+        }
         clearTimeout(state.seekTimer); state.seekAcc = null;
         clearTimeout(state.slowTimer);
         clearTimeout(state.startTimer);
@@ -413,6 +441,7 @@
           const badge = document.getElementById('playerPreloadStatusBadge');
           if (!isUpgrade) {
             map = await getSeriesEpisodesMap(ctx.item);
+            if (ctx !== state.playingContext) return;
             next = computeAdjacentEpisode(ctx, 1, map);
             if (!next) {
               if (!map || !Object.keys(map).length) {
@@ -427,6 +456,7 @@
               badge.classList.remove('hidden');
             }
             const streams = await fetchStreamsFor(ctx.item, next.season, next.episode);
+            if (ctx !== state.playingContext) return;
             const otherTitles = ((map && map[next.season]) || []).filter(e => e.episode !== next.episode).map(e => e.title);
             pick = pickBestStream(streams, ctx.stream && ctx.stream.resolution, Boolean(ctx.stream && ctx.stream.directUrl), next.title, otherTitles);
             if (!pick) {
