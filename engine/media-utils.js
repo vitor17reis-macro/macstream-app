@@ -367,13 +367,15 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
   });
 }
 
+const { getBoundedMap, setBoundedMap } = require('./bounded-cache');
+const TORRENT_BUF_CACHE_MAX = 16;
 const torrentBufCache = new Map();
 const pendingBufWaiters = new Map();
 
 function notifyTorrentBufWaiters(hash, buf) {
   if (!hash || !isValidTorrentBuffer(buf)) return;
   const key = hash.toLowerCase();
-  torrentBufCache.set(key, buf);
+  setBoundedMap(torrentBufCache, key, buf, TORRENT_BUF_CACHE_MAX);
   const waiters = pendingBufWaiters.get(key);
   if (waiters) {
     pendingBufWaiters.delete(key);
@@ -384,7 +386,8 @@ function notifyTorrentBufWaiters(hash, buf) {
 function fetchCachedTorrentBuffer(infoHash, timeoutMs = 4000, onRequestTorrentBuf = null) {
   if (!infoHash || !/^[a-f0-9]{40}$/i.test(infoHash)) return Promise.resolve(null);
   const key = infoHash.toLowerCase();
-  if (torrentBufCache.has(key)) return Promise.resolve(torrentBufCache.get(key));
+  const cachedBuf = getBoundedMap(torrentBufCache, key);
+  if (cachedBuf) return Promise.resolve(cachedBuf);
   if (typeof onRequestTorrentBuf === 'function') {
     try { onRequestTorrentBuf(key); } catch (e) {}
   }
@@ -404,7 +407,7 @@ function fetchCachedTorrentBuffer(infoHash, timeoutMs = 4000, onRequestTorrentBu
       clearTimeout(timer);
       const list = pendingBufWaiters.get(key);
       if (list) list.delete(onInjected);
-      if (isValidTorrentBuffer(buf)) torrentBufCache.set(key, buf);
+      if (isValidTorrentBuffer(buf)) setBoundedMap(torrentBufCache, key, buf, TORRENT_BUF_CACHE_MAX);
       resolve(isValidTorrentBuffer(buf) ? buf : null);
     };
     const onInjected = (buf) => {

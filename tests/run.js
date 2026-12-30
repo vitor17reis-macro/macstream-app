@@ -2178,6 +2178,201 @@ function get(port, p, headers) {
     assert.strictEqual(({}).hacked, undefined);
   });
 
+  await test('[89] engine.stop() limpa client._msStallTimer sem deixar handle ativo', async () => {
+    const p89 = 27000 + Math.floor(Math.random() * 11000);
+    const t89 = 'tok89' + Math.random().toString(16).slice(2);
+    const d89 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v49-stall-'));
+    const eng89 = startEngine({ port: p89, token: t89, cacheDir: d89 });
+    await new Promise(r => setTimeout(r, 120));
+    try {
+      const c = eng89._testHooks.getClient();
+      assert.ok(c, 'getClient() deve inicializar o cliente WebTorrent');
+      assert.ok(c._msStallTimer, 'client._msStallTimer deve estar ativo após getClient()');
+      eng89.stop();
+      assert.strictEqual(c._msStallTimer, null, 'stop() deve limpar e anular client._msStallTimer');
+      assert.strictEqual(eng89._testHooks.getClientIfAny(), null, 'stop() deve libertar referência do cliente');
+    } finally {
+      try { eng89.stop(); } catch (e) {}
+      try { fs.rmSync(d89, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
+  await test('[90] resolveViaDoh invoca cb exatamente 1 vez em timeout+error e em res.error', async () => {
+    const { EventEmitter } = require('events');
+    const httpsMod = require('https');
+    const { createSsrfGuard } = require('../engine/ssrf-guard');
+    const origHttpsGet = httpsMod.get;
+    try {
+      const guard = createSsrfGuard({ port: 11471, isTestEnv: false });
+
+      // Caso A: timeout destrói req e dispara error em seguida
+      httpsMod.get = () => {
+        const req = new EventEmitter();
+        req.destroy = () => { process.nextTick(() => req.emit('error', new Error('aborted'))); };
+        process.nextTick(() => req.emit('timeout'));
+        return req;
+      };
+      let callsA = 0;
+      let errA = null;
+      await new Promise((resolve) => {
+        guard.resolveViaDoh('timeout-test.example', {}, (err) => {
+          callsA++;
+          errA = err;
+          setTimeout(resolve, 25);
+        });
+      });
+      assert.strictEqual(callsA, 1, `cb deve ser chamado exatamente 1 vez em timeout+error (foi ${callsA})`);
+      assert.ok(errA instanceof Error);
+
+      // Caso B: res emite error a meio da resposta
+      httpsMod.get = (_url, _opts, onRes) => {
+        const req = new EventEmitter();
+        req.destroy = () => {};
+        process.nextTick(() => {
+          const res = new EventEmitter();
+          onRes(res);
+          process.nextTick(() => {
+            res.emit('error', new Error('ECONNRESET'));
+            res.emit('end');
+          });
+        });
+        return req;
+      };
+      let callsB = 0;
+      let errB = null;
+      await new Promise((resolve) => {
+        guard.resolveViaDoh('reserr-test.example', {}, (err) => {
+          callsB++;
+          errB = err;
+          setTimeout(resolve, 25);
+        });
+      });
+      assert.strictEqual(callsB, 1, `cb deve ser chamado exatamente 1 vez em res.error (foi ${callsB})`);
+      assert.ok(errB instanceof Error && /ECONNRESET/.test(errB.message));
+    } finally {
+      httpsMod.get = origHttpsGet;
+    }
+  });
+
+  await test('[91] torrentBufCache (engine/media-utils.js) impõe teto LRU de 16 entradas', async () => {
+    const { torrentBufCache, notifyTorrentBufWaiters } = require('../engine/media-utils');
+    torrentBufCache.clear();
+    const makeBuf = (i) => Buffer.from(`d4:infod4:name${String(i).padStart(2, '0').length}:${String(i).padStart(2, '0')}6:lengthi1024e12:piece lengthi16384e6:pieces20:12345678901234567890ee`);
+    for (let i = 0; i < 18; i++) {
+      const h = String(i).padStart(40, '0');
+      notifyTorrentBufWaiters(h, makeBuf(i));
+    }
+    assert.strictEqual(torrentBufCache.size, 16, `torrentBufCache deve manter <= 16 entradas (tem ${torrentBufCache.size})`);
+    assert.strictEqual(torrentBufCache.has('0'.padStart(40, '0')), false, 'Entrada 0 (mais antiga) deve ser descartada');
+    assert.strictEqual(torrentBufCache.has('1'.padStart(40, '0')), false, 'Entrada 1 (segunda mais antiga) deve ser descartada');
+    assert.strictEqual(torrentBufCache.has('17'.padStart(40, '0')), true, 'Entrada 17 (mais recente) deve permanecer');
+    torrentBufCache.clear();
+  });
+
+  await test('[92] keyframeCache (engine/ffmpeg-transcode.js) impõe teto LRU de 120 entradas', async () => {
+    const { EventEmitter } = require('events');
+    const { createKeyframeProber } = require('../engine/ffmpeg-transcode');
+    const prober = createKeyframeProber({
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:9999',
+      findFile: () => null,
+      tracksCache: {},
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      isFileRangeOnDisk: () => null,
+      probeProcs: new Set(),
+      runFF: (args) => {
+        const ssIdx = args.indexOf('-ss');
+        const ssVal = ssIdx >= 0 ? parseFloat(args[ssIdx + 1]) : 1;
+        const proc = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        proc.kill = () => {};
+        process.nextTick(() => {
+          proc.stderr.emit('data', Buffer.from(`demuxer -> ist_index:0 type:video pkt_pts_time:${ssVal.toFixed(2)}\ndemuxer -> ist_index:1 type:audio pkt_pts_time:${ssVal.toFixed(2)}\n`));
+          proc.emit('close', 0);
+        });
+        return proc;
+      }
+    });
+    const hash = 'a'.repeat(40);
+    for (let i = 1; i <= 125; i++) {
+      await prober.probeKeyframe(hash, 0, i);
+    }
+    const keys = Object.keys(prober.keyframeCache);
+    assert.strictEqual(keys.length, 120, `keyframeCache deve manter <= 120 entradas (tem ${keys.length})`);
+    assert.strictEqual(prober.keyframeCache[`${hash}:0:${Math.round(1 * 20)}`], undefined, 'Seek mais antigo (1s) deve ser descartado');
+    assert.strictEqual(prober.keyframeCache[`${hash}:0:${Math.round(125 * 20)}`], 125, 'Seek mais recente (125s) deve permanecer');
+  });
+
+  await test('[93] serveDiskFileRange e serveFile libertam activeStreamRefs 1 vez e destroem stream em res.error', async () => {
+    const { EventEmitter } = require('events');
+    const { Writable } = require('stream');
+    const { createDiskServeHelpers } = require('../engine/disk-serve');
+    const d93 = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v49-disk-'));
+    const f93 = path.join(d93, 'ep.mp4');
+    fs.writeFileSync(f93, Buffer.alloc(1024, 0x41));
+    try {
+      let acquired = 0, released = 0, destroyedCount = 0;
+      const diskHelpers = createDiskServeHelpers({
+        fs: {
+          statSync: fs.statSync.bind(fs),
+          createReadStream: () => {
+            const s = new EventEmitter();
+            s.pipe = () => {};
+            s.destroy = () => { destroyedCount++; };
+            return s;
+          }
+        },
+        cors: () => {},
+        json: (r, code) => { r.statusCode = code; },
+        MIME: { mp4: 'video/mp4' },
+        getCacheEntry: () => null,
+        isDiskFileTrulyComplete: () => false,
+        prioritizeFilePieces: () => {},
+        kickTorrentWires: () => {},
+        makeCacheKey: (h, i) => `${h}:${i}`,
+        acquireStreamRef: () => { acquired++; },
+        releaseStreamRef: () => { released++; }
+      });
+
+      const mkRes = () => {
+        const res = new Writable({ write(_c, _e, cb) { cb(); } });
+        res.writeHead = () => {};
+        res.setHeader = () => {};
+        return res;
+      };
+
+      // serveDiskFileRange
+      const res1 = mkRes();
+      diskHelpers.serveDiskFileRange({ headers: {}, method: 'GET' }, res1, f93, 'video/mp4', `${'b'.repeat(40)}:0`);
+      res1.emit('error', new Error('EPIPE'));
+      res1.emit('close');
+      assert.strictEqual(acquired, 1);
+      assert.strictEqual(released, 1, 'serveDiskFileRange deve libertar ref exatamente 1 vez');
+      assert.ok(destroyedCount >= 1, 'serveDiskFileRange deve destruir o stream em res.error');
+
+      // serveFile
+      const res2 = mkRes();
+      const fakeFile = {
+        name: 'ep.mp4',
+        length: 1024,
+        createReadStream: () => {
+          const s = new EventEmitter();
+          s.pipe = () => {};
+          s.destroy = () => { destroyedCount++; };
+          return s;
+        }
+      };
+      diskHelpers.serveFile({ headers: {}, method: 'GET', url: '/stream' }, res2, fakeFile, null, 'c'.repeat(40), 0);
+      res2.emit('error', new Error('ECONNRESET'));
+      res2.emit('close');
+      assert.strictEqual(acquired, 2);
+      assert.strictEqual(released, 2, 'serveFile deve libertar ref exatamente 1 vez');
+      assert.ok(destroyedCount >= 2, 'serveFile deve destruir o stream em res.error');
+    } finally {
+      try { fs.rmSync(d93, { recursive: true, force: true }); } catch (e) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

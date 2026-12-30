@@ -42,32 +42,54 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       let parsed;
       try { parsed = new URL(urlStr); } catch (e) { return reject(e); }
       if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443') || parsed.username || parsed.password || !ALLOWED_MODEL_HOSTS.has(parsed.hostname.toLowerCase())) return reject(new Error('Host não permitido'));
-      const req = https.get(urlStr, { headers: { 'User-Agent': 'MacStream/4.0' }, timeout: 15000 }, (res) => {
+      let settled = false;
+      let out = null;
+      let req = null;
+      const cleanupTmp = () => {
+        try { fs.unlinkSync(destTmp); } catch (e) {
+          if (e && e.code !== 'ENOENT') console.warn('[vad] falha ao limpar ficheiro temporário:', e.message || e);
+        }
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        try { if (req) req.destroy(); } catch (_) {}
+        try { if (out) out.destroy(); } catch (_) {}
+        cleanupTmp();
+        reject(err);
+      };
+      const ok = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
+      req = https.get(urlStr, { headers: { 'User-Agent': 'MacStream/4.0' }, timeout: 15000 }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
-          return downloadFileWithRedirects(new URL(res.headers.location, urlStr).toString(), destTmp, maxRedirects - 1).then(resolve, reject);
+          return downloadFileWithRedirects(new URL(res.headers.location, urlStr).toString(), destTmp, maxRedirects - 1).then(ok, fail);
         }
         if (res.statusCode !== 200) {
           res.resume();
-          return reject(new Error(`HTTP ${res.statusCode}`));
+          return fail(new Error(`HTTP ${res.statusCode}`));
         }
-        const out = fs.createWriteStream(destTmp);
+        out = fs.createWriteStream(destTmp);
         let bytes = 0;
+        res.on('error', fail);
         res.on('data', (d) => {
           bytes += d.length;
           if (bytes > 12 * 1024 * 1024) {
-            req.destroy();
-            out.destroy();
-            try { fs.unlinkSync(destTmp); } catch (e) {}
-            reject(new Error('Model too large'));
+            fail(new Error('Model too large'));
           }
         });
+        out.on('finish', () => {
+          if (settled) return;
+          out.close(() => ok(bytes));
+        });
+        out.on('error', fail);
         res.pipe(out);
-        out.on('finish', () => out.close(() => resolve(bytes)));
-        out.on('error', (err) => { try { fs.unlinkSync(destTmp); } catch (e) {} reject(err); });
       });
-      req.on('error', (err) => { try { fs.unlinkSync(destTmp); } catch (e) {} reject(err); });
-      req.on('timeout', () => { req.destroy(); reject(new Error('Download timeout')); });
+      req.on('error', fail);
+      req.on('timeout', () => fail(new Error('Download timeout')));
     });
   }
 

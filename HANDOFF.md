@@ -1,3 +1,24 @@
+# HANDOFF — MacStream v4.9 Estabilidade P1 (DoH/VAD/Streams), Caches LRU & Timer Cleanup (2026-12-30)
+
+## Resumo Atual (v4.9 — Pós-`d577331`)
+- **Fase 1 — Estabilidade P1 (DoH Double-Callback, Download Silero VAD & Streams de Vídeo):**
+  - `engine/ssrf-guard.js`: adicionada guarda `done` / `finish()` em `resolveViaDoh` para garantir callback único mesmo em `timeout` + `destroy()` + `error`, e adicionado listener `res.on('error', finish)`; exportado `resolveViaDoh` para testes comportamentais diretos.
+  - `engine/vad-probe.js`: `downloadFileWithRedirects` endurecido com guarda `settled`, helper `fail(err)` (destrói `req`/`out`, limpa `destTmp` ignorando `ENOENT` e regista `console.warn` em falhas reais de I/O) e listener `res.on('error', fail)` antes de `res.pipe(out)`.
+  - `engine/disk-serve.js` & `engine/http-router.js`: adicionados listeners `res.on('error', onClientAbort)` em `serveDiskFileRange`, `serveFile` e `/extsub` para destruir o stream subjacente e libertar `activeStreamRefs` exatamente 1 vez em abortos `EPIPE`/`ECONNRESET`.
+- **Fase 2 — Controlo de RAM LRU & Limpeza de Timers (P2):**
+  - `engine.js`: `stop()` limpa explicitamente `client._msStallTimer` com `clearInterval` antes de `client.destroy()`; `_testHooks` expõe `getClient` / `getClientIfAny` para validação comportamental.
+  - `engine/media-utils.js`: `torrentBufCache` limitado a **16 entradas** via `getBoundedMap` / `setBoundedMap` (`engine/bounded-cache.js`).
+  - `engine/ffmpeg-transcode.js`: `keyframeCache` limitado a **120 entradas** via `getBoundedRecord` / `setBoundedRecord`.
+  - `engine/media-probe.js`, `engine/audio-probe.js` & `engine.js`: `tracksCache` limitado a **60 entradas** e `videoHashCache` limitado a **60 entradas** via `getBoundedRecord` / `setBoundedRecord`.
+- **Fase 3 — Testes Comportamentais `[89]`–`[93]` & Validação Real:**
+  - `node tests/run.js`: **`93/93`** (`0` falhas — novos `[89]`–`[93]` 100% comportamentais).
+  - `node tests/suite50.js`: **`50/50`** (`0` falhas).
+  - `node tests/extra.js`: **`58/58`** (`0` falhas).
+  - `npx playwright test`: **`8/8`** (`0` falhas).
+  - Invariantes preservadas: `0 !important`, `0 backdrop-filter: blur`, integridade DOM Teste 30, isolamento `${infoHash}:${fileIdx}` e `activeStreamRefs`, zero novos pacotes npm.
+
+---
+
 # HANDOFF — MacStream v4.8 Estabilidade P1 (IPTV/Sub/Transcode), Limites de RAM LRU & Segurança Defensiva (2026-12-30)
 
 ## Resumo Atual (v4.8 — Pós-`d6c0f37`)

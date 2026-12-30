@@ -235,7 +235,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
           if (hdrStderr.includes('Output #0') || hdrStderr.includes('Press [q]')) {
             hdrParsed = true;
             const parsed = parseTracksFromStderr(hdrStderr);
-            if (parsed.ok) tracksCache[cacheKey] = parsed;
+            if (parsed.ok) setBoundedRecord(tracksCache, cacheKey, parsed, 60);
           }
         }
         if (/error|invalid|failed/i.test(s) && !/decode_slice_header|non-existing PPS|Last message repeated/i.test(s)) {

@@ -6,6 +6,7 @@ const { createAudioProbeHelpers } = require("./engine/audio-probe");
 const { createVadProbeHelpers } = require("./engine/vad-probe");
 const { createWhisperAnchorHelpers } = require("./engine/whisper-anchor");
 const { createDiskServeHelpers } = require('./engine/disk-serve');
+const { getBoundedRecord, setBoundedRecord } = require('./engine/bounded-cache');
 // Motor de streaming P2P MacStream v4.0 (TCP + uTP + DHT + Cache Persistente Isolada + Fast Seek Direto em Disco + Auto-Remux MP4 + Calibração de Áudio)
 const http = require('http');
 const https = require('https');
@@ -432,13 +433,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey && primaryStillDownloading) return;
     if (!cacheManifest.primaryKey && cacheManifest.primaryHash && h !== cacheManifest.primaryHash) return;
     if (remuxProcs.has(key)) return;
-    const cachedTracks = tracksCache[key];
+    const cachedTracks = getBoundedRecord(tracksCache, key);
     const nameHasIncompatAudio = /\b(eac3|ddp|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(fileName || localPath || '');
     const defAudio = cachedTracks && cachedTracks.audio && (cachedTracks.audio.find(a => a.def) || cachedTracks.audio[0]);
     const hasIncompatAudio = defAudio && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(defAudio.codec || '');
     if (/\.(mp4|m4v|mkv)$/i.test(fileName || localPath) && !cachedTracks && !nameHasIncompatAudio) {
       probeTracks(h, fIdx).then((tr) => {
-        if (!tracksCache[key]) tracksCache[key] = tr || { ok: false, audio: [] };
+        if (!tracksCache[key]) setBoundedRecord(tracksCache, key, tr || { ok: false, audio: [] }, 60);
         triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName);
       }).catch(() => {});
       return;
@@ -1383,7 +1384,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       deferredRemuxQueue,
       evictCacheEntry,
       scheduleDeferredRemux,
-      drainDeferredRemuxOnce
+      drainDeferredRemuxOnce,
+      getClient,
+      getClientIfAny: () => client
     },
     injectTorrent(hash, buf) {
       return injectMetadataIntoTorrent(getClient(), hash, buf);
@@ -1398,7 +1401,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       activePumps.clear();
       saveCacheManifest();
       try { server.close(); } catch (e) {}
-      if (client) { try { client.destroy(); } catch (e) {} client = null; }
+      if (client) {
+        if (client._msStallTimer) {
+          clearInterval(client._msStallTimer);
+          client._msStallTimer = null;
+        }
+        try { client.destroy(); } catch (e) {}
+        client = null;
+      }
       if (isTempTestDir) {
         try { fs.rmSync(DL_DIR, { recursive: true, force: true }); } catch (e) {}
       }

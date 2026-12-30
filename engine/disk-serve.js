@@ -55,10 +55,12 @@ function createDiskServeHelpers({
     };
     if (refKey) acquireStreamRef(refKey);
     const stream = fs.createReadStream(diskPath, { start, end });
+    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) {} };
     stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
     stream.on('end', release);
     stream.pipe(res);
-    res.on('close', () => { release(); try { stream.destroy(); } catch (e) {} });
+    res.on('close', onClientAbort);
+    res.on('error', onClientAbort);
   }
 
   function serveFile(req, res, file, torrent, hash, idx) {
@@ -114,10 +116,12 @@ function createDiskServeHelpers({
     };
     if (refKey) acquireStreamRef(refKey);
     const stream = file.createReadStream({ start, end });
+    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) {} };
     stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
     stream.on('end', release);
     stream.pipe(res);
-    res.on('close', () => { release(); try { stream.destroy(); } catch (e) {} });
+    res.on('close', onClientAbort);
+    res.on('error', onClientAbort);
   }
 
   return { serveDiskFileRange, serveFile };

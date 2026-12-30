@@ -1,5 +1,8 @@
 'use strict';
 
+const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
+const KEYFRAME_CACHE_MAX = 120;
+
 /**
  * Sondagem de keyframes via FFmpeg para alinhamento de fast-seek em compat.
  */
@@ -11,12 +14,13 @@ function createKeyframeProber({ ffmpegPath, SELF, findFile, tracksCache, makeCac
     if (!ffmpegPath || !(startSec > 0)) return Promise.resolve(startSec > 0 ? startSec : 0);
     const h = String(hash || '').toLowerCase();
     const ck = `${h}:${idx}:${Math.round(startSec * 20)}`;
-    if (keyframeCache[ck] !== undefined) return Promise.resolve(keyframeCache[ck]);
+    const hit = getBoundedRecord(keyframeCache, ck);
+    if (hit !== undefined) return Promise.resolve(hit);
     if (keyframeInFlight[ck]) return keyframeInFlight[ck];
 
     const prom = new Promise((resolve) => {
       const found = findFile(h, idx);
-      const cached = tracksCache[makeCacheKey(h, idx)];
+      const cached = getBoundedRecord(tracksCache, makeCacheKey(h, idx));
       let approxByte = 0;
       if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
         approxByte = Math.floor(Math.min(0.995, startSec / cached.duration) * found.file.length);
@@ -45,7 +49,7 @@ function createKeyframeProber({ ffmpegPath, SELF, findFile, tracksCache, makeCac
         ].filter(v => v !== null && isFinite(v) && v >= 0);
         const k = vals.length ? Math.min(...vals) : startSec;
         const res = (k >= 0 && k <= startSec + 2.5 && startSec - k <= 25) ? +k.toFixed(3) : startSec;
-        if (vals.length) keyframeCache[ck] = res;
+        if (vals.length) setBoundedRecord(keyframeCache, ck, res, KEYFRAME_CACHE_MAX);
         return res;
       };
       const fin = () => {

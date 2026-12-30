@@ -69,9 +69,15 @@ function createSsrfGuard({ port, isTestEnv }) {
 
   const dohCache = new Map();
   function resolveViaDoh(hostname, opts, cb) {
+    let done = false;
+    const finish = (err, address, family) => {
+      if (done) return;
+      done = true;
+      cb(err, address, family);
+    };
     const replyIp = (ip) => {
-      if (opts && opts.all) return cb(null, [{ address: ip, family: 4 }]);
-      return cb(null, ip, 4);
+      if (opts && opts.all) return finish(null, [{ address: ip, family: 4 }]);
+      return finish(null, ip, 4);
     };
     const hit = dohCache.get(hostname);
     if (hit && hit.exp > Date.now()) return replyIp(hit.ip);
@@ -81,8 +87,10 @@ function createSsrfGuard({ port, isTestEnv }) {
     }, (res) => {
       const chunks = [];
       let len = 0;
+      res.on('error', (err) => finish(err));
       res.on('data', d => { len += d.length; if (len <= 65536) chunks.push(d); });
       res.on('end', () => {
+        if (done) return;
         try {
           const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           const answers = Array.isArray(data && data.Answer) ? data.Answer : [];
@@ -95,14 +103,17 @@ function createSsrfGuard({ port, isTestEnv }) {
             dohCache.set(hostname, { ip, exp: Date.now() + 300000 });
             return replyIp(ip);
           }
-          return cb(new Error(blockedPrivate ? 'DNS Rebinding bloqueado para IP privado/loopback.' : 'Falha na resolução DNS (DoH).'));
+          return finish(new Error(blockedPrivate ? 'DNS Rebinding bloqueado para IP privado/loopback.' : 'Falha na resolução DNS (DoH).'));
         } catch (err) {
-          return cb(err);
+          return finish(err);
         }
       });
     });
-    req.on('timeout', () => { try { req.destroy(); } catch (_) {} cb(new Error('Timeout DoH DNS.')); });
-    req.on('error', (err) => cb(err));
+    req.on('timeout', () => {
+      try { req.destroy(); } catch (_) {}
+      finish(new Error('Timeout DoH DNS.'));
+    });
+    req.on('error', (err) => finish(err));
   }
 
   function createSafeDnsLookup(allowTestLoopback) {
@@ -160,7 +171,8 @@ function createSsrfGuard({ port, isTestEnv }) {
   return {
     isPrivateOrLoopbackIp,
     createSafeDnsLookup,
-    isSafeIptvUrl
+    isSafeIptvUrl,
+    resolveViaDoh
   };
 }
 

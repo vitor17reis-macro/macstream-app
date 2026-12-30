@@ -493,9 +493,11 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       cors(res);
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
       const s = found.file.createReadStream();
+      const onClientAbort = () => { try { s.destroy(); } catch (e) {} };
       s.on('error', () => { try { res.destroy(); } catch (e) {} });
       s.pipe(res);
-      res.on('close', () => { try { s.destroy(); } catch (e) {} });
+      res.on('close', onClientAbort);
+      res.on('error', onClientAbort);
       return;
     }
 

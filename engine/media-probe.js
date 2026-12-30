@@ -2,10 +2,14 @@
 
 const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
 
+const TRACKS_CACHE_MAX = 60;
+const VIDEO_HASH_CACHE_MAX = 60;
+
 function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, probeProcs, runFF, findFile, resolveLocalFilePath, isFileRangeOnDisk, tracksCache, tracksInFlight, makeCacheKey, parseTracksFromStderr, cors, json, getCacheEntry, isDiskFileTrulyComplete, computeOsdbHashFromDiskFile, computeOsdbHashFromBuffers, prioritizeFilePieces, kickTorrentWires }) {
   function probeTracks(hash, idx) {
     const key = makeCacheKey(hash, idx);
-    if (tracksCache[key]) return Promise.resolve(tracksCache[key]);
+    const cachedTrack = getBoundedRecord(tracksCache, key);
+    if (cachedTrack) return Promise.resolve(cachedTrack);
     if (tracksInFlight[key]) return tracksInFlight[key];
     const prom = new Promise((resolve) => {
       if (!ffmpegPath) return resolve({ ok: false, error: 'ffmpeg não disponível.' });
@@ -23,7 +27,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
       ff.on('close', () => {
         clearTimeout(to);
         const out = parseTracksFromStderr(err);
-        if (out.ok) tracksCache[key] = out;
+        if (out.ok) setBoundedRecord(tracksCache, key, out, TRACKS_CACHE_MAX);
         resolve(out);
       });
     }).finally(() => { delete tracksInFlight[key]; });
@@ -85,7 +89,8 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
   function computeFileVideoHash(hash, idx, timeoutMs = 3000) {
     const h = String(hash || '').toLowerCase();
     const ck = makeCacheKey(h, idx);
-    if (videoHashCache[ck]) return Promise.resolve(videoHashCache[ck]);
+    const cachedVh = getBoundedRecord(videoHashCache, ck);
+    if (cachedVh) return Promise.resolve(cachedVh);
     if (videoHashInFlight[ck]) return videoHashInFlight[ck];
 
     const prom = new Promise((resolve) => {
@@ -100,7 +105,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
       if (fullDiskPath && isDiskFileTrulyComplete(fullDiskPath, total, found.file, Boolean(entDisk && entDisk.completed))) {
         const vh = computeOsdbHashFromDiskFile(fullDiskPath);
         if (vh) {
-          videoHashCache[ck] = vh;
+          setBoundedRecord(videoHashCache, ck, vh, VIDEO_HASH_CACHE_MAX);
           if (entDisk) entDisk.videoHash = vh;
           return resolve(vh);
         }
@@ -170,7 +175,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
         releaseCriticalPieces();
         const vh = computeOsdbHashFromBuffers(total, headBuf, tailBuf);
         if (vh) {
-          videoHashCache[ck] = vh;
+          setBoundedRecord(videoHashCache, ck, vh, VIDEO_HASH_CACHE_MAX);
           const ent = getCacheEntry(h, idx);
           if (ent) ent.videoHash = vh;
         }
