@@ -55,8 +55,8 @@ function createDiskServeHelpers({
     };
     if (refKey) acquireStreamRef(refKey);
     const stream = fs.createReadStream(diskPath, { start, end });
-    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) {} };
-    stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
+    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) { console.warn('[disk-serve] stream.destroy falhou:', e && e.message ? e.message : e); } };
+    stream.on('error', () => { release(); try { res.destroy(); } catch (e) { console.warn('[disk-serve] res.destroy falhou:', e && e.message ? e.message : e); } });
     stream.on('end', release);
     stream.pipe(res);
     res.on('close', onClientAbort);
@@ -116,8 +116,8 @@ function createDiskServeHelpers({
     };
     if (refKey) acquireStreamRef(refKey);
     const stream = file.createReadStream({ start, end });
-    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) {} };
-    stream.on('error', () => { release(); try { res.destroy(); } catch (e) {} });
+    const onClientAbort = () => { release(); try { stream.destroy(); } catch (e) { console.warn('[disk-serve] stream.destroy falhou:', e && e.message ? e.message : e); } };
+    stream.on('error', () => { release(); try { res.destroy(); } catch (e) { console.warn('[disk-serve] res.destroy falhou:', e && e.message ? e.message : e); } });
     stream.on('end', release);
     stream.pipe(res);
     res.on('close', onClientAbort);

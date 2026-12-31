@@ -367,7 +367,14 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       }
     }
   }
-  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache, goodWindowStartCache, clearAudioProbeCache };
+  function getAudioProbeCacheStats() {
+    return {
+      envelope: Object.keys(envelopeCache).length,
+      silence: Object.keys(silenceCache).length,
+      goodWindowStart: Object.keys(goodWindowStartCache).length
+    };
+  }
+  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache, goodWindowStartCache, clearAudioProbeCache, getAudioProbeCacheStats };
 }
 
 module.exports = { createAudioProbeHelpers, buildSilenceFilterChain };

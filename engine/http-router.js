@@ -186,13 +186,13 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           if (settled) return;
           settled = true;
           if (to) { clearTimeout(to); to = null; }
-          try { res.removeListener('close', killIntro); } catch (_) {}
-          try { res.removeListener('error', killIntro); } catch (_) {}
+          try { res.removeListener('close', killIntro); } catch (e) { console.warn('[router] removeListener close falhou:', e && e.message ? e.message : e); }
+          try { res.removeListener('error', killIntro); } catch (e) { console.warn('[router] removeListener error falhou:', e && e.message ? e.message : e); }
           resolve(out);
         };
         const killIntro = () => {
           if (to) { clearTimeout(to); to = null; }
-          try { ff.kill('SIGKILL'); } catch (_) {}
+          try { ff.kill('SIGKILL'); } catch (e) { console.warn('[router] kill intro ffmpeg falhou:', e && e.message ? e.message : e); }
           finish('');
         };
         to = setTimeout(killIntro, 18000);
@@ -314,8 +314,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
             resolve(b);
           };
           const abort = () => {
-            try { if (activeRes) activeRes.destroy(); } catch (_) {}
-            try { if (dlReq) dlReq.destroy(); } catch (_) {}
+            try { if (activeRes) activeRes.destroy(); } catch (e) { console.warn('[router] destroy activeRes falhou:', e && e.message ? e.message : e); }
+            try { if (dlReq) dlReq.destroy(); } catch (e) { console.warn('[router] destroy dlReq falhou:', e && e.message ? e.message : e); }
             fin(null);
           };
           to = setTimeout(abort, 6500);
@@ -494,8 +494,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
             resolve(b);
           };
           const abort = () => {
-            try { if (activeRes) activeRes.destroy(); } catch (_) {}
-            try { if (dlReq) dlReq.destroy(); } catch (_) {}
+            try { if (activeRes) activeRes.destroy(); } catch (e) { console.warn('[router] destroy activeRes falhou:', e && e.message ? e.message : e); }
+            try { if (dlReq) dlReq.destroy(); } catch (e) { console.warn('[router] destroy dlReq falhou:', e && e.message ? e.message : e); }
             fin(null);
           };
           to = setTimeout(abort, 6000);
@@ -677,8 +677,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const pauseOneTorrent = (t) => {
         if (!t) return;
         t._msPaused = true;
-        try { if (typeof t.throttleDownload === 'function') t.throttleDownload(0); } catch (e) {}
-        try { if (typeof t.pause === 'function') t.pause(); } catch (e) {}
+        try { if (typeof t.throttleDownload === 'function') t.throttleDownload(0); } catch (e) { console.warn('[router] throttleDownload(0) falhou:', e && e.message ? e.message : e); }
+        try { if (typeof t.pause === 'function') t.pause(); } catch (e) { console.warn('[router] torrent.pause falhou:', e && e.message ? e.message : e); }
       };
       if (targetHash && HASH_RE.test(targetHash)) {
         const _c = getClientIfAny();
@@ -692,7 +692,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       killPlaybackProcs();
       cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;
-      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) { console.warn('[router] falha ao limpar pump:', e && e.message ? e.message : e); } }
       activePumps.clear();
       const pauseSwarm = u.searchParams.get('pauseSwarm') !== '0';
       if (getClientIfAny() && pauseSwarm) {
@@ -712,7 +712,7 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         const t = getClientIfAny().torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === hash);
         if (t) {
           releaseDownloadThrottle(t);
-          if (typeof t.resume === 'function') { try { t.resume(); } catch (e) {} }
+          if (typeof t.resume === 'function') { try { t.resume(); } catch (e) { console.warn('[router] torrent.resume falhou:', e && e.message ? e.message : e); } }
           kickTorrentWires(t);
           return json(res, 200, { ok: true, active: true });
         }
@@ -741,10 +741,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       killAllProcs();
       cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;
-      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) { console.warn('[router] falha ao limpar pump:', e && e.message ? e.message : e); } }
       activePumps.clear();
       const _cClr = getClientIfAny();
-      if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
+      if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) { console.warn('[router] torrent.destroy falhou:', e && e.message ? e.message : e); } }
       flushCacheManifestSync();
       return json(res, 200, { ok: true });
     }
@@ -829,10 +829,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       clearDeferredRemuxQueue();
       clearAudioProbeCache();
       killAllProcs();
-      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) { console.warn('[router] falha ao limpar pump:', e && e.message ? e.message : e); } }
       activePumps.clear();
       const _cClr = getClientIfAny();
-      if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) {} }
+      if (_cClr) for (const t of [..._cClr.torrents]) { try { t.destroy({ destroyStore: true }); } catch (e) { console.warn('[router] torrent.destroy falhou:', e && e.message ? e.message : e); } }
       cacheManifest.items = {};
       cacheManifest.primaryKey = null;
       cacheManifest.primaryHash = null;

@@ -7659,6 +7659,99 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 295, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 295`);
   });
 
+  // === GRUPO 28: v7.1 — AudioProbe Telemetry, /report audioProbeCache, killAllProcs Resilience & Catch <=275 (Testes 205–208) ===
+  console.log('\n=== GRUPO 28: v7.1 — AudioProbe Telemetry, /report audioProbeCache, killAllProcs Resilience & Catch <=275 (Testes 205–208) ===');
+
+  await test('[205] getAudioProbeCacheStats() reflete adições e limpezas seletivas/totais em envelopeCache, silenceCache e goodWindowStartCache', async () => {
+    const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+    const h1 = 'c'.repeat(40);
+    const h2 = 'd'.repeat(40);
+    const ap = createAudioProbeHelpers({
+      spawn: null, ffmpegPath: null, SELF: 'http://127.0.0.1:9999/tok',
+      transcodeProcs: new Set(), envelopeProcs: new Set(), runFF: () => null, killGroup: () => {},
+      tracksCache: {}, parseSilencedetectToSpeech: () => [], parseTracksFromStderr: () => ({ ok: false }),
+      makeCacheKey: (h, i) => `${h}:${i}`, probeTracks: async () => null, probeKeyframe: async () => 0,
+      cors: () => {}, json: () => {}, findFile: () => null, getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false, isFileRangeOnDisk: () => null,
+      prioritizeFilePieces: () => {}, startReadAheadPump: () => {}, kickTorrentWires: () => {},
+      activeMuxStart: {}, port: 9999, token: 'tok'
+    });
+    assert.deepStrictEqual(ap.getAudioProbeCacheStats(), { envelope: 0, silence: 0, goodWindowStart: 0 });
+    ap.envelopeCache[`${h1}:0:0:0:180`] = 'e1';
+    ap.envelopeCache[`${h2}:0:0:0:180`] = 'e2';
+    ap.silenceCache[`${h1}:0:0:90:75`] = { intervals: [] };
+    ap.goodWindowStartCache[`${h1}:0:0`] = 240;
+    ap.goodWindowStartCache[`${h2}:0:0`] = 240;
+    assert.deepStrictEqual(ap.getAudioProbeCacheStats(), { envelope: 2, silence: 1, goodWindowStart: 2 });
+    ap.clearAudioProbeCache(h1);
+    assert.deepStrictEqual(ap.getAudioProbeCacheStats(), { envelope: 1, silence: 0, goodWindowStart: 1 });
+    ap.clearAudioProbeCache();
+    assert.deepStrictEqual(ap.getAudioProbeCacheStats(), { envelope: 0, silence: 0, goodWindowStart: 0 });
+  });
+
+  await test('[206] Rota /report do motor devolve audioProbeCache com contadores inteiros >= 0 para envelope, silence e goodWindowStart', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t206-'));
+    const port = 19250 + Math.floor(Math.random() * 400);
+    const tok = 't206tok1234567890';
+    const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
+    try {
+      const r = await get(port, `/${tok}/report`, { Origin: 'null' });
+      assert.strictEqual(r.status, 200, '/report deve responder 200');
+      const body = JSON.parse(r.body);
+      const apc = body.audioProbeCache || (body.report && body.report.audioProbeCache);
+      assert.ok(apc && typeof apc === 'object', '/report deve expor audioProbeCache');
+      assert.ok(Number.isInteger(apc.envelope) && apc.envelope >= 0, 'audioProbeCache.envelope deve ser inteiro >= 0');
+      assert.ok(Number.isInteger(apc.silence) && apc.silence >= 0, 'audioProbeCache.silence deve ser inteiro >= 0');
+      assert.ok(Number.isInteger(apc.goodWindowStart) && apc.goodWindowStart >= 0, 'audioProbeCache.goodWindowStart deve ser inteiro >= 0');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[207] killAllProcs() limpa todos os grupos e regista tags corretas sem lançar exceções quando um processo mock falha em kill(SIGKILL)', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t207-'));
+    const port = 19300 + Math.floor(Math.random() * 400);
+    const eng = startEngine({ port, cacheDir: tmpDir, token: 't207tok1234567890', ffmpegPath: '/usr/bin/true' });
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (...a) => warns.push(a.map(String).join(' '));
+    try {
+      let killedOk = 0;
+      const badActive = { kill() { throw new Error('ESRCH-active'); } };
+      const goodActive = { kill() { killedOk++; } };
+      const badRemux = { kill() { throw new Error('ESRCH-remux'); } };
+      const badIptv = { kill() { throw new Error('ESRCH-iptv'); } };
+      eng._testHooks.activeProcs.add(badActive);
+      eng._testHooks.activeProcs.add(goodActive);
+      eng._testHooks.remuxProcs.set('r1', badRemux);
+      eng._testHooks.iptvProcs.set('i1', badIptv);
+      eng._testHooks.killAllProcs();
+      assert.strictEqual(killedOk, 1, 'Processos saudáveis seguintes devem continuar a receber SIGKILL');
+      assert.strictEqual(eng._testHooks.activeProcs.size, 0, 'activeProcs deve ficar vazio');
+      assert.strictEqual(eng._testHooks.remuxProcs.size, 0, 'remuxProcs deve ficar vazio');
+      assert.strictEqual(eng._testHooks.iptvProcs.size, 0, 'iptvProcs deve ficar vazio');
+      assert.ok(warns.some(w => w.includes('[killAll] kill processo active falhou:')), 'Deve usar tag [killAll] para activeProcs');
+      assert.ok(warns.some(w => w.includes('[killAll] kill processo remux falhou:')), 'Deve usar tag [killAll] para remuxProcs');
+      assert.ok(warns.some(w => w.includes('[killAll] kill processo iptv falhou:')), 'Deve usar tag [killAll] para iptvProcs');
+    } finally {
+      console.warn = origWarn;
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[208] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 275', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 275, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 275`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

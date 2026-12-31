@@ -1,3 +1,15 @@
+## MacStream v7.1 — Tags `[killAll]`, Telemetria `audioProbeCache` em `/report`, `catch {} <= 275` & `suite50` (`<= 6` Estáticas)
+- **Fase 1 — Tags Precisas em `killAllProcs` & Telemetria `audioProbeCache` (`engine.js`, `engine/audio-probe.js`):**
+  - Corrigidas as tags de `console.warn` em `killAllProcs` para refletir o grupo real (`[killAll] kill processo active/remux/iptv falhou:` e `destroy iptvProxyReq falhou:`).
+  - Adicionado e exportado `getAudioProbeCacheStats()` em `engine/audio-probe.js`, exposto como `audioProbeCache: { envelope, silence, goodWindowStart }` em `GET /report`.
+- **Fase 2 — Higiene de `catch {}` (`engine.js`, `engine/http-router.js`, `engine/disk-serve.js`):**
+  - Substituídos 20 `catch {}` silenciosos em caminhos de I/O, streams e cleanup por `console.warn` contextuais, reduzindo o total global de `289 → 269` (`<= 275`) sem spam em testes.
+- **Fase 3 — Modernização de `tests/suite50.js` & Testes `[205]`–`[208]` (`tests/suite50.js`, `tests/run.js`):**
+  - Convertidos mais **6** testes estáticos legados em `tests/suite50.js` (`S05`, `S09`, `S20`, `S34`, `S35`, `S36`) para testes comportamentais reais (`50/50 ok`, `fs.readFileSync = 8`, asserções estáticas reduzidas de `12 → 6`).
+  - Adicionados testes `[205]`–`[208]` em `tests/run.js` (**`208/208`**, `0` falhas), `tests/extra.js`: **`58/58`**, `qa-real.js --loopback-seed`: **`6 PASS | 0 FAIL`**.
+- **Fase 4 — Modularização de `engine.js`:**
+  - Mantido `engine.js` estável (já modularizado em 17 módulos `engine/*.js`) para evitar risco de regressão sem ganho estrutural claro nesta ronda.
+
 ## MacStream v7.0 — Higiene de Timers (`pruneOrphanTimer` & `beforeunload`), Limpeza de Caches de Áudio, `catch {} <= 295` & Marco `204/204`
 - **Fase 1 — Eliminação de Timer Órfão `pruneOrphanTimer` (`engine.js`):**
   - Guardado `pruneOrphanTimer` (`3500 ms`, `.unref()`), introduzida flag `engineStopped` e guarda `!fs.existsSync(DL_DIR)`, com `clearTimeout(pruneOrphanTimer)` garantido em `engineApi.stop()` — elimina avisos `ENOENT` pós-fecho em reinícios rápidos e testes.

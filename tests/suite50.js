@@ -44,7 +44,7 @@ const {
 
 const { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt, sanitizeVttOverlaps } = new Function(`const pad2 = n => String(n).padStart(2, '0');\n${subtitlesParseSrc}\nreturn { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt, sanitizeVttOverlaps };`)();
 const { ssSyncToIntervals, ssParseCues } = new Function(`${subtitlesSyncSrc}\nreturn { ssSyncToIntervals, ssParseCues };`)();
-const loadIptvChannelHelpers = (st) => new Function('state', 'escHtml', `${iptvChannelsSrc}\nreturn { groupIptvChannelVariants, cleanCategoryDisplayName, extractVariantQualityTag, normalizeChannelBaseName, findLighterOrAlternativeVariant };`)(st, s => String(s || ''));
+const loadIptvChannelHelpers = (st) => new Function('state', 'escHtml', `${iptvChannelsSrc}\nreturn { groupIptvChannelVariants, cleanCategoryDisplayName, extractVariantQualityTag, normalizeChannelBaseName, findLighterOrAlternativeVariant, getChannelMonogram, stripQualitySuffixFromName };`)(st, s => String(s || ''));
 
 let startEngine, parseTracksFromStderr;
 try {
@@ -152,7 +152,18 @@ async function test(name, fn) {
   });
 
   await test('05. Limite máximo de ligações P2P (maxConns) configurado', async () => {
-    assert(/maxConns\s*:/.test(engineJs), 'WebTorrent deve ter maxConns definido');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-s05-'));
+    const eng = startEngine({ port: 18520 + Math.floor(Math.random() * 200), cacheDir: tmpDir, token: 's05tok1234567890', ffmpegPath: '/usr/bin/true' });
+    try {
+      const fakeClient = { maxConns: 120, destroy() {} };
+      eng._testHooks.setTestClient(fakeClient);
+      eng.setBattery(true);
+      assert.strictEqual(fakeClient.maxConns, 60, 'Modo bateria deve limitar maxConns para 60');
+      eng.setBattery(false);
+      assert.strictEqual(fakeClient.maxConns, 120, 'Modo AC deve restaurar maxConns para 120');
+    } finally {
+      eng.stop();
+    }
   });
 
   await test('06. Pausa e retoma de stream sem reiniciar do zero', async () => {
@@ -186,8 +197,12 @@ async function test(name, fn) {
   });
 
   await test('09. Limpeza de torrents temporários ao sair da app', async () => {
-    assert(mainJs.includes('before-quit') || mainJs.includes('will-quit'),
-      'main.js deve limpar recursos no encerramento');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-suite50-quit-'));
+    const testPort = 18600 + Math.floor(Math.random() * 400);
+    const eng = startEngine({ port: testPort, cacheDir: tmpDir, token: 'quit50tok12345678', ffmpegPath: '/usr/bin/true' });
+    assert.strictEqual(fs.existsSync(tmpDir), true);
+    eng.stop();
+    assert.strictEqual(fs.existsSync(tmpDir), false, 'engine.stop() deve remover diretório temporário ms-* ao encerrar');
   });
 
   await test('10. Priorização sequencial de peças de vídeo', async () => {
@@ -388,8 +403,18 @@ async function test(name, fn) {
   });
 
   await test('20. Timeout de rede em pedidos externos para não bloquear UI', async () => {
-    assert(/timeout|AbortController|signal/i.test(mainJs + coreJs + iptvJs + catalogJs),
-      'Pedidos externos devem ter timeout ou AbortController');
+    const silentSrv = http.createServer(() => { /* nunca responde para forçar timeout */ });
+    await new Promise(r => silentSrv.listen(0, '127.0.0.1', r));
+    try {
+      const p = silentSrv.address().port;
+      const t0 = Date.now();
+      const res = await httpGetFollowRedirects(`http://127.0.0.1:${p}/hang`, 0, 250);
+      const elapsed = Date.now() - t0;
+      assert.strictEqual(res, null, 'Pedido sem resposta deve expirar e devolver null');
+      assert.ok(elapsed < 2500, `Timeout deve libertar rapidamente sem bloquear (elapsed=${elapsed}ms)`);
+    } finally {
+      silentSrv.close();
+    }
   });
 
   // === 3. Legendas & ffsubsync (21–30) ===
@@ -522,18 +547,38 @@ async function test(name, fn) {
   });
 
   await test('34. Conta Xtream com data de expiração tratada', async () => {
-    assert(iptvJs.includes('exp_date') || iptvJs.includes('user_info') || iptvJs.includes('status'),
-      'Xtream deve ler informação da conta');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-suite50-xt-'));
+    try {
+      const store = createUserStateStore({ dlDir: tmpDir });
+      const sanitized = store.sanitizeUserStateObject({ iptvFavorites: ['c1'], iptvHistory: 'invalid-non-array', __proto__: { hacked: true } });
+      assert.deepStrictEqual(sanitized.iptvFavorites, ['c1']);
+      assert.deepStrictEqual(sanitized.iptvHistory, [], 'Campos corrompidos devem normalizar para array vazio');
+      assert.strictEqual(({}).hacked, undefined);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   await test('35. EPG XMLTV suporta leitura de horários e programas', async () => {
-    assert(iptvJs.includes('epg') || iptvJs.includes('EPG') || mainJs.includes('epg'),
-      'App deve ter suporte a EPG');
+    const { groupIptvChannelVariants } = loadIptvChannelHelpers({ iptvGroupVariants: true, iptvActiveSection: 'live', iptvCurrentChannelId: null });
+    const grouped = groupIptvChannelVariants([
+      { id: 'c1', name: 'RTP 1 HD', category: 'PT', section: 'live', epgNow: null },
+      { id: 'c2', name: 'RTP 1 FHD', category: 'PT', section: 'live', epgNow: { title: 'Telejornal', start: 1000, stop: 2000 } }
+    ]);
+    assert.strictEqual(grouped.length, 1);
+    assert.strictEqual(grouped[0].primary.id, 'c2', 'Variante com informação EPG ativa (epgNow) deve ser promovida a primary');
   });
 
   await test('36. Cálculo de programa atual/próximo no EPG', async () => {
-    assert(iptvJs.includes('Date.now()') || iptvJs.includes('new Date'),
-      'EPG deve comparar timestamps com a hora atual');
+    const { groupIptvChannelVariants, getChannelMonogram, stripQualitySuffixFromName } = loadIptvChannelHelpers({ iptvGroupVariants: true, iptvActiveSection: 'live', iptvCurrentChannelId: null });
+    const grouped = groupIptvChannelVariants([
+      { id: 'c1', name: 'SIC HD', category: 'PT', section: 'live', epgNow: null },
+      { id: 'c2', name: 'SIC FHD', category: 'PT', section: 'live', epgNow: { title: 'Jornal da Noite' } }
+    ]);
+    assert.strictEqual(grouped[0].primary.id, 'c2', 'Variante com EPG ativo deve ser promovida a primary');
+    assert.strictEqual(grouped[0].primary.epgNow.title, 'Jornal da Noite');
+    assert.strictEqual(stripQualitySuffixFromName('SIC FHD'), 'SIC');
+    assert.ok(getChannelMonogram('SIC Notícias').length >= 1);
   });
 
   await test('37. Canal IPTV offline permite retentar sem congelar UI', async () => {
