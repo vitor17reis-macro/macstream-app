@@ -542,6 +542,11 @@ function bindCineAndPlayerEvents() {
         }
         document.getElementById('subDelayMinusBtn').addEventListener('click', () => adjustSubtitleOffset(-0.5));
         document.getElementById('subDelayPlusBtn').addEventListener('click', () => adjustSubtitleOffset(0.5));
+        const calibBadgeBtn = document.getElementById('subCalibStatusBadge');
+        if (calibBadgeBtn) {
+          calibBadgeBtn.title = 'Clica para repor sincronização a 0,0s';
+          calibBadgeBtn.addEventListener('click', () => { if (typeof resetSubtitleOffset === 'function') resetSubtitleOffset(); });
+        }
         const speedBtn = document.getElementById('playerSpeedBtn');
         if (speedBtn) {
           const speeds = [1, 1.25, 1.5, 2];

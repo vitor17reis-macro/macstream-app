@@ -66,17 +66,26 @@
         const info = state.engineInfo || {};
         const tel = state.lastTel || {};
         const titleHint = `${info.name || ''} ${(ctx.stream && (ctx.stream.title || ctx.stream.audioTag)) || ''}`;
-        if (state.compat) {
-          if (/\b(eac3|ddp5?\.?1?|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(titleHint)) {
-            return '🔊 A converter áudio EAC3/5.1 para AAC...';
+        const remuxReadyNow = Boolean(tel.remuxReady || (info && info.remuxReady));
+        if (!state.compat) {
+          if (remuxReadyNow) return '⚡ A ler da cache em disco...';
+          if (tel.remuxing) return '⚡ A otimizar MP4 em cache...';
+          if ((tel.downloaded || 0) < 2 * 1024 * 1024 && !tel.ready) {
+            return '⏳ A aguardar início do ficheiro P2P...';
           }
-          return '🔄 A preparar vídeo (remux em tempo real)...';
+          return '⏳ A carregar buffer de vídeo...';
         }
-        if (tel.remuxing) return '⚡ A otimizar MP4 em cache...';
-        if ((tel.downloaded || 0) < 2 * 1024 * 1024 && !tel.remuxReady && !tel.ready) {
-          return '⏳ A aguardar início do ficheiro P2P...';
+        const remuxIdx = Number.isInteger(tel.remuxAudioIdx) ? tel.remuxAudioIdx : (Number.isInteger(info.remuxAudioIdx) ? info.remuxAudioIdx : null);
+        if (state._explicitAudioReq || (remuxReadyNow && remuxIdx !== null && state.compat.audio !== remuxIdx)) {
+          return '🔊 A alternar faixa de áudio...';
         }
-        return '⏳ A carregar buffer de vídeo...';
+        if (remuxReadyNow) {
+          return '⚡ A ler da cache em disco...';
+        }
+        if (/\b(eac3|ddp5?\.?1?|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(titleHint)) {
+          return '🔊 A converter áudio EAC3/5.1 para AAC...';
+        }
+        return '🔄 A preparar vídeo (remux em tempo real)...';
       }
 
       function setSubCalibBadge(text, tone) {

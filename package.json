@@ -2,7 +2,7 @@
   "name": "macstream",
   "productName": "MacStream",
   "version": "4.0.0",
-  "description": "MacStream Cine & Pro — Edição Otimizada MacBook Air 13 (60 FPS, Cache Isolada Multi-Série, Calibração Inteligente de Legendas por Áudio & Fast Seek)",
+  "description": "MacStream Cine & Pro \u2014 Edi\u00e7\u00e3o Otimizada MacBook Air 13 (60 FPS, Cache Isolada Multi-S\u00e9rie, Calibra\u00e7\u00e3o Inteligente de Legendas por \u00c1udio & Fast Seek)",
   "main": "main.js",
   "scripts": {
     "prestart": "node tests/run.js",
@@ -16,7 +16,8 @@
     "test:suite50": "node tests/suite50.js",
     "test:e2e": "electron tests/e2e.js",
     "dist:dmg": "electron-builder --mac dmg --x64",
-    "test:e2e:pw": "playwright test tests/e2e/all-in-one.spec.js"
+    "test:e2e:pw": "playwright test tests/e2e/all-in-one.spec.js",
+    "qa:real": "node scripts/qa-real.js"
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0",

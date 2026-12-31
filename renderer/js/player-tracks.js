@@ -30,12 +30,17 @@ function applyPreferredAudioTrack(d) {
     const ctx = state.playingContext;
     const defAudio = d.audio && (d.audio.find(a => a.def) || d.audio[0]);
     const needsCompatCodec = defAudio && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(defAudio.codec || '');
-    const curAudioIdx = state.compat && Number.isInteger(state.compat.audio) ? state.compat.audio : 0;
+    const info = state.engineInfo;
+    const curAudioIdx = state.compat && Number.isInteger(state.compat.audio)
+      ? state.compat.audio
+      : (info && info.remuxReady && Number.isInteger(info.remuxAudioIdx) ? info.remuxAudioIdx : 0);
     if (i >= 0 && i !== curAudioIdx && ctx && !ctx.audioPrefTried) {
       ctx.audioPrefTried = true;
-      showToast('Faixa de áudio preferida disponível — a mudar…');
       state.pendingAudio = i;
-      setTimeout(() => switchPlayerEngineMode('compat', pbCur()), 0);
+      const targetIsRemuxMp4 = Boolean(info && info.remuxReady && info.mp4Url && Number.isInteger(info.remuxAudioIdx) && info.remuxAudioIdx === i);
+      showToast(targetIsRemuxMp4 ? '⚡ Faixa de áudio preferida em cache MP4 (0ms)…' : '🔊 A alternar faixa de áudio...');
+      state._explicitAudioReq = !targetIsRemuxMp4;
+      setTimeout(() => switchPlayerEngineMode(targetIsRemuxMp4 ? 'engine' : 'compat', pbCur()), 0);
     } else if (needsCompatCodec && !state.compat && ctx && !ctx.autoCompat && state.activePlayMode === 'engine') {
       setTimeout(() => {
         const v = el.cineVideoPlayer;

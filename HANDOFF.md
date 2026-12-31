@@ -1,3 +1,22 @@
+## MacStream v6.4 — Qualidade Real de Visualização, Dual-Audio MP4 0ms, HUD vs Legendas & `qa:real`
+- **Dual-Audio 100% em Cache sem Re-Remux Infinito (`engine.js`, `engine/torrent-lifecycle.js`, `engine/http-router.js`, `renderer/js/player-engine.js`, `renderer/js/player-tracks.js`, `renderer/js/player-progress.js`, `renderer/js/player.js`):**
+  - Adicionado `selectPreferredRemuxAudio(tracks)` (prefere `eng` sobre dobragens `rus`/etc. e diálogo sobre comentários) em `triggerAutoRemuxIfNeeded`, mapeando `-map 0:v:0 -map 0:a:<idx>?` e persistindo `remuxAudioIdx`, `remuxAudioLang` e `remuxAudioCount` no manifesto.
+  - Propagação consistente de `remuxAudioIdx`/`remuxAudioLang` em `/start` e `/status`, comparação real `audioMatchesRemux()` em `player-engine.js` e `player-tracks.js` (evitando expulsão de `MP4 0ms` para `compat` quando `eng` é a faixa `#1`), e `describePlayerWaitStatus()` corrigido para nunca mostrar *"remux em tempo real"* quando `remuxReady === true`.
+  - Remux diferido automático (`forceReRemux`) para `.remux.mp4` antigos sem `remuxAudioIdx` em dual-audio, sem apagar o ficheiro original nem bloquear a reprodução atual.
+- **HUD Inferior vs Legendas (`renderer/styles/base.css`, `renderer/js/player-progress.js`, `renderer/js/player-engine.js`):**
+  - Substituído `translateY(-72px)` por `translateY(calc(-1 * var(--ms-hud-offset, 140px)))` (e `-18px` com HUD oculto), calculado dinamicamente por `updateHudSubtitleOffset()` com `ResizeObserver` em `#playerBottomHud` e limpeza em `beforeunload`.
+- **Arranque P2P & Downloads Lentos (`engine/torrent-lifecycle.js`, `engine/torrent-helpers.js`, `engine.js`):**
+  - `startTorrent` lança até 2 `altMagnets` após `4.5s` também quando `ready === true && numPeers === 0`, sem nunca matar um primário saudável com `numPeers > 0`, e regista telemetria compacta em `LOG` (`/report`) para arranques `> 2500 ms` ou trocas para `alt`.
+  - `stallTimer` em `engine.js` força `tracker.update()` + `dht.announce()` quando `ready === true && numPeers === 0` (`> 8 s`, cooldown `15 s`); `prioritizeFilePieces` alarga o tail-probe (`512 KB–1 MB`) para `Cues` em `.mkv`.
+- **Sincronização de Legendas (`renderer/js/subtitles.js`, `renderer/js/events-player.js`):**
+  - `resolveCalibrationAudioIdx()` envia a faixa real (`state.compat.audio` / `remuxAudioIdx` / `eng`) para `/vad`, `/silencedetect` e `/whisper-anchor`; feedback honesto em confiança baixa (`⚠ Confiança baixa (0.0s)`) e reset rápido a `0,0s` ao clicar no badge.
+- **Fase 7 — Melhorias Adicionais Confirmadas no Código:**
+  - Corrigido o fecho de token em `pollTelemetry` no hot-swap `compat → MP4 0ms` (`token = switchTok` + sincronização de `state.engineInfo`), evitando timer zombi de 1.5s após a troca para `MP4 0ms`.
+  - Corrigido `applyPreferredAudioTrack` (`player-tracks.js`) e `playerAudioSelect` (`player-progress.js`) para reconhecer `remuxAudioIdx` e regressar a `MP4 0ms` quando a faixa selecionada já está remuxada.
+- **QA Real Read-Only & Testes (`scripts/qa-real.js`, `package.json`, `tests/run.js`, `tests/e2e/suites/player-ui.js`):**
+  - Criado `npm run qa:real` (100% read-only sobre a cache real: integridade, probe `ffmpeg-static`, deteção dual-audio `rus`/`eng`, energia RMS em memória, TTFB Range 206, `silencedetect` e verificação `--ms-hud-offset`).
+  - Adicionados 6 testes comportamentais (`[166]`–`[171]` → `171/171` em `tests/run.js`) incluindo guarda de regressão do hotfix de áudio `07c4c3c` e asserção Playwright E2E de `--ms-hud-offset`.
+
 # HANDOFF — MacStream v6.3 Modularização do Motor, Offline Ponta-a-Ponta, Suite50 Comportamental & Tokens CSS (2026-12-30)
 
 ## Resumo Atual (v6.3 — Pós-`b8b3fbe`)

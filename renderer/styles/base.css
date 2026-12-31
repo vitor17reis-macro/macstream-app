@@ -135,11 +135,11 @@ video::-webkit-media-text-track-display {
   line-height: 1.3;
 }
 video::-webkit-media-text-track-container {
-  transform: translateY(-72px);
+  transform: translateY(calc(-1 * var(--ms-hud-offset, 140px)));
   transition: transform 220ms ease;
 }
 #playerModal.hud-hidden video::-webkit-media-text-track-container {
-  transform: translateY(0);
+  transform: translateY(-18px);
 }
 
 /* Performance Gate: when fullscreen video player is active, pause background DOM painting */

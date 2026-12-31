@@ -1,6 +1,6 @@
 "use strict";
 
-function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash, computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded }) {
+function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash, computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, pushLog = () => {}, altDelayMs = 4500 }) {
   function selectOnlyFile(torrent, file, priority = 0, keepSubIdxs = null) {
     if (!torrent || !file) return;
     const isMulti = Boolean(torrent.files && torrent.files.length > 1);
@@ -80,6 +80,9 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
             progress: 1,
             diskComplete: true,
             remuxReady,
+            remuxAudioIdx: Number.isInteger(cachedEntry.remuxAudioIdx) ? cachedEntry.remuxAudioIdx : null,
+            remuxAudioLang: cachedEntry.remuxAudioLang || null,
+            remuxAudioCount: Number.isInteger(cachedEntry.remuxAudioCount) ? cachedEntry.remuxAudioCount : null,
             videoHash: cachedEntry.videoHash || computeOsdbHashFromDiskFile(cachedEntry.localPath) || null,
             externalSubs: Array.isArray(cachedEntry.externalSubs) ? cachedEntry.externalSubs : [],
             ffmpeg: !!ffmpegPath
@@ -125,7 +128,13 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
 
     let winMagnet = typeof magnet === 'string' ? magnet : '';
     const altMagByHash = new Map();
-    if (!torrent.ready) {
+    const startTs = Date.now();
+    let switchedToAlt = false;
+    const hasAlts = Array.isArray(altMagnets) && altMagnets.length > 0;
+    const cachedAlready = Boolean(hash && getCacheEntry(hash, fileIdx, season, episode, meta.imdbId)?.completed);
+    const waitDelayMs = Math.max(50, Number(meta && meta._altDelayMs) || Number(altDelayMs) || 4500);
+    const needsPeerRace = !torrent.ready || (!cachedAlready && hasAlts && (torrent.numPeers || 0) === 0);
+    if (needsPeerRace) {
       const startedAt = Date.now();
       let altsLaunched = false;
       const altHashes = [];
@@ -146,7 +155,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           }
         };
         const onReady = () => {
-          if (!altsLaunched || primaryTorrent.numPeers > 0) {
+          if ((primaryTorrent.numPeers || 0) > 0 || !hasAlts || cachedAlready) {
             finish(null, primaryTorrent);
           }
         };
@@ -171,10 +180,12 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         const check = setInterval(() => {
           const curPrimary = hash ? findExistingTorrent(c, hash) : primaryTorrent;
           const cachedOk = hash && getCacheEntry(hash, fileIdx, season, episode, meta.imdbId)?.completed;
-          if (curPrimary && curPrimary.ready && (curPrimary.numPeers > 0 || cachedOk || !altsLaunched)) {
+          const primPeers = curPrimary ? (curPrimary.numPeers || 0) : 0;
+          const primSpeed = curPrimary ? (curPrimary.downloadSpeed || 0) : 0;
+          if (curPrimary && curPrimary.ready && (primPeers > 0 || cachedOk || !hasAlts)) {
             return finish(null, curPrimary);
           }
-          if (!altsLaunched && Date.now() - startedAt >= 3500 && (!curPrimary || (!curPrimary.ready && curPrimary.numPeers === 0))) {
+          if (!cachedOk && !altsLaunched && hasAlts && Date.now() - startedAt >= waitDelayMs && (!curPrimary || primPeers === 0 || (!curPrimary.ready && primSpeed < 51200))) {
             altsLaunched = true;
             (altMagnets || []).slice(0, 2).forEach(altMag => {
               const ah = extractInfoHash(altMag);
@@ -195,27 +206,32 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           }
           for (const ah of altHashes) {
             const at = findExistingTorrent(c, ah);
-            if (at && at.ready && at.numPeers > 0) {
+            if (at && at.ready && (at.numPeers || 0) > 0) {
+              const primaryHealthy = Boolean(curPrimary && curPrimary.ready && primPeers > 0);
+              if (primaryHealthy && (at.numPeers || 0) <= primPeers) continue;
               const candFile = pickFile(at, undefined, season, episode);
               if (!candFile) continue;
               if (Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(candFile.path || candFile.name, season, episode)) {
                 continue;
               }
               fileIdx = undefined;
+              switchedToAlt = true;
               if (altMagByHash.has(ah)) winMagnet = altMagByHash.get(ah);
               else winMagnet = `magnet:?xt=urn:btih:${ah}`;
               return finish(null, at);
             }
           }
-          if (curPrimary && curPrimary.ready && (!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)) {
+          if (curPrimary && curPrimary.ready && (primPeers > 0 || (Date.now() - startedAt) >= Math.max(waitDelayMs + 7500, 12000))) {
             return finish(null, curPrimary);
           }
         }, 120);
         const to = setTimeout(() => {
           finish(new Error('Esta fonte não enviou metadados a tempo — a tentar outra fonte.'));
         }, 20000);
-        primaryTorrent.once('ready', onReady);
-        primaryTorrent.once('error', onError);
+        if (typeof primaryTorrent.once === 'function') {
+          primaryTorrent.once('ready', onReady);
+          primaryTorrent.once('error', onError);
+        }
       });
     }
 
@@ -245,6 +261,10 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     prioritizeFilePieces(torrent, file, 0, 16 * 1024 * 1024);
     kickTorrentWires(torrent);
 
+    const elapsedStartMs = Date.now() - startTs;
+    if (switchedToAlt || elapsedStartMs > 2500) {
+      try { pushLog(`[start] hash8=${winHash.slice(0, 8)} ms=${elapsedStartMs} peers=${torrent.numPeers || 0} via=${switchedToAlt ? 'alt' : 'primary'}`); } catch (_) {}
+    }
     const entry = getCacheEntry(winHash, idx, season, episode, meta.imdbId) || {};
     if ((file.progress || 0) >= 0.9) {
       computeFileVideoHash(winHash, idx, 6000).catch(() => {});
@@ -259,6 +279,9 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
       length: file.length,
       progress: +(file.progress || entry.progress || 0).toFixed(4),
       remuxReady: Boolean(entry.remuxReady && entry.remuxMp4Path && fs.existsSync(entry.remuxMp4Path)),
+      remuxAudioIdx: Number.isInteger(entry.remuxAudioIdx) ? entry.remuxAudioIdx : null,
+      remuxAudioLang: entry.remuxAudioLang || null,
+      remuxAudioCount: Number.isInteger(entry.remuxAudioCount) ? entry.remuxAudioCount : null,
       videoHash: videoHashCache[makeCacheKey(winHash, idx)] || entry.videoHash || null,
       externalSubs,
       ffmpeg: !!ffmpegPath

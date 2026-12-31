@@ -45,6 +45,8 @@
         el.playerWatchedPill.classList.toggle('hidden', !(existingProg && existingProg.completed));
 
         el.playerModal.classList.remove('hidden');
+        if (typeof updateHudSubtitleOffset === 'function') updateHudSubtitleOffset(el.playerModal);
+        state._explicitAudioReq = false;
         loadOnlineSubtitles(ctx);
 
         const initialMode = stream && stream.directUrl ? 'direct' : (stream && stream.isWebRtcNative && !window.macstreamApp ? 'webtorrent' : 'auto');
@@ -216,11 +218,21 @@
         }
       }
 
+      function audioMatchesRemux(info, reqAudio) {
+        if (!info || !info.remuxReady || !info.mp4Url) return false;
+        const req = Number.isInteger(reqAudio) ? reqAudio : null;
+        if (req === null) return true;
+        const remuxIdx = Number.isInteger(info.remuxAudioIdx) ? info.remuxAudioIdx : null;
+        return remuxIdx !== null ? req === remuxIdx : req === 0;
+      }
+
       async function switchPlayerEngineMode(mode, resumeSeconds = 0) {
         const ctx = state.playingContext;
         if (!ctx) return;
         const stream = ctx.stream || {};
-        const token = ++state.playToken;
+        let token = ++state.playToken;
+        const requestedAudio = Number.isInteger(state.pendingAudio) ? state.pendingAudio : null;
+        const explicitAudioReq = Boolean(state._explicitAudioReq);
 
         teardownMedia();
         // Durante o reinício da conversão a origem já é a do novo ponto (senão pbCur() = origem antiga + 0 e o progresso guardado "volta atrás")
@@ -242,7 +254,7 @@
           if (token !== state.playToken) return;
         }
         updatePlayModePillsUI(mode);
-        if (mode !== 'compat') { state.compat = null; state.pendingAudio = 0; }
+        if (mode !== 'compat') { state.compat = null; if (!explicitAudioReq && !(requestedAudio > 0)) state.pendingAudio = 0; }
 
         // ---------- MODO 1: LINK DIRETO (Debrid / HTTP) ----------
         if (mode === 'direct') {
@@ -288,22 +300,30 @@
               if (token !== state.playToken) return;
               const mbps = ((d.downloadSpeed || 0) / (1024 * 1024)).toFixed(2);
               const dlMB = ((d.downloaded || 0) / (1024 * 1024)).toFixed(1);
-              state.lastTel = { mbps: parseFloat(mbps), peers: d.numPeers || 0, downloaded: d.downloaded || 0, ready: !!d.ready, remuxReady: !!d.remuxReady, remuxing: !!d.remuxing, mp4Url: d.mp4Url || null, pieceMap: d.pieceMap || [], progress: d.progress || 0, muxStartSec: d.muxStartSec, muxStartResolved: !!d.muxStartResolved };
+              state.lastTel = { mbps: parseFloat(mbps), peers: d.numPeers || 0, downloaded: d.downloaded || 0, ready: !!d.ready, remuxReady: !!d.remuxReady, remuxAudioIdx: Number.isInteger(d.remuxAudioIdx) ? d.remuxAudioIdx : null, remuxAudioLang: d.remuxAudioLang || null, remuxing: !!d.remuxing, mp4Url: d.mp4Url || null, pieceMap: d.pieceMap || [], progress: d.progress || 0, muxStartSec: d.muxStartSec, muxStartResolved: !!d.muxStartResolved };
               // Episódio já tem MP4 pronto em disco mas estamos a converter ao vivo (FFmpeg)? Muda já para o MP4:
               // acaba a conversão em tempo real e os engasgos de "a converter áudio".
               {
                 const vNow = el.cineVideoPlayer;
-                if (token === state.playToken && state.compat && !(state.compat.audio > 0) && d.remuxReady && d.mp4Url && vNow && !vNow.seeking && vNow.readyState >= 2 && !state._mp4SwitchDone) {
+                if (token === state.playToken && state.compat && audioMatchesRemux(d, state.compat.audio) && vNow && !vNow.seeking && vNow.readyState >= 2 && !state._mp4SwitchDone) {
                   state._mp4SwitchDone = true;
                   const switchTok = ++state.playToken;
+                  token = switchTok;
                   const at = typeof pbCur === 'function' ? pbCur() : ((state.compat.offset || 0) + (vNow.currentTime || 0));
                   const wasPaused = vNow.paused;
                   const prevSubCode = state.activeSubCode;
                   const prevSubOffset = state.activeSubOffset;
                   if (typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
+                  if (state.engineInfo) {
+                    state.engineInfo.remuxReady = true;
+                    state.engineInfo.mp4Url = d.mp4Url;
+                    if (Number.isInteger(d.remuxAudioIdx)) state.engineInfo.remuxAudioIdx = d.remuxAudioIdx;
+                    if (d.remuxAudioLang) state.engineInfo.remuxAudioLang = d.remuxAudioLang;
+                  }
                   state.compat = null;
+                  state._explicitAudioReq = false;
                   updatePlayModePillsUI('engine');
-                  el.p2pEngineModeBadge.textContent = '⚡ Cache MP4 (0ms)';
+                  el.p2pEngineModeBadge.textContent = 'MP4 0ms';
                   if (prevSubCode) { state.activeSubCode = prevSubCode; state.activeSubOffset = prevSubOffset; }
                   remountAllSubtitles();
                   state.seekingExact = true;
@@ -396,6 +416,8 @@
             if (!info.remuxReady && state.lastTel && state.lastTel.remuxReady && state.lastTel.mp4Url && E && state.lastTel.mp4Url.includes(`/${info.infoHash}/`)) {
               info.remuxReady = true;
               info.mp4Url = state.lastTel.mp4Url;
+              if (Number.isInteger(state.lastTel.remuxAudioIdx)) info.remuxAudioIdx = state.lastTel.remuxAudioIdx;
+              if (state.lastTel.remuxAudioLang) info.remuxAudioLang = state.lastTel.remuxAudioLang;
             }
           }
           state.engineInfo = info;
@@ -406,7 +428,8 @@
           }
           // Se já existir MP4 otimizado em cache (remuxReady), reproduz direto com seek 0ms; caso contrário usa remux contínuo para MKV/EAC3
           const audioHint = `${info.name || ''} ${(stream && stream.title) || ''} ${(stream && stream.audioTag) || ''}`;
-          const hasReadyMp4 = Boolean(info && info.remuxReady && info.mp4Url && !(state.pendingAudio > 0));
+          const reqAudioForMp4 = explicitAudioReq ? requestedAudio : (requestedAudio > 0 ? requestedAudio : null);
+          const hasReadyMp4 = audioMatchesRemux(info, reqAudioForMp4);
           if (mode === 'engine' && !hasReadyMp4 && info && info.ffmpeg && (/\.(mkv|avi|ts|m2ts)$/i.test(info.name || '') || /\b(eac3|ddp5?\.?1?|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(audioHint))) {
             mode = 'compat';
             updatePlayModePillsUI('compat');
@@ -481,7 +504,7 @@
             const sigTr = typeof getMediaAbortSignal === 'function' ? getMediaAbortSignal() : undefined;
             el.cineVideoPlayer.addEventListener('playing', () => {
               schedulePlaybackTimer(() => {
-                if (token === state.playToken) getTracks(info).then(tr => { if (token === state.playToken) populateAudioSelect(tr, 0); });
+                if (token === state.playToken) getTracks(info).then(tr => { if (token === state.playToken) populateAudioSelect(tr, (hasReadyMp4 && Number.isInteger(info.remuxAudioIdx)) ? info.remuxAudioIdx : 0); });
               }, 3000);
             }, sigTr ? { once: true, signal: sigTr } : { once: true });
           }

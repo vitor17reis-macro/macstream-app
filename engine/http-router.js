@@ -612,6 +612,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
         torrentProgress: t ? t.progress : (entry ? entry.progress : 0),
         downloaded: t ? t.downloaded : (entry && entry.length ? Math.round(entry.length * (entry.progress || 0)) : 0),
         remuxReady,
+        remuxAudioIdx: entry && Number.isInteger(entry.remuxAudioIdx) ? entry.remuxAudioIdx : null,
+        remuxAudioLang: (entry && entry.remuxAudioLang) || null,
         remuxing: Boolean(entry && entry.remuxing),
         mp4Url: remuxReady && entry ? `${SELF}/stream-mp4/${entry.infoHash}/${entry.fileIdx || 0}` : null,
         muxStartSec: (activeMuxStart[makeCacheKey(activeHash, ff && t ? t.files.indexOf(ff) : (entry ? entry.fileIdx : (fi >= 0 ? fi : 0)))] || {}).actual ?? null,

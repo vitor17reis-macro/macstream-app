@@ -147,7 +147,7 @@
             selEntry.map = null;
             state.activeSubOffset = 0;
             mountSubtitleTrack(selEntry, true);
-            setSubCalibBadge(selEntry.fromHashMatch ? '✓ Hash Exato' : (selEntry.isEmbedded ? '✓ Embutida Nativa' : (selEntry.fromTorrentFolder ? '✓ Legenda do Torrent' : '')), 'ok');
+            setSubCalibBadge(selEntry.fromHashMatch ? '✓ Hash Exato · 0.0s' : (selEntry.isEmbedded ? '✓ Embutida Nativa' : (selEntry.fromTorrentFolder ? '✓ Legenda do Torrent' : '')), 'ok');
           }
           if (!String(code).startsWith('custom-')) {
             const resolvedLang = code === 'off' ? 'off' : normSubLang((selEntry && selEntry.lang) || String(code).split('-')[0]);
@@ -207,6 +207,36 @@
         mountSubtitleTrack(entry, true);
         saveSubPref({ offset: entry.offset });
         showPlayerOsd(`Sincronização: ${entry.offset > 0 ? '+' : ''}${entry.offset.toFixed(1)} s`);
+      }
+
+      function resetSubtitleOffset() {
+        const code = el.subtitleTrackSelect.value;
+        const entry = state.subtitleTracks.find(t => t.code === code);
+        if (!entry) { showPlayerOsd('💬 Escolhe primeiro uma legenda'); return; }
+        entry.offset = 0;
+        entry.scale = 1;
+        entry.map = null;
+        state.activeSubCode = code;
+        state.activeSubOffset = 0;
+        state.activeSubManual = true;
+        mountSubtitleTrack(entry, true);
+        setSubCalibBadge('✓ Reset · 0.0s', 'ok');
+        showPlayerOsd('Sincronização reposta: 0,0 s');
+      }
+
+      function resolveCalibrationAudioIdx(ctx, tracks) {
+        if (state.compat && Number.isInteger(state.compat.audio)) return state.compat.audio;
+        const info = state.engineInfo;
+        if (info && info.remuxReady && Number.isInteger(info.remuxAudioIdx)) return info.remuxAudioIdx;
+        const tr = tracks || (info && state.tracks && state.tracks[`${info.infoHash}:${info.fileIdx}`]) || null;
+        const audioList = tr && Array.isArray(tr.audio) ? tr.audio : [];
+        if (audioList.length > 0) {
+          const isCommentary = (a) => /\b(commentary|coment[aá]rio|audio\s*description|descriptive|narration|director|cast|sdh|blind)\b/i.test(String((a && a.title) || ''));
+          const engIdx = audioList.findIndex(a => /^(eng|en|english)$/i.test(String((a && a.lang) || '').trim()) && !isCommentary(a));
+          if (engIdx >= 0) return Number.isInteger(audioList[engIdx].n) ? audioList[engIdx].n : engIdx;
+        }
+        if (Number.isInteger(state.pendingAudio) && state.pendingAudio >= 0) return state.pendingAudio;
+        return 0;
       }
 
       function loadCustomSubtitleFile(file) {
@@ -395,7 +425,8 @@
           }
 
           // CAMADA 1 (Silero VAD ONNX -> fallback automático FFmpeg silencedetect): extrai voz 1 única vez!
-          const audioIdx = (state.compat && state.compat.audio) || state.pendingAudio || 0;
+          const cachedTr = (state.tracks && info) ? state.tracks[`${info.infoHash}:${info.fileIdx}`] : null;
+          const audioIdx = resolveCalibrationAudioIdx(state.playingContext, cachedTr);
           let usedEngine = 'Áudio';
           const probeWindow = async (s) => {
             try {
@@ -476,8 +507,10 @@
                 }
               }
             } catch (e) {}
-            setSubCalibBadge('⚠ Legenda incompatível', 'warn');
-            if (!autoRun) showPlayerOsd('⚠ Sem correspondência fiável com o áudio — tenta outra legenda no menu ou G / H (±0,5s)');
+            entry.offset = 0;
+            state.activeSubOffset = 0;
+            setSubCalibBadge('⚠ Confiança baixa (0.0s)', 'warn');
+            if (!autoRun) showPlayerOsd('⚠ Confiança baixa (mantido 0,0s) — tenta outra legenda ou G / H (±0,5s)');
             return;
           }
 

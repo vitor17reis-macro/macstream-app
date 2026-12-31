@@ -874,6 +874,20 @@
         showPlayerOsd('⤢ Imagem: ' + FIT_NAMES[m]);
       }
 
+      function updateHudSubtitleOffset(modalEl, hudEl) {
+        const modal = modalEl || (el && el.playerModal) || document.getElementById('playerModal');
+        const hud = hudEl || document.getElementById('playerBottomHud');
+        if (!modal || !modal.style) return 140;
+        const h = hud && typeof hud.offsetHeight === 'number' ? hud.offsetHeight : 0;
+        const offsetPx = h > 0 ? Math.max(120, Math.ceil(h + 18)) : 140;
+        const val = `${offsetPx}px`;
+        if (modal._lastHudOffset !== val) {
+          modal._lastHudOffset = val;
+          modal.style.setProperty('--ms-hud-offset', val);
+        }
+        return offsetPx;
+      }
+
       function initPlayerExtras() {
         document.body.classList.toggle('is-app', Boolean(window.macstreamApp));
         el.cineVideoPlayer.addEventListener('loadedmetadata', applyVideoFit);
@@ -909,10 +923,13 @@
         applyVideoFit();
         // --- Áudio ---
         document.getElementById('playerAudioSelect').addEventListener('change', (ev) => {
-          state.pendingAudio = parseInt(ev.target.value, 10) || 0;
-          try { const tr = state.tracks && state.engineInfo && state.tracks[state.engineInfo.infoHash + ':' + state.engineInfo.fileIdx]; const a = tr && tr.audio && tr.audio[state.pendingAudio]; if (a && a.lang) saveSubPref({ audioLang: a.lang }); } catch (e) {}
-          showToast('A mudar a faixa de áudio…');
-          switchPlayerEngineMode('compat', pbCur());
+          const selIdx = parseInt(ev.target.value, 10) || 0;
+          state.pendingAudio = selIdx;
+          try { const tr = state.tracks && state.engineInfo && state.tracks[state.engineInfo.infoHash + ':' + state.engineInfo.fileIdx]; const a = tr && tr.audio && tr.audio[selIdx]; if (a && a.lang) saveSubPref({ audioLang: a.lang }); } catch (e) {}
+          const matchesMp4 = typeof audioMatchesRemux === 'function' && audioMatchesRemux(state.engineInfo, selIdx);
+          state._explicitAudioReq = !matchesMp4;
+          showToast(matchesMp4 ? '⚡ A voltar ao MP4 em cache (0ms)…' : '🔊 A alternar faixa de áudio...');
+          switchPlayerEngineMode(matchesMp4 ? 'engine' : 'compat', pbCur());
         });
         el.cineVideoPlayer.addEventListener('playing', () => {
           const v = el.cineVideoPlayer, ctx = state.playingContext;
@@ -1116,10 +1133,26 @@
         v.textTracks.addEventListener('change', () => enforceSubtitleSelection());
         v.addEventListener('loadedmetadata', () => enforceSubtitleSelection());
 
-        // Barras escondem-se sozinhas durante a reprodução
+        // Barras escondem-se sozinhas durante a reprodução + offset dinâmico para as legendas nunca colidirem com #playerBottomHud
+        const bottomHud = document.getElementById('playerBottomHud');
+        const syncHudOffset = () => updateHudSubtitleOffset(modal, bottomHud);
+        syncHudOffset();
+        let hudResizeObs = null;
+        if (bottomHud && typeof ResizeObserver === 'function') {
+          try {
+            hudResizeObs = new ResizeObserver(syncHudOffset);
+            hudResizeObs.observe(bottomHud);
+          } catch (_) {}
+        }
+        window.addEventListener('resize', syncHudOffset);
+        window.addEventListener('beforeunload', () => {
+          if (hudResizeObs) { try { hudResizeObs.disconnect(); } catch (_) {} hudResizeObs = null; }
+          window.removeEventListener('resize', syncHudOffset);
+        });
         let hudT;
         const showHud = () => {
           modal.classList.remove('hud-hidden');
+          syncHudOffset();
           clearTimeout(hudT);
           hudT = setTimeout(() => {
             const panelOpen = !document.getElementById('playerEpisodesPanel').classList.contains('hidden');

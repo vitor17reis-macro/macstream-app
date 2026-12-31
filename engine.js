@@ -231,13 +231,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       const [k, item] = next.value;
       deferredRemuxQueue.delete(k);
       const entry = cacheManifest.items[k];
-      const valid = Boolean(entry && entry.completed === true && !entry.remuxReady && item && item.localPath && fs.existsSync(item.localPath));
+      const valid = Boolean(entry && entry.completed === true && (!entry.remuxReady || item.forceReRemux) && item && item.localPath && fs.existsSync(item.localPath));
       if (!valid) continue;
       if (deferredRemuxQueue.size === 0 && deferredRemuxTimer) {
         clearInterval(deferredRemuxTimer);
         deferredRemuxTimer = null;
       }
-      try { triggerAutoRemuxIfNeeded(item.h, item.fIdx, item.localPath, item.fileName); } catch (e) {
+      try { triggerAutoRemuxIfNeeded(item.h, item.fIdx, item.localPath, item.fileName, item.forceReRemux ? { forceReRemux: true } : undefined); } catch (e) {
         console.warn('[remux] erro ao retomar remux diferido:', e && e.message ? e.message : e);
       }
       return { triggered: k };
@@ -255,8 +255,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     }
     deferredRemuxQueue.clear();
   }
-  function scheduleDeferredRemux(key, h, fIdx, localPath, fileName) {
-    deferredRemuxQueue.set(key, { h, fIdx, localPath, fileName });
+  function scheduleDeferredRemux(key, h, fIdx, localPath, fileName, opts = null) {
+    deferredRemuxQueue.set(key, { h, fIdx, localPath, fileName, forceReRemux: Boolean(opts && opts.forceReRemux) });
     if (deferredRemuxTimer) return;
     deferredRemuxTimer = setInterval(() => { drainDeferredRemuxOnce(); }, 15000);
     if (typeof deferredRemuxTimer.unref === 'function') deferredRemuxTimer.unref();
@@ -502,16 +502,41 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const key = makeCacheKey(h, fIdx);
     const mp4Path = getRemuxMp4Path(h, fIdx);
     const entry = getCacheEntry(h, fIdx) || {};
-    if (fs.existsSync(mp4Path)) {
-      try {
-        if (fs.statSync(mp4Path).size > 64 * 1024) {
-          entry.remuxMp4Path = mp4Path;
-          entry.remuxReady = true;
-          entry.remuxing = false;
+    const remuxOpts = arguments[4] || {};
+    const cachedTracks = getBoundedRecord(tracksCache, key);
+    const mp4ExistsValid = (() => {
+      if (!fs.existsSync(mp4Path)) return false;
+      try { return fs.statSync(mp4Path).size > 64 * 1024; }
+      catch (e) { console.warn('[remux] erro ao verificar faixas mp4:', e && e.message ? e.message : e); return false; }
+    })();
+
+    if (mp4ExistsValid && !remuxOpts.forceReRemux) {
+      entry.remuxMp4Path = mp4Path;
+      entry.remuxReady = true;
+      if (cachedTracks && Array.isArray(cachedTracks.audio) && cachedTracks.audio.length > 0) {
+        const prefCheck = selectPreferredRemuxAudio(cachedTracks);
+        if (prefCheck.count > 1 && !entry.remuxing && !remuxProcs.has(key) && (!Number.isInteger(entry.remuxAudioIdx) || entry.remuxAudioIdx !== prefCheck.audioIdx)) {
           saveCacheManifest();
+          scheduleDeferredRemux(key, h, fIdx, localPath, fileName, { forceReRemux: true });
           return;
         }
-      } catch (e) { console.warn('[remux] erro ao verificar faixas mp4:', e && e.message ? e.message : e); }
+        if (!Number.isInteger(entry.remuxAudioIdx)) {
+          entry.remuxAudioIdx = prefCheck.audioIdx;
+          entry.remuxAudioLang = prefCheck.lang || '';
+          entry.remuxAudioCount = prefCheck.count;
+        }
+      } else if (!cachedTracks && /\.(mkv)$/i.test(fileName || localPath) && !remuxOpts.probed && !entry.remuxing && !Number.isInteger(entry.remuxAudioIdx)) {
+        entry.remuxing = false;
+        saveCacheManifest();
+        probeTracks(h, fIdx).then((tr) => {
+          if (!tracksCache[key]) setBoundedRecord(tracksCache, key, tr || { ok: false, audio: [] }, 60);
+          triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName, { ...remuxOpts, probed: true });
+        }).catch(() => {});
+        return;
+      }
+      entry.remuxing = false;
+      saveCacheManifest();
+      return;
     }
     // Não compete por CPU/I/O com o episódio que está a ser reproduzido agora (só remuxa preload quando o primário já terminou)
     const primEntryForRemux = cacheManifest.primaryKey ? cacheManifest.items[cacheManifest.primaryKey] : null;
@@ -519,20 +544,22 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (cacheManifest.primaryKey && key !== cacheManifest.primaryKey && primaryStillDownloading) return;
     if (!cacheManifest.primaryKey && cacheManifest.primaryHash && h !== cacheManifest.primaryHash) return;
     if (remuxProcs.has(key)) return;
-    const cachedTracks = getBoundedRecord(tracksCache, key);
     const nameHasIncompatAudio = /\b(eac3|ddp|dd\+|ac-?3|dts|truehd|atmos)\b/i.test(fileName || localPath || '');
-    const defAudio = cachedTracks && cachedTracks.audio && (cachedTracks.audio.find(a => a.def) || cachedTracks.audio[0]);
-    const hasIncompatAudio = defAudio && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(defAudio.codec || '');
-    if (/\.(mp4|m4v|mkv)$/i.test(fileName || localPath) && !cachedTracks && !nameHasIncompatAudio) {
+    if (/\.(mp4|m4v|mkv)$/i.test(fileName || localPath) && !cachedTracks && !remuxOpts.probed) {
       probeTracks(h, fIdx).then((tr) => {
         if (!tracksCache[key]) setBoundedRecord(tracksCache, key, tr || { ok: false, audio: [] }, 60);
-        triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName);
+        triggerAutoRemuxIfNeeded(h, fIdx, localPath, fileName, { ...remuxOpts, probed: true });
       }).catch(() => {});
       return;
     }
-    if (/\.(mp4|m4v)$/i.test(fileName || localPath) && !hasIncompatAudio && !nameHasIncompatAudio) {
+    const preferredAudio = selectPreferredRemuxAudio(cachedTracks);
+    const hasIncompatAudio = Boolean(preferredAudio.codec && /^(eac3|ac3|dts|truehd|mlp|pcm_s24le)$/i.test(preferredAudio.codec));
+    if (/\.(mp4|m4v)$/i.test(fileName || localPath) && !hasIncompatAudio && !nameHasIncompatAudio && preferredAudio.count <= 1) {
       entry.remuxMp4Path = localPath;
       entry.remuxReady = true;
+      entry.remuxAudioIdx = preferredAudio.audioIdx;
+      entry.remuxAudioLang = preferredAudio.lang || '';
+      entry.remuxAudioCount = preferredAudio.count || 1;
       entry.remuxing = false;
       saveCacheManifest();
       return;
@@ -543,28 +570,28 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const tmpPath = mp4Path + '.tmp';
     try { fs.rmSync(tmpPath, { force: true }); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[remux] falha ao limpar tmp:', e.message || e); }
 
-    const remuxOpts = arguments[4] || {};
     const liveFfmpegActive = hasActiveLiveFfmpeg();
     if (liveFfmpegActive && !remuxOpts.ignoreLiveDefer) {
       entry.remuxing = false;
       saveCacheManifest();
-      scheduleDeferredRemux(key, h, fIdx, localPath, fileName);
+      scheduleDeferredRemux(key, h, fIdx, localPath, fileName, remuxOpts.forceReRemux ? { forceReRemux: true } : null);
       return;
     }
     const playbackActive = liveFfmpegActive || introProcs.size > 0 || envelopeProcs.size > 0;
     const isHevc = (cachedTracks && /hevc|h265/i.test(cachedTracks.video || '')) || /x265|hevc|h\.?265/i.test(fileName || '');
+    const mapAudioIdx = Number.isInteger(preferredAudio.audioIdx) && preferredAudio.audioIdx >= 0 ? preferredAudio.audioIdx : 0;
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
       '-threads', batteryMode ? (playbackActive ? '1' : '2') : (playbackActive ? '2' : '0'),
       '-fflags', '+genpts+discardcorrupt',
       '-i', localPath,
-      '-map', '0:v:0', '-map', '0:a:0?',
+      '-map', '0:v:0', '-map', `0:a:${mapAudioIdx}?`,
       '-c:v', 'copy'
     ];
     if (isHevc) args.push('-tag:v', 'hvc1');
-    const canCopyAudio = Boolean(defAudio && /^(aac|mp3|mp4a)$/i.test(defAudio.codec || '') && !nameHasIncompatAudio);
+    const canCopyAudio = Boolean(preferredAudio.codec && /^(aac|mp3|mp4a)$/i.test(preferredAudio.codec) && !(preferredAudio.count <= 1 && nameHasIncompatAudio));
     args.push('-avoid_negative_ts', 'make_zero', '-max_muxing_queue_size', '1024');
-    const aacEnc = canCopyAudio ? 'copy' : resolveAacEncoder(Boolean(arguments[4] && arguments[4].forceSoftwareAac));
+    const aacEnc = canCopyAudio ? 'copy' : resolveAacEncoder(Boolean(remuxOpts && remuxOpts.forceSoftwareAac));
     if (canCopyAudio) {
       args.push('-c:a', 'copy');
     } else {
@@ -590,6 +617,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           if (curEntry) {
             curEntry.remuxMp4Path = mp4Path;
             curEntry.remuxReady = true;
+            curEntry.remuxAudioIdx = mapAudioIdx;
+            curEntry.remuxAudioLang = preferredAudio.lang || '';
+            curEntry.remuxAudioCount = preferredAudio.count || 1;
             curEntry.remuxing = false;
             saveCacheManifest();
           }
@@ -633,7 +663,16 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             if (t) t._msStallSince = 0;
             continue;
           }
-          if ((t.numPeers || 0) > 0 && (t.downloadSpeed || 0) < 1024) {
+          if ((t.numPeers || 0) === 0) {
+            t._msStallSince = 0;
+            if (!t._msZeroPeerSince) t._msZeroPeerSince = now;
+            if (now - t._msZeroPeerSince >= 8000 && (!t._msLastZeroKick || now - t._msLastZeroKick >= 15000)) {
+              t._msLastZeroKick = now;
+              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (_) {}
+              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (_) {}
+            }
+          } else if ((t.downloadSpeed || 0) < 1024) {
+            t._msZeroPeerSince = 0;
             if (!t._msStallSince) t._msStallSince = now;
             if (now - t._msStallSince >= 12000 && (!t._msLastStallKick || now - t._msLastStallKick >= 20000)) {
               t._msLastStallKick = now;
@@ -643,6 +682,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             }
           } else {
             t._msStallSince = 0;
+            t._msZeroPeerSince = 0;
           }
         }
       }, 6000);
@@ -1194,7 +1234,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
   const videoHashCache = {};
   let releasePreloadThrottleRef = null;
-  const { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded });
+  const { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, pushLog: (msg) => { LOG.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg || '').slice(0, 300)); if (LOG.length > 200) LOG.shift(); } });
   releasePreloadThrottleRef = releasePreloadThrottleIfPrimaryDone;
   function findFile(hash, idx) {
     const h = String(hash || '').toLowerCase();
@@ -1387,4 +1427,32 @@ function shouldFallbackFromAacAt(code, aacEnc, errTail) {
   return /\b(aac_at|audiotoolbox|encoder|unknown encoder|error initializing output stream|cannot open|failed to open|audio encoder|avcodec_open2)\b/i.test(txt);
 }
 
-module.exports = { startEngine, shouldFallbackFromAacAt, parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr };
+function selectPreferredRemuxAudio(tracks) {
+  const list = Array.isArray(tracks) ? tracks : (tracks && Array.isArray(tracks.audio) ? tracks.audio : []);
+  if (!list.length) return { audioIdx: 0, lang: '', codec: '', title: '', count: 0 };
+  const isCommentaryOrAd = (a) => /\b(commentary|coment[aá]rio|audio\s*description|descriptive|narration|director|cast|sdh|blind)\b/i.test(String((a && a.title) || ''));
+  const isDubLang = (lang, title) => /^(rus|ru|ukr|uk|spa|es|fre|fra|fr|ger|deu|de|ita|it|hin|hi|ara|ar|kor|ko|jpn|ja|pol|pl|tur|tr|por|pt|pob|pb|dub)$/i.test(lang)
+    || /\b(dub|dubbed|rus|russian|mvo|avo|dvo|lostfilm|kubik|hdrezka|newstudio)\b/i.test(title);
+  const scored = list.map((a, pos) => {
+    const audioIdx = Number.isInteger(a && a.n) ? a.n : pos;
+    const lang = String((a && a.lang) || '').toLowerCase().trim();
+    const title = String((a && a.title) || '');
+    const codec = String((a && a.codec) || '').toLowerCase().trim();
+    const commentary = isCommentaryOrAd(a);
+    const dub = isDubLang(lang, title);
+    const isEng = (/^(eng|en|english)$/i.test(lang) || (!lang && /\b(english|ingl[eê]s|original)\b/i.test(title))) && !dub;
+    let score = 0;
+    if (isEng && !commentary) score += 1000;
+    else if (isEng) score += 100;
+    else if (!dub && !commentary) score += 200;
+    if (commentary) score -= 500;
+    if (a && a.def === true) score += 50;
+    if (/^(aac|mp3|mp4a)$/i.test(codec)) score += 10;
+    return { audioIdx, lang, codec, title, score };
+  });
+  scored.sort((a, b) => (b.score - a.score) || (a.audioIdx - b.audioIdx));
+  const best = scored[0];
+  return { audioIdx: best.audioIdx, lang: best.lang, codec: best.codec, title: best.title, count: list.length };
+}
+
+module.exports = { startEngine, shouldFallbackFromAacAt, selectPreferredRemuxAudio, parseEpisodeCodesFromText, fileHasConflictingEpisode, fileMatchesEpisode, computeOsdbHashFromBuffers, computeOsdbHashFromDiskFile, parseSilencedetectToSpeech, detectIntroFromSilenceLog, parseTracksFromStderr };

@@ -51,6 +51,20 @@ async function runPlayerUiSuite({ page, fixture, assertNoRuntimeErrors }) {
   const playerModal = page.locator('#playerModal');
   await expect(playerModal).toBeVisible();
 
+  // 0. Verificar que --ms-hud-offset >= 120px e superior à altura de #playerBottomHud (legendas sem sobreposição)
+  const hudCheck = await page.evaluate(() => {
+    if (typeof updateHudSubtitleOffset === 'function') updateHudSubtitleOffset(el.playerModal);
+    const raw = getComputedStyle(el.playerModal).getPropertyValue('--ms-hud-offset').trim();
+    const offsetPx = parseFloat(raw) || 0;
+    const hud = document.getElementById('playerBottomHud');
+    const hudH = hud ? hud.offsetHeight : 0;
+    return { raw, offsetPx, hudH };
+  });
+  expect(hudCheck.offsetPx).toBeGreaterThanOrEqual(120);
+  if (hudCheck.hudH > 0) {
+    expect(hudCheck.offsetPx).toBeGreaterThan(hudCheck.hudH);
+  }
+
   // 1. Mute / Unmute
   const muteBtn = page.locator('#playerMuteBtn');
   await expect(muteBtn).toBeVisible();

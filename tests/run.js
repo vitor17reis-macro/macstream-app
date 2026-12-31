@@ -1394,7 +1394,7 @@ function get(port, p, headers) {
     assert.ok(cacheJs.includes('/pause?hash=${entry.infoHash}&pauseSwarm=1'), 'Botão de pausa da cache deve pausar apenas o hash do episódio');
     assert.ok(engSrc.includes('if (Array.isArray(torrent._critical)) torrent._critical.fill(false);'), 'prioritizeFilePieces deve limpar _critical anterior');
     assert.ok(engSrc.includes('const effectiveWindow = Math.max(512 * 1024, Number(windowBytes)'), 'prioritizeFilePieces deve respeitar windowBytes pedido');
-    assert.ok(lcSrc.includes('(!altsLaunched || curPrimary.numPeers > 0 || (Date.now() - startedAt) >= 12000)'), 'Corrida altMagnets não pode matar alternativas quando curPrimary tem 0 peers');
+    assert.ok(lcSrc.includes('primPeers > 0 || (Date.now() - startedAt) >= Math.max(waitDelayMs + 7500, 12000)'), 'Corrida altMagnets não pode matar alternativas quando curPrimary tem 0 peers');
     assert.ok(lcSrc.includes('uploads: 8, storeCacheSlots: 2'), 'torrent-lifecycle deve usar uploads: 8 e storeCacheSlots: 2 uniformes');
     assert.ok(streamsJs.includes('if (injectOk) _injectedHashes.add(h);'), '_injectedHashes só deve registar após /inject confirmar ok');
     assert.ok(engSrc.includes("args.push('-c:a', 'copy');"), 'Auto-remux deve usar -c:a copy quando o áudio já é AAC/MP3 compatível');
@@ -5675,8 +5675,12 @@ return fetchStreamsFor;`
 
     th.prioritizeFilePieces(torrent, file, 0, 512 * 1024);
     assert.strictEqual(torrent._critical.every(v => v === false), true, 'prioritizeFilePieces deve limpar todos os _critical antigos');
-    assert.strictEqual(criticalCalls.length, 1, 'Deve emitir uma janela crítica para MKV');
+    assert.strictEqual(criticalCalls.length, 2, 'Deve emitir janela de cabeça + tail-probe Cues para MKV no arranque (byteOffset=0)');
     assert.deepStrictEqual(criticalCalls[0], [10, 11], 'windowBytes=512KB com pieceLength=256KB deve marcar apenas 2 peças a partir de firstMissing=10');
+    assert.deepStrictEqual(criticalCalls[1], [196, 199], 'Tail-probe de 1 MB para Cues MKV deve marcar as últimas 4 peças');
+    criticalCalls.length = 0;
+    th.prioritizeFilePieces(torrent, file, 10 * 1024 * 1024, 512 * 1024);
+    assert.strictEqual(criticalCalls.length, 1, 'Em seek (byteOffset > 0) deve emitir apenas a janela do cursor sem tail-probe');
   });
 
   await test('[163] playIptvChannelById / loadIptvStreamOnVideo em modo offline não iniciam escalada nem reconexão e mostram aviso claro', async () => {
@@ -5778,6 +5782,379 @@ return loadIptvStreamOnVideo;`
     const htmlHexes = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8').match(hexRe) || [];
     const nonBlack = htmlHexes.filter(h => h.toLowerCase() !== '#000' && h.toLowerCase() !== '#000000');
     assert.deepStrictEqual(nonBlack, [], `renderer/index.html deve conter apenas #000/#000000 como hex literal (encontrados: ${nonBlack.join(', ')})`);
+  });
+
+
+  await test('[166] Dual-audio 100% em cache (remuxReady: true, remuxAudioIdx: 1) usa MP4 0ms e NÃO cai em compat com pendingAudio=1', async () => {
+    const vm = require('vm');
+    const peCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-engine.js'), 'utf8');
+    const plCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
+    const attachedUrls = [];
+    const modePills = [];
+    const mkEl = () => ({
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      textContent: '', className: '', style: {}, src: '', readyState: 3, paused: false, currentTime: 0,
+      addEventListener() {}, removeAttribute() {}, load() {}, play: async () => {}, pause() {},
+      querySelectorAll: () => []
+    });
+    const videoEl = mkEl();
+    Object.defineProperty(videoEl, 'src', {
+      get() { return this._src || ''; },
+      set(v) { this._src = v; attachedUrls.push(v); }
+    });
+    const el = {
+      cineVideoPlayer: videoEl,
+      playerLoadingOverlay: mkEl(),
+      localEngineMissingCard: mkEl(),
+      p2pDownSpeed: mkEl(),
+      p2pPeersCount: mkEl(),
+      p2pBufferPct: mkEl(),
+      p2pStatusDot: mkEl(),
+      playerLoadingText: mkEl(),
+      playerLoadingSub: mkEl(),
+      p2pEngineModeBadge: mkEl(),
+      playerStreamSubtitle: mkEl(),
+      ecoHudLabel: mkEl(),
+      playerDurationTime: mkEl(),
+      playerModal: mkEl(),
+      subtitleTrackSelect: mkEl(),
+      upNextEpisodeCard: mkEl()
+    };
+    const state = {
+      playToken: 0,
+      pendingAudio: 1,
+      _explicitAudioReq: true,
+      compat: null,
+      activePlayMode: 'engine',
+      lastTel: { remuxReady: true, remuxAudioIdx: 1 },
+      engineInfo: null,
+      subtitleUrls: [],
+      subtitleTracks: [],
+      playingContext: {
+        item: { imdbId: 'tt0386676', type: 'series', title: 'The Office' },
+        season: 6, episode: 7,
+        stream: { infoHash: '1111111111111111111111111111111111111111', fileIdx: 0, magnetUri: 'magnet:?xt=urn:btih:1111111111111111111111111111111111111111', title: 'Rus.Eng.MKV', fromCache: true }
+      }
+    };
+    const ctxObj = {
+      console, setTimeout, clearTimeout, setInterval, clearInterval, URL, URLSearchParams, AbortController,
+      window: { macstreamApp: { engineUrl: 'http://127.0.0.1:45555/tok123' } },
+      document: { hidden: false, getElementById: () => null, querySelectorAll: () => [] },
+      localStorage: { getItem: () => null, setItem() {} },
+      fetch: async (u) => {
+        if (String(u).includes('/start')) {
+          return {
+            ok: true, status: 200,
+            text: async () => JSON.stringify({
+              ok: true,
+              infoHash: '1111111111111111111111111111111111111111',
+              fileIdx: 0,
+              name: 'The.Office.US.S06E07.1080p.AMZN.WEB-DL.Rus.Eng_TeamHD.mkv',
+              length: 900000000,
+              progress: 1,
+              diskComplete: true,
+              remuxReady: true,
+              remuxAudioIdx: 1,
+              remuxAudioLang: 'eng',
+              mp4Url: 'http://127.0.0.1:45555/tok123/stream-mp4/1111111111111111111111111111111111111111/0',
+              ffmpeg: true
+            })
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+      el, state,
+      updatePlayModePillsUI: (m) => { modePills.push(m); state.activePlayMode = m; },
+      findCacheEntryForItem: () => ({ completed: true }),
+      fetchAndInjectBrowserTorrent: async () => false,
+      getValidAltStreams: () => [],
+      loadOnlineSubtitles: () => {},
+      reapplyActiveSubtitle: () => {},
+      remountAllSubtitles: () => {},
+      probeAutoSkipIntro: () => {},
+      getTracks: async () => null,
+      populateAudioSelect: () => {},
+      renderPlayerCacheMapBar: () => {},
+      showToast: () => {},
+      showPlayerOsd: () => {},
+      formatTime: (s) => String(s),
+      pbCur: () => 0,
+      pbDur: () => 1300
+    };
+    vm.createContext(ctxObj);
+    vm.runInContext(plCode + '\n' + peCode, ctxObj);
+    await ctxObj.switchPlayerEngineMode('engine', 0);
+    clearInterval(state.telemetryTimer);
+    assert.strictEqual(state.compat, null, 'Não deve cair em modo compat quando remuxAudioIdx===pendingAudio');
+    assert.strictEqual(el.p2pEngineModeBadge.textContent, 'MP4 0ms', 'Deve abrir em MP4 0ms');
+    assert.ok(attachedUrls.some(u => u.includes('/stream-mp4/')), 'Deve ligar /stream-mp4/ e não /transcode/');
+    assert.ok(!attachedUrls.some(u => u.includes('/transcode/')), 'Nunca deve chamar /transcode/ neste caso');
+    const waitMsg = ctxObj.describePlayerWaitStatus();
+    assert.strictEqual(waitMsg, '⚡ A ler da cache em disco...', 'describePlayerWaitStatus não pode mostrar remux em tempo real quando remuxReady=true');
+    assert.ok(!waitMsg.includes('remux em tempo real'), 'Mensagem de espera nunca pode referir remux em tempo real');
+  });
+
+  await test('[167] updateHudSubtitleOffset mede #playerBottomHud.offsetHeight e atualiza --ms-hud-offset >= 120px sem escritas redundantes', async () => {
+    const vm = require('vm');
+    const ppCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const m = ppCode.match(/function updateHudSubtitleOffset\([\s\S]*?\n      \}/);
+    assert.ok(m, 'updateHudSubtitleOffset deve existir em renderer/js/player-progress.js');
+    let setCount = 0;
+    const props = {};
+    const modal = {
+      style: {
+        setProperty(k, v) { setCount++; props[k] = v; }
+      }
+    };
+    const ctxObj = { el: { playerModal: modal }, document: { getElementById: () => null } };
+    vm.createContext(ctxObj);
+    vm.runInContext(m[0], ctxObj);
+
+    const p1 = ctxObj.updateHudSubtitleOffset(modal, { offsetHeight: 132 });
+    assert.strictEqual(p1, 150, '132 + 18 deve dar 150px');
+    assert.strictEqual(props['--ms-hud-offset'], '150px');
+    assert.strictEqual(setCount, 1);
+
+    // Mesma altura -> zero escrita redundante
+    const p2 = ctxObj.updateHudSubtitleOffset(modal, { offsetHeight: 132 });
+    assert.strictEqual(p2, 150);
+    assert.strictEqual(setCount, 1, 'Não deve reescrever --ms-hud-offset quando o valor não muda');
+
+    // Altura pequena -> piso mínimo de 120px
+    const p3 = ctxObj.updateHudSubtitleOffset(modal, { offsetHeight: 80 });
+    assert.strictEqual(p3, 120, 'Piso mínimo deve ser 120px');
+    assert.strictEqual(props['--ms-hud-offset'], '120px');
+    assert.strictEqual(setCount, 2);
+
+    // Fallback quando offsetHeight === 0 -> 140px
+    const p4 = ctxObj.updateHudSubtitleOffset(modal, { offsetHeight: 0 });
+    assert.strictEqual(p4, 140, 'Fallback para offsetHeight=0 deve ser 140px');
+    assert.strictEqual(props['--ms-hud-offset'], '140px');
+  });
+
+  await test('[168] Regressão hotfix áudio 07c4c3c: MacStreamPlayerAudio.init recusa vídeo cross-origin sem crossOrigin e attachMediaSource aplica crossOrigin só ao motor local', async () => {
+    const vm = require('vm');
+    const paCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-audio.js'), 'utf8');
+    let createMediaCalls = 0;
+    class FakeAudioCtx {
+      constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+      createMediaElementSource() { createMediaCalls++; return { connect() {} }; }
+      createDynamicsCompressor() {
+        const p = { setTargetAtTime() {} };
+        return { threshold: p, knee: p, ratio: p, attack: p, release: p, connect() {} };
+      }
+      createGain() { return { gain: { setTargetAtTime() {} }, connect() {} }; }
+      resume() { return Promise.resolve(); }
+    }
+    const win = { AudioContext: FakeAudioCtx, location: { origin: 'file://' } };
+    const ctxObj = {
+      window: win,
+      URL,
+      localStorage: { getItem: () => null, setItem() {} },
+      document: { getElementById: () => null }
+    };
+    vm.createContext(ctxObj);
+    vm.runInContext(paCode, ctxObj);
+
+    // Cross-origin SEM crossOrigin -> DEVE recusar sem chamar createMediaElementSource!
+    const badVideo = { currentSrc: 'https://cdn.example.com/movie.mp4', crossOrigin: '', getAttribute: () => 'https://cdn.example.com/movie.mp4', addEventListener() {} };
+    assert.strictEqual(win.MacStreamPlayerAudio.init(badVideo), false, 'Deve recusar vídeo cross-origin sem crossOrigin');
+    assert.strictEqual(createMediaCalls, 0, 'Nunca pode chamar createMediaElementSource em vídeo cross-origin sem crossOrigin');
+
+    // Cross-origin COM crossOrigin='anonymous' -> DEVE permitir
+    const goodVideo = { currentSrc: 'http://127.0.0.1:45555/tok/stream-mp4/abc/0', crossOrigin: 'anonymous', getAttribute: () => 'http://127.0.0.1:45555/tok/stream-mp4/abc/0', addEventListener() {} };
+    assert.strictEqual(win.MacStreamPlayerAudio.init(goodVideo), true, 'Deve permitir vídeo com crossOrigin=anonymous');
+    assert.strictEqual(createMediaCalls, 1);
+
+    // Verificar attachMediaSource em player-engine.js
+    const peCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-engine.js'), 'utf8');
+    const fnMatch = peCode.match(/function attachMediaSource\([\s\S]*?\n      \}/);
+    assert.ok(fnMatch, 'attachMediaSource deve existir em player-engine.js');
+    const vMock = {
+      crossOrigin: '',
+      removedAttrs: [],
+      removeAttribute(a) { this.removedAttrs.push(a); if (a === 'crossorigin') this.crossOrigin = ''; },
+      load() {},
+      canPlayType: () => ''
+    };
+    const peCtx = {
+      window: { macstreamApp: { engineUrl: 'http://127.0.0.1:45555/tok' } },
+      el: { cineVideoPlayer: vMock, playerLoadingOverlay: { classList: { add() {} } }, localEngineMissingCard: { classList: { add() {} } } },
+      state: { playToken: 1 },
+      setTimeout: () => 1,
+      clearTimeout() {}
+    };
+    vm.createContext(peCtx);
+    vm.runInContext(fnMatch[0], peCtx);
+    peCtx.attachMediaSource('http://127.0.0.1:45555/tok/stream-mp4/hash/0', 0, 1);
+    assert.strictEqual(vMock.crossOrigin, 'anonymous', 'Motor local deve definir crossOrigin=anonymous');
+    peCtx.attachMediaSource('https://debrid.example.com/file.mp4', 0, 1);
+    assert.strictEqual(vMock.crossOrigin, '', 'URL externa deve remover crossorigin');
+    assert.ok(vMock.removedAttrs.includes('crossorigin'), 'removeAttribute(crossorigin) deve ser chamado para URLs externas');
+  });
+
+  await test('[169] selectPreferredRemuxAudio prefere eng sobre rus e diálogo sobre comentário em dual-audio', async () => {
+    const { selectPreferredRemuxAudio } = require(path.join(root, 'engine.js'));
+    assert.strictEqual(typeof selectPreferredRemuxAudio, 'function');
+
+    const r1 = selectPreferredRemuxAudio({
+      audio: [
+        { n: 0, lang: 'rus', codec: 'ac3', ch: '5.1', title: 'Russian Dub', def: true },
+        { n: 1, lang: 'eng', codec: 'eac3', ch: '5.1', title: 'Original English', def: false }
+      ]
+    });
+    assert.strictEqual(r1.audioIdx, 1, 'Deve escolher faixa eng (#1) mesmo quando rus (#0) é def=true');
+    assert.strictEqual(r1.lang, 'eng');
+    assert.strictEqual(r1.count, 2);
+
+    const r2 = selectPreferredRemuxAudio({
+      audio: [
+        { n: 0, lang: 'eng', codec: 'aac', ch: 'stereo', title: 'Director Commentary', def: true },
+        { n: 1, lang: 'eng', codec: 'eac3', ch: '5.1', title: 'Main Audio', def: false }
+      ]
+    });
+    assert.strictEqual(r2.audioIdx, 1, 'Deve preferir diálogo principal (#1) sobre comentário (#0)');
+
+    const r3 = selectPreferredRemuxAudio({
+      audio: [
+        { n: 0, lang: 'jpn', codec: 'aac', ch: 'stereo', title: 'Japanese', def: true }
+      ]
+    });
+    assert.strictEqual(r3.audioIdx, 0, 'Sem eng, deve manter a faixa principal (#0)');
+  });
+
+  await test('[170] startTorrent lança altMagnets em primário lento (ready: true, numPeers: 0) após 4.5s sem matar primário com peers saudáveis', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const hPrim = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const hAlt = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const mPrim = `magnet:?xt=urn:btih:${hPrim}`;
+    const mAlt = `magnet:?xt=urn:btih:${hAlt}`;
+
+    // Cenário A: primário ready=true com 0 peers -> lança alt após delay e muda para alt com peers > 0
+    const added = [];
+    const logs = [];
+    const fakeClientA = {
+      torrents: [],
+      add(input) {
+        const isAlt = String(input).includes(hAlt);
+        const t = {
+          infoHash: isAlt ? hAlt : hPrim,
+          ready: true,
+          numPeers: isAlt ? 6 : 0,
+          downloadSpeed: isAlt ? 500000 : 0,
+          files: [{ name: 'The.Office.S06E07.1080p.mkv', path: 'The.Office.S06E07.1080p.mkv', length: 500000000, progress: 0, select() {} }],
+          pieces: new Array(10),
+          _selections: [],
+          _critical: new Array(10).fill(false),
+          once() {}, removeListener() {}, destroy() { this.destroyed = true; }
+        };
+        added.push(t.infoHash);
+        this.torrents.push(t);
+        return t;
+      }
+    };
+    const mkLifecycle = (cl) => createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: {}, MAX_CACHED_EPISODES: 5, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(),
+      fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null,
+      computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => { const mm = String(m || '').match(/btih:([a-f0-9]{40})/i); return mm ? mm[1].toLowerCase() : null; },
+      hasAnyCacheForHash: () => false,
+      getTorrentDir: (h) => '/tmp/' + h,
+      buildCleanInput: (m) => ({ target: m, announce: [] }),
+      fileHasConflictingEpisode: () => false,
+      getClient: () => cl,
+      getExistingClient: () => cl,
+      findExistingTorrent: (c, m) => {
+        const hh = String(m || '').length === 40 ? m.toLowerCase() : ((String(m || '').match(/btih:([a-f0-9]{40})/i) || [])[1] || '').toLowerCase();
+        return c.torrents.find(x => x.infoHash === hh && !x.destroyed) || null;
+      },
+      kickTorrentWires: () => {},
+      attachWireMetadataHelper: () => {},
+      onRequestTorrentBuf: null,
+      cacheManifest: { items: {}, primaryHash: null, primaryKey: null, preloadHash: null },
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      getCacheEntry: () => null,
+      saveCacheManifest: () => {},
+      isDiskFileTrulyComplete: () => false,
+      pickFile: (t) => t.files[0],
+      prioritizeFilePieces: () => {},
+      registerCacheWatchers: () => {},
+      enforceCachePolicy: () => {},
+      collectMatchingExternalSubs: () => [],
+      triggerAutoRemuxIfNeeded: () => {},
+      pushLog: (msg) => logs.push(msg),
+      altDelayMs: 60
+    });
+
+    const lcA = mkLifecycle(fakeClientA);
+    const resA = await lcA.startTorrent(mPrim, undefined, [mAlt], 6, 7, { imdbId: 'tt0386676' });
+    assert.strictEqual(resA.infoHash, hAlt, 'Deve trocar para altMagnet com peers quando primário tem ready=true e numPeers=0');
+    assert.ok(added.includes(hAlt), 'Deve ter lançado altMagnet');
+    assert.ok(logs.some(l => l.includes('via=alt')), 'Deve registar telemetria compacta de troca para alt');
+
+    // Cenário B: primário saudável (ready=true, numPeers=5) -> NÃO lança altMagnets nem mata primário
+    const addedB = [];
+    const fakeClientB = {
+      torrents: [],
+      add(input) {
+        const isAlt = String(input).includes(hAlt);
+        const t = {
+          infoHash: isAlt ? hAlt : hPrim,
+          ready: true,
+          numPeers: 5,
+          downloadSpeed: 800000,
+          files: [{ name: 'The.Office.S06E07.1080p.mkv', path: 'The.Office.S06E07.1080p.mkv', length: 500000000, progress: 0, select() {} }],
+          pieces: new Array(10),
+          _selections: [],
+          _critical: new Array(10).fill(false),
+          once() {}, removeListener() {}, destroy() { this.destroyed = true; }
+        };
+        addedB.push(t.infoHash);
+        this.torrents.push(t);
+        return t;
+      }
+    };
+    const lcB = mkLifecycle(fakeClientB);
+    const resB = await lcB.startTorrent(mPrim, undefined, [mAlt], 6, 7, { imdbId: 'tt0386676' });
+    assert.strictEqual(resB.infoHash, hPrim, 'Primário saudável com peers>0 nunca deve ser morto');
+    assert.deepStrictEqual(addedB, [hPrim], 'Não deve lançar altMagnets quando primário já tem peers saudáveis');
+  });
+
+  await test('[171] resolveCalibrationAudioIdx devolve remuxAudioIdx / faixa eng em dual-audio Rus/Eng (nunca 0 cego)', async () => {
+    const vm = require('vm');
+    const subCode = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const fnMatch = subCode.match(/function resolveCalibrationAudioIdx\([\s\S]*?\n      \}/);
+    assert.ok(fnMatch, 'resolveCalibrationAudioIdx deve existir em renderer/js/subtitles.js');
+
+    const state = {
+      compat: null,
+      pendingAudio: 0,
+      engineInfo: { infoHash: 'abc', fileIdx: 0, remuxReady: true, remuxAudioIdx: 1 },
+      tracks: {
+        'abc:0': {
+          audio: [
+            { n: 0, lang: 'rus', codec: 'ac3', title: 'Rus Dub' },
+            { n: 1, lang: 'eng', codec: 'eac3', title: 'English' }
+          ]
+        }
+      }
+    };
+    const ctxObj = { state };
+    vm.createContext(ctxObj);
+    vm.runInContext(fnMatch[0], ctxObj);
+
+    // 1. MP4 0ms com remuxAudioIdx=1 -> devolve 1
+    assert.strictEqual(ctxObj.resolveCalibrationAudioIdx(null, null), 1, 'Deve usar remuxAudioIdx=1 em modo MP4 0ms');
+
+    // 2. Sem remuxAudioIdx mas com tracks dual-audio Rus/Eng -> devolve 1 (eng), não 0 cego
+    state.engineInfo = { infoHash: 'abc', fileIdx: 0, remuxReady: false };
+    assert.strictEqual(ctxObj.resolveCalibrationAudioIdx(null, state.tracks['abc:0']), 1, 'Deve escolher faixa eng (#1) em dual-audio Rus/Eng');
+
+    // 3. Em modo compat com audio=0 explícito -> respeita state.compat.audio
+    state.compat = { audio: 0 };
+    assert.strictEqual(ctxObj.resolveCalibrationAudioIdx(null, state.tracks['abc:0']), 0, 'Em modo compat deve respeitar state.compat.audio');
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

@@ -118,11 +118,12 @@ function createTorrentHelpers(deps = {}) {
       } catch (e) {
         console.warn('[torrent-helpers] falha em torrent.critical:', e && e.message ? e.message : e);
       }
-      if (byteOffset === 0 && /\.(mp4|m4v|mov)$/i.test(file.name || '')) {
+      if (byteOffset === 0 && /\.(mp4|m4v|mov|mkv)$/i.test(file.name || '')) {
         try {
-          torrent.critical(Math.max(fStart, fEnd - 1), fEnd);
+          const tailPieces = Math.max(1, Math.min(4, Math.ceil((1024 * 1024) / per)));
+          torrent.critical(Math.max(fStart, fEnd - tailPieces + 1), fEnd);
         } catch (e) {
-          console.warn('[torrent-helpers] falha em torrent.critical(moov):', e && e.message ? e.message : e);
+          console.warn('[torrent-helpers] falha em torrent.critical(moov/cues):', e && e.message ? e.message : e);
         }
       }
 
