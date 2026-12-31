@@ -30,7 +30,7 @@ function saveWinState(win) {
   try {
     const st = { bounds: win.getNormalBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() };
     fs.writeFileSync(STATE_FILE(), JSON.stringify(st));
-  } catch (e) {}
+  } catch (e) { console.warn('[main] falha ao guardar estado da janela:', e && e.message ? e.message : e); }
 }
 function boundsVisible(b) {
   return screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y < a.y + a.height - 80 && b.y + b.height > a.y + 40; });
@@ -216,7 +216,7 @@ function openSafeExternal(rawUrl) {
       /^127\.|^0\.|^169\.254\.|^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)
     ) return;
     shell.openExternal(u.toString());
-  } catch (e) {}
+  } catch (e) { console.warn('[main] openExternal falhou:', e && e.message ? e.message : e); }
 }
 
 let mainWindow = null;
@@ -371,7 +371,7 @@ app.whenReady().then(() => {
           return { available: true, isICloud: cfg.dir.includes('CloudDocs'), dir: cfg.dir.trim() };
         }
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[main] leitura de configuração cloud-sync falhou:', e && e.message ? e.message : e); }
     try {
       const icloudRoot = path.join(app.getPath('home'), 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
       if (fs.existsSync(icloudRoot)) {
@@ -492,14 +492,14 @@ app.whenReady().then(() => {
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
         mainWindow.webContents.send('engine-status', payload);
       }
-    } catch (_) {}
+    } catch (e) { console.warn('[main] envio engine-status falhou:', e && e.message ? e.message : e); }
   };
   const sendBatteryState = (on) => {
     try {
       if (engine && typeof engine.postMessage === 'function') {
         engine.postMessage({ type: 'battery', on: Boolean(on) });
       }
-    } catch (_) {}
+    } catch (e) { console.warn('[main] envio estado bateria ao motor falhou:', e && e.message ? e.message : e); }
   };
   const spawnEngine = () => {
     if (isQuitting) return;
@@ -577,7 +577,7 @@ app.whenReady().then(() => {
           let match;
           while ((match = re.exec(decoded))) triggerNetTorrentInject(match[1]);
         }
-      } catch (e) {}
+      } catch (e) { console.warn('[main] inspeção de pedido torrent falhou:', e && e.message ? e.message : e); }
       return callback({ requestHeaders: h });
     }
     delete h['Referer'];

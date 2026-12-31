@@ -8218,6 +8218,123 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 170, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 170`);
   });
 
+  console.log('\n=== GRUPO 33: v7.6 — vadCache LRU & Telemetry, AudioCache vad Diagnostics & Catch <=150 (Testes 225–228) ===');
+
+  await test('[225] clearVadCache(prefix) e getVadCacheSize() limpam seletivamente apenas o prefixo indicado (e tudo quando vazio), e vadCache respeita o teto LRU de 30 entradas', async () => {
+    const { createVadProbeHelpers } = require(path.join(root, 'engine', 'vad-probe.js'));
+    const h1 = 'a'.repeat(40);
+    const h2 = 'b'.repeat(40);
+    let lastJson = null;
+    const vad = createVadProbeHelpers({
+      fs, path, https: null, ffmpegPath: '/usr/bin/true', SELF: 'http://127.0.0.1:0',
+      DL_DIR: os.tmpdir(), envelopeProcs: new Set(), runFF: () => null, killGroup: () => {},
+      tracksCache: {}, makeCacheKey: (h, i) => `${h}:${i}`, probeTracks: async () => null,
+      json: (res, code, body) => { lastJson = { code, body }; },
+      findFile: () => null, isFileRangeOnDisk: () => null
+    });
+    assert.strictEqual(vad.getVadCacheSize(), 0, 'vadCache deve começar vazio');
+    // Preenche 35 entradas -> teto LRU de 30 entradas (0..4 despejadas, 5..34 mantidas)
+    for (let i = 0; i < 35; i++) {
+      vad.setVadCacheEntry(`${h1}:0:0:${i * 10}:45`, [[i, i + 1], [i + 2, i + 3], [i + 4, i + 5]]);
+    }
+    assert.strictEqual(vad.getVadCacheSize(), 30, 'vadCache deve respeitar o teto LRU de 30 entradas');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(vad.vadCache, `${h1}:0:0:0:45`), false, 'Entrada mais antiga (0) deve ter sido despejada');
+    // Hit via serveVad na entrada mais antiga sobrevivente (i=5 -> startSec=50) promove-a para MRU
+    vad.serveVad({}, {}, h1, 0, 50, 45, 0);
+    assert.ok(lastJson && lastJson.code === 200 && lastJson.body.cached === true, 'serveVad deve servir cache hit com cached: true');
+    // Inserir nova entrada (i=35) deve despejar i=6 (LRU) e preservar i=5 (recém-acessada)
+    vad.setVadCacheEntry(`${h1}:0:0:350:45`, [[35, 36], [37, 38], [39, 40]]);
+    assert.strictEqual(vad.getVadCacheSize(), 30, 'vadCache mantém exatamente 30 entradas após nova inserção');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(vad.vadCache, `${h1}:0:0:50:45`), true, 'Entrada promovida por LRU hit deve permanecer em cache');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(vad.vadCache, `${h1}:0:0:60:45`), false, 'Entrada LRU (i=6) deve ser despejada');
+    // Limpeza total e limpeza seletiva por prefixo
+    vad.clearVadCache();
+    assert.strictEqual(vad.getVadCacheSize(), 0, 'clearVadCache() sem prefixo limpa toda a cache');
+    vad.setVadCacheEntry(`${h1}:0:0:60:45`, [[1, 2], [3, 4], [5, 6]]);
+    vad.setVadCacheEntry(`${h1}:1:0:60:45`, [[1, 2], [3, 4], [5, 6]]);
+    vad.setVadCacheEntry(`${h2}:0:0:60:45`, [[1, 2], [3, 4], [5, 6]]);
+    assert.strictEqual(vad.getVadCacheSize(), 3);
+    vad.clearVadCache(`${h1}:0:`);
+    assert.strictEqual(vad.getVadCacheSize(), 2, 'clearVadCache(hash:idx:) limpa apenas o episódio alvo');
+    vad.clearVadCache(h1);
+    assert.strictEqual(vad.getVadCacheSize(), 1, 'clearVadCache(hash) limpa o restante do torrent h1 mantendo h2');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(vad.vadCache, `${h2}:0:0:60:45`), true, 'Entrada de h2 deve permanecer intacta');
+    vad.clearVadCache();
+    assert.strictEqual(vad.getVadCacheSize(), 0, 'clearVadCache() final zera a cache');
+  });
+
+  await test('[226] GET /report devolve audioProbeCache.vad inteiro >= 0', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t226-'));
+    const port = 19820 + Math.floor(Math.random() * 120);
+    const tok = 't226tok1234567890';
+    const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
+    try {
+      const r = await get(port, `/${tok}/report`, { Origin: 'null' });
+      assert.strictEqual(r.status, 200, '/report deve responder 200');
+      const body = JSON.parse(r.body);
+      const apc = body.audioProbeCache || (body.report && body.report.audioProbeCache);
+      assert.ok(apc && typeof apc === 'object', '/report deve expor audioProbeCache');
+      assert.ok(Number.isInteger(apc.vad) && apc.vad >= 0, 'audioProbeCache.vad deve ser inteiro >= 0');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[227] copyDiagnosticReport() inclui vad=<n> em AudioCache: quando /report expõe audioProbeCache.vad, mantendo redação de /Users/<nome>/ e chaves', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    const endIdx = ppSrc.indexOf('\n      function ', startIdx + 20);
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+    let copied = '';
+    const mockWin = {
+      macstreamApp: { version: '7.6.0', engineUrl: 'http://127.0.0.1:41999/secretToken1234567890' },
+      __msLog: ['[info] ok']
+    };
+    const mockNav = {
+      userAgent: 'MacStreamTest/7.6',
+      onLine: true,
+      clipboard: { writeText: async (t) => { copied = t; } }
+    };
+    const mockFetch = async () => ({
+      json: async () => ({
+        memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 42 * 1024 * 1024 },
+        battery: false,
+        streams: { activeStreamRefs: 1, activePumps: 0, deferredRemux: 0 },
+        ffmpegProcs: { active: 0 },
+        cache: { diskFreeBytes: 25 * 1024 * 1024 * 1024, remuxSkippedLowDisk: 0 },
+        audioProbeCache: { envelope: 3, silence: 2, goodWindowStart: 1, vad: 4 },
+        cacheDir: '/Users/vitorreis/Library/Application Support/MacStream/episode-cache'
+      })
+    });
+    const mockState = {
+      isOffline: false,
+      tmdbApiKey: 'TMDB_SECRET_KEY_999',
+      subdlApiKey: 'SUBDL_SECRET_KEY_888',
+      xtreamConfig: { password: 'XTREAM_PASS_777' }
+    };
+    const copyDiagnosticReport = new Function(
+      'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast',
+      `${fnSrc}\nreturn copyDiagnosticReport;`
+    )(mockWin, mockNav, mockFetch, mockState, {}, () => 0, () => 0, () => {});
+    await copyDiagnosticReport();
+    assert.ok(copied.includes('AudioCache: env=3 sil=2 win=1 vad=4'), 'Resumo de telemetria deve incluir AudioCache: env=3 sil=2 win=1 vad=4');
+    assert.ok(copied.includes('~/Library/Application Support/MacStream/episode-cache'), 'Caminho /Users/<nome>/ deve ser redigido para ~/');
+    assert.ok(!copied.includes('/Users/vitorreis/'), 'Não deve vazar nome de utilizador macOS');
+    assert.ok(!copied.includes('TMDB_SECRET_KEY_999') && !copied.includes('SUBDL_SECRET_KEY_888') && !copied.includes('XTREAM_PASS_777'), 'Chaves TMDB/SubDL/Xtream não podem vazar no diagnóstico');
+  });
+
+  await test('[228] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 150', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 150, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 150`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

@@ -21,8 +21,8 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
       if (!localPath) ffArgs.push('-seekable', '0');
       ffArgs.push('-probesize', '1M', '-analyzeduration', '1000000', '-i', inputTarget);
       const ff = runFF(ffArgs, { stdio: ['ignore', 'ignore', 'pipe'] }, probeProcs);
-      const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 10000);
-      ff.stderr.on('data', d => { err += d; if (err.length > 80000) { try { ff.kill('SIGKILL'); } catch (e) {} } });
+      const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[media-probe] timeout kill probeTracks falhou:', e && e.message ? e.message : e); } }, 10000);
+      ff.stderr.on('data', d => { err += d; if (err.length > 80000) { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[media-probe] stderr-cap kill probeTracks falhou:', e && e.message ? e.message : e); } } });
       ff.on('error', () => { clearTimeout(to); resolve({ ok: false }); });
       ff.on('close', () => {
         clearTimeout(to);
@@ -55,7 +55,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
     ], { stdio: ['ignore', 'pipe', 'pipe'] }, probeProcs);
     const chunks = [];
     let errTail = '';
-    const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
+    const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[media-probe] timeout kill embeddedSub falhou:', e && e.message ? e.message : e); } }, 25000);
     ff.stdout.on('data', d => chunks.push(d));
     if (ff.stderr) {
       ff.stderr.on('data', d => { errTail = (errTail + String(d)).slice(-2048); });
@@ -80,7 +80,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
         json(res, 404, { ok: false, error: 'Legenda embutida vazia ou baseada em imagem.' });
       }
     });
-    res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) {} });
+    res.on('close', () => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[media-probe] close kill embeddedSub falhou:', e && e.message ? e.message : e); } });
   }
 
 
@@ -127,13 +127,13 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
         }
         found.torrent.critical(fStart, headEnd);
         found.torrent.critical(tailStart, fEnd);
-      } catch (e) {}
+      } catch (e) { console.warn('[media-probe] marcação de peças críticas falhou:', e && e.message ? e.message : e); }
       const releaseCriticalPieces = () => {
         try {
           if (markedCriticalPieces.length && found.torrent && Array.isArray(found.torrent._critical)) {
             for (const p of markedCriticalPieces) found.torrent._critical[p] = false;
           }
-        } catch (_) {}
+        } catch (e) { console.warn('[media-probe] libertação de peças críticas falhou:', e && e.message ? e.message : e); }
       };
 
       const readSlice = (startByte, endByte) => new Promise((resSlice) => {
@@ -143,7 +143,7 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
         const finish = (buf) => {
           if (done) return;
           done = true;
-          try { if (s) s.destroy(); } catch (e) {}
+          try { if (s) s.destroy(); } catch (e) { console.warn('[media-probe] destroy stream videoHash falhou:', e && e.message ? e.message : e); }
           resSlice(buf);
         };
         const to = setTimeout(() => finish(null), timeoutMs);

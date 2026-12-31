@@ -694,7 +694,7 @@
         try {
           document.execCommand('copy');
           showToast(label || 'Copiado para a área de transferência!');
-        } catch (e) {}
+        } catch (e) { console.warn('[core] fallback execCommand copy falhou:', e && e.message ? e.message : e); }
         document.body.removeChild(ta);
       }
 
@@ -711,7 +711,7 @@
               introMap[k] = JSON.parse(localStorage.getItem(k) || 'null');
             }
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[core] leitura de introMap falhou:', e && e.message ? e.message : e); }
         const encAddons = (state.addons || []).map((a) => {
           if (a && typeof a.base === 'string' && DEBRID_CRED_RE.test(a.base)) {
             return { ...a, base: encSecret(a.base) };
@@ -793,7 +793,7 @@
           if (!state.iptvCurrentChannelId && state.iptvChannels.length > 0) {
             state.iptvCurrentChannelId = state.iptvChannels[0].id;
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[core] ensureIptvChannelsLoaded falhou:', e && e.message ? e.message : e); }
       }
 
       async function hydrateUserStateFromDisk() {
@@ -843,7 +843,7 @@
           if (st.introMap && typeof st.introMap === 'object') {
             for (const [ik, iv] of Object.entries(st.introMap)) {
               if (ik && iv && !localStorage.getItem(ik)) {
-                try { localStorage.setItem(ik, JSON.stringify(iv)); } catch (e) {}
+                try { localStorage.setItem(ik, JSON.stringify(iv)); } catch (e) { console.warn('[core] gravar introMap em localStorage falhou:', e && e.message ? e.message : e); }
               }
             }
           }
@@ -904,7 +904,7 @@
               try {
                 const lastId = localStorage.getItem('ms_iptv_last_ch');
                 if (lastId) restored = state.iptvChannels.find(c => String(c.id) === String(lastId));
-              } catch (_) {}
+              } catch (e) { console.warn('[core] restaurar último canal IPTV falhou:', e && e.message ? e.message : e); }
               const ptDef = state.iptvChannels.find(c => (c.section || 'live') === 'live' && typeof matchesIptvPortal === 'function' && matchesIptvPortal(c.category, c.name, 'PT'));
               state.iptvCurrentChannelId = (restored || ptDef || state.iptvChannels[0]).id;
             }
@@ -937,7 +937,7 @@
                 vid.pause();
                 vid.removeAttribute('src');
                 vid.load();
-              } catch (_) {}
+              } catch (e) { console.warn('[core] limpeza do vídeo IPTV falhou:', e && e.message ? e.message : e); }
             }
             if (typeof closeIptvConnections === 'function') closeIptvConnections(screenNum);
           };

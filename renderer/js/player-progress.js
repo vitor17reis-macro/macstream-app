@@ -604,7 +604,7 @@
               const diskFreeGb = Number.isFinite(cInf.diskFreeBytes) ? (cInf.diskFreeBytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB' : '?';
               const lowDiskCnt = Number.isFinite(cInf.remuxSkippedLowDisk) ? cInf.remuxSkippedLowDisk : 0;
               const apc = rep.audioProbeCache && typeof rep.audioProbeCache === 'object' ? rep.audioProbeCache : null;
-              const apcStr = apc ? ` | AudioCache: env=${apc.envelope ?? 0} sil=${apc.silence ?? 0} win=${apc.goodWindowStart ?? 0}` : '';
+              const apcStr = apc ? ` | AudioCache: env=${apc.envelope ?? 0} sil=${apc.silence ?? 0} win=${apc.goodWindowStart ?? 0}${apc.vad !== undefined ? ` vad=${apc.vad}` : ''}` : '';
               L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal} | Rede: ${netState} | Disco livre: ${diskFreeGb}${lowDiskCnt ? ` (remux adiado: ${lowDiskCnt})` : ''}${apcStr}`);
               if (typeof rep.cacheDir === 'string') {
                 rep.cacheDir = rep.cacheDir.replace(/\/Users\/[^/\s"'`]+\//g, '~/');

@@ -269,7 +269,7 @@ function computeOsdbHashFromDiskFile(diskPath) {
     if (r1 < CHUNK || r2 < CHUNK) return null;
     return computeOsdbHashFromBuffers(st.size, head, tail);
   } catch (e) {
-    if (fd !== null) { try { fs.closeSync(fd); } catch (x) {} }
+    if (fd !== null) { try { fs.closeSync(fd); } catch (x) { console.warn('[media-utils] closeSync fd falhou:', x && x.message ? x.message : x); } }
     return null;
   }
 }
@@ -321,8 +321,8 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
       resolve(val);
     };
     const abortAndFinish = () => {
-      try { if (activeRes) activeRes.destroy(); } catch (_) {}
-      try { if (activeReq) activeReq.destroy(); } catch (_) {}
+      try { if (activeRes) activeRes.destroy(); } catch (e) { console.warn('[media-utils] destroy activeRes falhou:', e && e.message ? e.message : e); }
+      try { if (activeReq) activeReq.destroy(); } catch (e) { console.warn('[media-utils] destroy activeReq falhou:', e && e.message ? e.message : e); }
       done(null);
     };
     timer = setTimeout(abortAndFinish, timeoutMs);
@@ -338,7 +338,7 @@ function httpGetFollowRedirects(urlStr, timeoutMs = 3500, redirectsLeft = 5) {
         activeRes = res;
         res.on('error', abortAndFinish);
         if (settled) {
-          try { res.destroy(); req.destroy(); } catch (_) {}
+          try { res.destroy(); req.destroy(); } catch (e) { console.warn('[media-utils] destroy settled req/res falhou:', e && e.message ? e.message : e); }
           return;
         }
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
@@ -397,7 +397,7 @@ function notifyTorrentBufWaiters(hash, buf) {
   const waiters = pendingBufWaiters.get(key);
   if (waiters) {
     pendingBufWaiters.delete(key);
-    waiters.forEach(fn => { try { fn(buf); } catch (e) {} });
+    waiters.forEach(fn => { try { fn(buf); } catch (e) { console.warn('[media-utils] waiter torrentBuf falhou:', e && e.message ? e.message : e); } });
   }
 }
 
@@ -407,7 +407,7 @@ function fetchCachedTorrentBuffer(infoHash, timeoutMs = 4000, onRequestTorrentBu
   const cachedBuf = getBoundedMap(torrentBufCache, key);
   if (cachedBuf) return Promise.resolve(cachedBuf);
   if (typeof onRequestTorrentBuf === 'function') {
-    try { onRequestTorrentBuf(key); } catch (e) {}
+    try { onRequestTorrentBuf(key); } catch (e) { console.warn('[media-utils] onRequestTorrentBuf falhou:', e && e.message ? e.message : e); }
   }
   const H = infoHash.toUpperCase();
   const urls = [

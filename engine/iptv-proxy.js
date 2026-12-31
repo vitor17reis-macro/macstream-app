@@ -172,7 +172,7 @@ function createIptvHandler({
           if (!res.headersSent) {
             try { json(res, 502, { ok: false }); } catch (err) { console.warn('[iptv-proxy] resposta 502 proxy falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed) {
-            try { res.destroy(); } catch (_) {}
+            try { res.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy res falhou:', err && err.message ? err.message : err); }
           }
         });
         upRes.on('end', () => {
@@ -293,7 +293,7 @@ function createIptvHandler({
           if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
             try { json(res, 502, { ok: false, error: 'Falha no remux IPTV.' }); } catch (err) { console.warn('[iptv-proxy] resposta 502 remux falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed && !res.writableEnded) {
-            try { res.destroy(); } catch (_) {}
+            try { res.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy res remux falhou:', err && err.message ? err.message : err); }
           }
         });
         pipeFromStream.pipe(ff.stdin);
@@ -311,7 +311,7 @@ function createIptvHandler({
           if (stderrTail.trim()) log('iptv-remux', stderrTail.replace(/https?:\/\/\S+/gi, '[url]').trim().slice(0, 300));
           json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
         } else if (!res.writableEnded && !res.destroyed) {
-          try { res.end(); } catch (_) {}
+          try { res.end(); } catch (err) { console.warn('[iptv-proxy] res.end remux falhou:', err && err.message ? err.message : err); }
         }
         cleanIptv();
       });
@@ -319,7 +319,7 @@ function createIptvHandler({
         if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
           json(res, 502, { ok: false, error: 'Falha no remux IPTV.' });
         } else if (!res.destroyed && !res.writableEnded) {
-          try { res.destroy(); } catch (_) {}
+          try { res.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy res erro remux falhou:', err && err.message ? err.message : err); }
         }
         cleanIptv();
       });
@@ -353,7 +353,7 @@ function createIptvHandler({
           if (!res.headersSent && !res.writableEnded && !clientClosed) {
             try { json(res, 502, { ok: false }); } catch (err) { console.warn('[iptv-proxy] resposta 502 proxy falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed && !res.writableEnded) {
-            try { res.destroy(); } catch (_) {}
+            try { res.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy res proxy falhou:', err && err.message ? err.message : err); }
           }
         });
         if (clientClosed || res.writableEnded) {

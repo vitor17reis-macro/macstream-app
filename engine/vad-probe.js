@@ -1,7 +1,7 @@
 "use strict";
 
 const crypto = require('crypto');
-const { getBoundedRecord } = require('./bounded-cache');
+const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
 const SILERO_VAD_URL = 'https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx';
 const SILERO_VAD_SHA256 = '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f';
 const ALLOWED_MODEL_HOSTS = new Set(['raw.githubusercontent.com', 'github.com', 'objects.githubusercontent.com']);
@@ -240,8 +240,9 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
     const dur = Math.min(180, Math.max(20, durSec || 45));
     const aIdx = Math.max(0, parseInt(audioN, 10) || 0);
     const vKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
-    if (vadCache[vKey]) {
-      return json(res, 200, { ok: true, engine: 'silero-vad', start: startSec, dur, intervals: vadCache[vKey], cached: true });
+    const cachedVad = getBoundedRecord(vadCache, vKey);
+    if (cachedVad) {
+      return json(res, 200, { ok: true, engine: 'silero-vad', start: startSec, dur, intervals: cachedVad, cached: true });
     }
     if (!getOrt()) {
       return json(res, 200, { ok: false, engine: 'unavailable', fallback: 'silencedetect', error: lastOrtError || undefined, intervals: [] });
@@ -296,14 +297,27 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       const intervals = await runSileroOnPcm(session, pcm, startSec);
       if (res.destroyed) return;
       if (intervals.length >= 3) {
-        const keys = Object.keys(vadCache); if (keys.length >= 30) delete vadCache[keys[0]];
-        vadCache[vKey] = intervals;
+        setVadCacheEntry(vKey, intervals);
       }
       json(res, 200, { ok: intervals.length >= 2, engine: 'silero-vad', start: startSec, dur, intervals });
     })().catch((e) => { if (!res.destroyed) { try { json(res, 200, { ok: false, engine: 'error', fallback: 'silencedetect', error: String(e && e.message || e), intervals: [] }); } catch (x) { console.warn('[vad] resposta erro falhou:', x && x.message ? x.message : x); } } });
   }
 
-  return { serveVad, probabilitiesToIntervals, getOrt, downloadFileWithRedirects };
+  function setVadCacheEntry(vKey, intervals) {
+    return setBoundedRecord(vadCache, vKey, intervals, 30);
+  }
+  function clearVadCache(hashPrefix = '') {
+    const raw = String(hashPrefix || '').trim().toLowerCase();
+    const prefix = raw ? (raw.endsWith(':') ? raw : `${raw}:`) : '';
+    for (const k of Object.keys(vadCache)) {
+      if (!prefix || k.toLowerCase().startsWith(prefix)) delete vadCache[k];
+    }
+  }
+  function getVadCacheSize() {
+    return Object.keys(vadCache).length;
+  }
+
+  return { serveVad, probabilitiesToIntervals, getOrt, downloadFileWithRedirects, vadCache, setVadCacheEntry, clearVadCache, getVadCacheSize };
 }
 
 module.exports = { createVadProbeHelpers };
