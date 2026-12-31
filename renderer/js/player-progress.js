@@ -632,7 +632,7 @@
         } catch (e) {}
         L.push('--- consola', (window.__msLog || []).slice(-150).join('\n'));
         let text = L.join('\n');
-        try { const tk = String((app && app.engineUrl) || '').split('/').filter(Boolean).pop(); if (tk && tk.length >= 16) text = text.split(tk).join('<TOKEN>'); } catch (e) {}
+        try { const tk = String((app && app.engineUrl) || '').split('/').filter(Boolean).pop(); if (tk && tk.length >= 16) text = text.split(tk).join('<TOKEN>'); } catch (e) { console.warn('[diag] redação token falhou:', e && e.message ? e.message : e); }
         try {
           const secrets = [
             state.xtreamConfig && state.xtreamConfig.password,
@@ -673,7 +673,7 @@
       async function clearAppCache() {
         const app = window.macstreamApp;
         if (!app) return;
-        try { await fetch(`${app.engineUrl}/clear`).catch(() => {}); await app.clearCache(); showToast('Espaço libertado.'); } catch (e) {}
+        try { await fetch(`${app.engineUrl}/clear`).catch(() => {}); await app.clearCache(); showToast('Espaço libertado.'); } catch (e) { console.warn('[player] clearCache falhou:', e && e.message ? e.message : e); }
         refreshCacheLabel();
       }
 
@@ -738,7 +738,7 @@
         const ctx = state.playingContext;
         if (!ctx || !ctx.item) return;
         // ponto guardado de forma síncrona (sobrevive a fechar a app de repente)
-        try { localStorage.setItem('ms_lastpos', JSON.stringify({ key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode), currentTime: cur, duration: dur, updatedAt: now })); } catch (e) {}
+        try { localStorage.setItem('ms_lastpos', JSON.stringify({ key: getProgressKey(ctx.item.imdbId, ctx.item.type, ctx.season, ctx.episode), currentTime: cur, duration: dur, updatedAt: now })); } catch (e) { console.warn('[player] gravar ms_lastpos falhou:', e && e.message ? e.message : e); }
         // Saltar Intro Inteligente (usa deteção acústica/capítulos de /detect-intro ou preferência guardada por série)
         const btn = document.getElementById('skipIntroBtn');
         if (ctx.item.type === 'series') {
@@ -1005,7 +1005,7 @@
           stallHard = setTimeout(() => { if (v0.readyState < 3 && !v0.paused && (!state.lastTel || state.lastTel.mbps < 0.15)) tryNextSource('travou'); }, 45000);
         });
         ['playing', 'canplay', 'seeked', 'pause'].forEach(e => v0.addEventListener(e, clearStall));
-        ['seeked', 'loadedmetadata'].forEach(e => v0.addEventListener(e, () => { try { if (state.activeSubCode) enforceSubtitleSelection(state.activeSubCode); } catch (x) {} }));
+        ['seeked', 'loadedmetadata'].forEach(e => v0.addEventListener(e, () => { try { if (state.activeSubCode) enforceSubtitleSelection(state.activeSubCode); } catch (x) { console.warn('[player] enforceSubtitleSelection falhou:', x && x.message ? x.message : x); } }));
         document.getElementById('playerStallNextBtn').addEventListener('click', () => { clearStall(); tryNextSource('manual', true).then(ok => { if (!ok) showToast('Não há outra fonte disponível.'); }); });
         document.getElementById('helpRetryBtn').addEventListener('click', () => { state.pendingAudio = 0; switchPlayerEngineMode(state.activePlayMode === 'compat' ? 'compat' : 'auto', pbCur()); });
         document.getElementById('helpNextSourceBtn').addEventListener('click', () => { tryNextSource('manual', true).then(ok => { if (!ok) showToast('Não há outra fonte disponível.'); }); });
@@ -1024,7 +1024,7 @@
           }
         } catch (e) {}
         // --- Não deixar o Mac adormecer a ver ---
-        const keep = (on) => { try { window.macstreamApp && window.macstreamApp.keepAwake && window.macstreamApp.keepAwake(on); } catch (e) {} };
+        const keep = (on) => { try { window.macstreamApp && window.macstreamApp.keepAwake && window.macstreamApp.keepAwake(on); } catch (e) { console.warn('[player] keepAwake falhou:', e && e.message ? e.message : e); } };
         v0.addEventListener('play', () => keep(true));
         v0.addEventListener('pause', () => keep(false));
         v0.addEventListener('ended', () => keep(false));

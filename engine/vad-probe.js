@@ -54,8 +54,8 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       const fail = (err) => {
         if (settled) return;
         settled = true;
-        try { if (req) req.destroy(); } catch (_) {}
-        try { if (out) out.destroy(); } catch (_) {}
+        try { if (req) req.destroy(); } catch (e) { console.warn('[vad] destroy req falhou:', e && e.message ? e.message : e); }
+        try { if (out) out.destroy(); } catch (e) { console.warn('[vad] destroy out stream falhou:', e && e.message ? e.message : e); }
         cleanupTmp();
         reject(err);
       };
@@ -258,7 +258,7 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
       }
       let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
+        try { cached = await probeTracks(hash, idx); } catch (e) { console.warn('[vad] probeTracks falhou:', e && e.message ? e.message : e); }
       }
       if (res.destroyed) return;
       let approxByte = 0;
@@ -277,8 +277,8 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
         args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', af, '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1');
         const ff = runFF(args, { stdio: ['ignore', 'pipe', 'ignore'] }, envelopeProcs);
         const chunks = [];
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
-        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) {} };
+        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[vad] timeout kill ff falhou:', e && e.message ? e.message : e); } }, 25000);
+        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[vad] close kill ff falhou:', e && e.message ? e.message : e); } };
         ff.stdout.on('data', d => chunks.push(d));
         ff.on('error', () => { clearTimeout(to); res.removeListener('close', onClose); resolve(Buffer.alloc(0)); });
         ff.on('close', () => { clearTimeout(to); res.removeListener('close', onClose); resolve(Buffer.concat(chunks)); });
@@ -300,10 +300,10 @@ function createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, enve
         vadCache[vKey] = intervals;
       }
       json(res, 200, { ok: intervals.length >= 2, engine: 'silero-vad', start: startSec, dur, intervals });
-    })().catch((e) => { if (!res.destroyed) { try { json(res, 200, { ok: false, engine: 'error', fallback: 'silencedetect', error: String(e && e.message || e), intervals: [] }); } catch (x) {} } });
+    })().catch((e) => { if (!res.destroyed) { try { json(res, 200, { ok: false, engine: 'error', fallback: 'silencedetect', error: String(e && e.message || e), intervals: [] }); } catch (x) { console.warn('[vad] resposta erro falhou:', x && x.message ? x.message : x); } } });
   }
 
-  return { serveVad, probabilitiesToIntervals, getOrt };
+  return { serveVad, probabilitiesToIntervals, getOrt, downloadFileWithRedirects };
 }
 
 module.exports = { createVadProbeHelpers };

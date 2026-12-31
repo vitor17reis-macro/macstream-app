@@ -22,7 +22,7 @@
           if (window.macstreamApp && typeof window.macstreamApp.encryptSecret === 'function') {
             return window.macstreamApp.encryptSecret(s);
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[storage] encryptSecret falhou:', e && e.message ? e.message : e); }
         return s;
       }
       function decSecret(val) {
@@ -32,7 +32,7 @@
           if (window.macstreamApp && typeof window.macstreamApp.decryptSecret === 'function') {
             return window.macstreamApp.decryptSecret(s);
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[storage] decryptSecret falhou:', e && e.message ? e.message : e); }
         return '';
       }
       function readSecret(key) {
@@ -54,7 +54,7 @@
           const clean = typeof val === 'string' ? val : '';
           if (!clean) { localStorage.removeItem(key); return; }
           localStorage.setItem(key, encSecret(clean));
-        } catch (e) {}
+        } catch (e) { console.warn('[storage] writeSecret falhou:', e && e.message ? e.message : e); }
       }
       function hashStr(s) {
         let h = 5381;
@@ -81,7 +81,7 @@
           });
           localStorage.setItem('macstream_addons_v2_seeded', '1');
           if (changed) saveAddons(out);
-        } catch (e) {}
+        } catch (e) { console.warn('[storage] mergeEssentialAddons falhou:', e && e.message ? e.message : e); }
         return out;
       }
 
@@ -106,7 +106,7 @@
           }
         } catch (e) {}
         const initial = DEFAULT_ADDONS.map(a => ({ ...a }));
-        try { localStorage.setItem('macstream_addons_v2_seeded', '1'); } catch (e) {}
+        try { localStorage.setItem('macstream_addons_v2_seeded', '1'); } catch (e) { console.warn('[storage] gravar addons_v2_seeded falhou:', e && e.message ? e.message : e); }
         return initial;
       }
       function saveAddons(list) {
@@ -135,7 +135,7 @@
               }
               const encPw = encSecret(pw);
               if (encPw && encPw !== pw) {
-                try { localStorage.setItem(key, JSON.stringify({ ...parsed, password: encPw })); } catch (e) {}
+                try { localStorage.setItem(key, JSON.stringify({ ...parsed, password: encPw })); } catch (e) { console.warn('[storage] migração xtream password falhou:', e && e.message ? e.message : e); }
               }
             }
             return parsed;
@@ -151,7 +151,7 @@
               toStore = { ...val, password: encSecret(String(val.password)) };
             }
             localStorage.setItem(key, JSON.stringify(toStore));
-          } catch (e) {}
+          } catch (e) { console.warn('[storage] storage.set falhou:', e && e.message ? e.message : e); }
         }
       };
 

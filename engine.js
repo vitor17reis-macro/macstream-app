@@ -105,9 +105,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     killGroup(transcodeProcs);
     killGroup(envelopeProcs);
     killGroup(introProcs);
-    for (const [, p] of iptvProcs) { try { p.kill("SIGKILL"); } catch (e) { console.warn('[killAll] kill iptvProc falhou:', e && e.message ? e.message : e); } activeProcs.delete(p); }
+    for (const [, p] of iptvProcs) { try { p.kill("SIGKILL"); } catch (e) { console.warn('[killPlayback] kill iptvProc falhou:', e && e.message ? e.message : e); } activeProcs.delete(p); }
     iptvProcs.clear();
-    for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }
+    for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) { console.warn('[killPlayback] destroy iptvProxyReq falhou:', e && e.message ? e.message : e); } }
     iptvProxyReqs.clear();
   };
   const killAllProcs = () => {

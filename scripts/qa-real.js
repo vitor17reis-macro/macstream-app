@@ -897,7 +897,7 @@ function printSummary(results, asJson = false, issues = []) {
       ? issues.map(iss => ({
           severity: iss && iss.severity ? String(iss.severity) : 'INFO',
           code: iss && iss.code ? String(iss.code) : 'UNKNOWN',
-          message: redactPath(iss && iss.message ? String(iss.message) : '')
+          message: redactPath((iss && iss.message ? String(iss.message) : '').replace(/magnet:\?[^\s"'<>]+/gi, (m) => redactMagnet(m)))
         }))
       : [];
     const payload = { summary, results, ...(cleanIssues.length ? { issues: cleanIssues } : {}) };

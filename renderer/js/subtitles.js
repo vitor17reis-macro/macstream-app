@@ -2,10 +2,10 @@
       // convertSrtToVtt, decodeSubtitleBuffer, shiftVtt e sanitizeVttOverlaps em subtitles-parse.js
       function mountSubtitleTrack(entry, show) {
         if (entry.trackEl) {
-          try { if (entry.trackEl.track) entry.trackEl.track.mode = 'disabled'; } catch (e) {}
-          try { entry.trackEl.remove(); } catch (e) {}
+          try { if (entry.trackEl.track) entry.trackEl.track.mode = 'disabled'; } catch (e) { console.warn('[legendas] desativar track falhou:', e && e.message ? e.message : e); }
+          try { entry.trackEl.remove(); } catch (e) { console.warn('[legendas] remover trackEl falhou:', e && e.message ? e.message : e); }
         }
-        if (entry.url) { try { URL.revokeObjectURL(entry.url); } catch (e) {} state.subtitleUrls = (state.subtitleUrls || []).filter(x => x !== entry.url); }
+        if (entry.url) { try { URL.revokeObjectURL(entry.url); } catch (e) { console.warn('[legendas] revokeObjectURL falhou:', e && e.message ? e.message : e); } state.subtitleUrls = (state.subtitleUrls || []).filter(x => x !== entry.url); }
         const baseOff = (entry.code === state.activeSubCode && state.activeSubOffset != null) ? state.activeSubOffset : (entry.offset || 0);
         if (baseOff !== entry.offset) entry.offset = baseOff;
         const eff = baseOff - (state.compat ? state.compat.offset : 0);
@@ -94,8 +94,8 @@
         try {
           el.cineVideoPlayer.querySelectorAll('track').forEach(trEl => {
             if (!validEls.has(trEl)) {
-              try { if (trEl.track) trEl.track.mode = 'disabled'; } catch (e) {}
-              try { trEl.remove(); } catch (e) {}
+              try { if (trEl.track) trEl.track.mode = 'disabled'; } catch (e) { console.warn('[legendas] desativar trEl falhou:', e && e.message ? e.message : e); }
+              try { trEl.remove(); } catch (e) { console.warn('[legendas] remover trEl falhou:', e && e.message ? e.message : e); }
             }
           });
         } catch (e) {}

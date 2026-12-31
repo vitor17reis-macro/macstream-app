@@ -1365,7 +1365,7 @@ function get(port, p, headers) {
 
     // Confirma que engine.js limpa iptvProxyReqs e iptvProcs em killAllProcs e killPlaybackProcs
     const engSrc = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
-    assert.ok(engSrc.includes('for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }'), 'engine.js deve destruir iptvProxyReqs no encerramento');
+    assert.ok(engSrc.includes('for (const [, r] of iptvProxyReqs)') && engSrc.includes('r.destroy()'), 'engine.js deve destruir iptvProxyReqs no encerramento');
   });
 
 
@@ -8110,6 +8110,112 @@ return loadIptvStreamOnVideo;`
       total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
     }
     assert.ok(total <= 195, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 195`);
+  });
+
+  console.log('\n=== GRUPO 32: v7.5 — Magnet Redaction in JSON, VAD Reset Cleanup, Core Storage Recovery & Catch <=170 (Testes 221–224) ===');
+
+  await test('[221] printSummary(results, true, issues) redige magnet trackers/tokens E /Users/<nome>/ em issues JSON', async () => {
+    const { printSummary } = require(path.join(root, 'scripts', 'qa-real.js'));
+    const origLog = console.log;
+    const lines = [];
+    console.log = (...a) => lines.push(a.join(' '));
+    try {
+      printSummary([{ status: 'PASS', check: 'ok', detail: 'ok' }], true, [
+        {
+          severity: 'P1',
+          code: 'MAGNET_TEST',
+          message: 'falha em magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&tr=https://secret.example/announce?token=abc /Users/alice/x'
+        }
+      ]);
+      const parsed = JSON.parse(lines[0]);
+      assert.strictEqual(parsed.issues.length, 1);
+      const msg = parsed.issues[0].message;
+      assert.ok(!msg.includes('/Users/alice/'), 'Não pode conter /Users/alice/');
+      assert.ok(!msg.includes('token=abc') && !msg.includes('secret.example'), 'Não pode vazar tracker nem token=abc');
+      assert.ok(msg.includes('~/x'), 'Deve redigir caminho para ~/x');
+      assert.ok(msg.includes('0123456789abcdef0123456789abcdef01234567 (tr=1)'), 'Deve preservar infoHash e contagem de trackers redigida');
+    } finally {
+      console.log = origLog;
+    }
+  });
+
+  await test('[222] engine/vad-probe.js trata erro/reset de rede ao descarregar modelo sem unhandledRejection nem ficheiro .tmp residual', async () => {
+    const { EventEmitter } = require('events');
+    const { createVadProbeHelpers } = require(path.join(root, 'engine', 'vad-probe.js'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-vad222-'));
+    const destTmp = path.join(tmpDir, 'silero_vad.onnx.tmp');
+    let unhandled = 0;
+    const onUnhandled = () => { unhandled++; };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mockHttps = {
+        get: (url, opts, cb) => {
+          const req = new EventEmitter();
+          req.destroy = () => {};
+          setImmediate(() => {
+            const res = new EventEmitter();
+            res.statusCode = 200;
+            res.headers = {};
+            res.pipe = (out) => {
+              out.write(Buffer.from('partial-model-bytes'));
+              setImmediate(() => res.emit('error', new Error('ECONNRESET')));
+              return out;
+            };
+            cb(res);
+          });
+          return req;
+        }
+      };
+      const vad = createVadProbeHelpers({
+        fs, path, https: mockHttps, ffmpegPath: '/usr/bin/true', SELF: 'http://127.0.0.1:0',
+        DL_DIR: tmpDir, envelopeProcs: new Set(), runFF: () => null, killGroup: () => {},
+        tracksCache: {}, makeCacheKey: (h, i) => `${h}:${i}`, probeTracks: async () => null,
+        json: () => {}, findFile: () => null, isFileRangeOnDisk: () => null
+      });
+      let errCaught = null;
+      try {
+        await vad.downloadFileWithRedirects('https://raw.githubusercontent.com/snakers4/silero-vad/v5.1.2/src/silero_vad/data/silero_vad.onnx', destTmp);
+      } catch (e) {
+        errCaught = e;
+      }
+      assert.ok(errCaught && errCaught.message.includes('ECONNRESET'), 'Deve rejeitar com erro de rede ECONNRESET');
+      assert.strictEqual(fs.existsSync(destTmp), false, 'Ficheiro temporário .tmp deve ser removido após falha de rede');
+      assert.strictEqual(unhandled, 0, 'Zero unhandledRejection em falha de download VAD');
+    } finally {
+      process.removeListener('unhandledRejection', onUnhandled);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[223] renderer/js/core-storage.js recupera de JSON corrompido devolvendo fallback seguro sem exceção não capturada', async () => {
+    const csSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'core-storage.js'), 'utf8');
+    const storeMap = new Map([
+      ['macstream_prefs', '{corrupted-json!!!'],
+      ['macstream_ok', '{"theme":"dark"}']
+    ]);
+    const mockLS = {
+      getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+      setItem: (k, v) => storeMap.set(k, String(v)),
+      removeItem: (k) => storeMap.delete(k)
+    };
+    const { storage } = new Function('localStorage', 'window', 'state', 'DEFAULT_ADDONS', `${csSrc}\nreturn { storage };`)(
+      mockLS, {}, { privateMode: false }, []
+    );
+    const fallback = { theme: 'system', safe: true };
+    const recovered = storage.get('macstream_prefs', fallback);
+    assert.deepStrictEqual(recovered, fallback, 'JSON corrompido em localStorage deve devolver fallback sem lançar exceção');
+    assert.deepStrictEqual(storage.get('macstream_ok', {}), { theme: 'dark' }, 'JSON válido deve ser lido corretamente');
+  });
+
+  await test('[224] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 170', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 170, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 170`);
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
