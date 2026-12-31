@@ -81,6 +81,13 @@ function planRemuxStrategy({
       }
       return { action: 'remux', forceReRemux: true, audioIdx, audioLang, audioCount, canCopyAudio, isHevc, reason: 'dual-audio-mismatch', neededBytes };
     }
+    if (!(entry && entry.remuxing) && !(entry && entry.remuxVideoTag === 'hvc1') && needsHevcHvc1Retag({ fileName, localPath, cachedTracks })) {
+      const neededBytes = Math.round(sizeBytes * 1.25);
+      if (typeof diskFreeBytes === 'number' && neededBytes > 0 && diskFreeBytes < neededBytes) {
+        return { action: 'skip-low-disk', forceReRemux: true, audioIdx, audioLang, audioCount, canCopyAudio: true, isHevc: true, reason: 'low-disk', neededBytes };
+      }
+      return { action: 'retag-hvc1', forceReRemux: true, audioIdx, audioLang, audioCount, canCopyAudio: true, isHevc: true, reason: 'hevc-hev1-retag', neededBytes };
+    }
     return {
       action: 'skip-native',
       forceReRemux: false,
@@ -246,7 +253,7 @@ function createRemuxManager({
 
     const targetName = fileName || localPath || '';
     if (!cachedTracks && !remuxOpts.probed && /\.(mp4|m4v|mkv|avi|ts|m2ts)$/i.test(targetName)) {
-      if (!mp4ExistsValid || (!entry.remuxing && !Number.isInteger(entry.remuxAudioIdx))) {
+      if (!mp4ExistsValid || (!entry.remuxing && (!Number.isInteger(entry.remuxAudioIdx) || (/\.(mp4|m4v)$/i.test(targetName) && !entry.remuxVideoTag)))) {
         if (mp4ExistsValid) { entry.remuxMp4Path = mp4Path; entry.remuxReady = true; entry.remuxing = false; saveCacheManifest(); }
         probeTracks(h, fIdx).then((tr) => {
           if (!tracksCache[key]) setBoundedRecord(tracksCache, key, tr || { ok: false, audio: [] }, 60);
@@ -270,7 +277,7 @@ function createRemuxManager({
     if (mp4ExistsValid && !remuxOpts.forceReRemux) {
       entry.remuxMp4Path = mp4Path;
       entry.remuxReady = true;
-      if (plan.action === 'remux' && plan.forceReRemux && !remuxProcs.has(key)) {
+      if ((plan.action === 'remux' || plan.action === 'retag-hvc1') && plan.forceReRemux && !remuxProcs.has(key)) {
         saveCacheManifest();
         scheduleDeferredRemux(key, h, fIdx, localPath, fileName, { forceReRemux: true });
         return;
@@ -286,6 +293,9 @@ function createRemuxManager({
         entry.remuxAudioIdx = plan.audioIdx;
         entry.remuxAudioLang = plan.audioLang || '';
         entry.remuxAudioCount = plan.audioCount || 1;
+      }
+      if (!entry.remuxVideoTag && cachedTracks && cachedTracks.videoTag) {
+        entry.remuxVideoTag = cachedTracks.videoTag;
       }
       delete entry.remuxSkippedReason;
       entry.remuxing = false;
@@ -330,7 +340,7 @@ function createRemuxManager({
     if (liveFfmpegActive && !remuxOpts.ignoreLiveDefer) {
       entry.remuxing = false;
       saveCacheManifest();
-      scheduleDeferredRemux(key, h, fIdx, localPath, fileName, remuxOpts.forceReRemux ? { forceReRemux: true } : null);
+      scheduleDeferredRemux(key, h, fIdx, localPath, fileName, (remuxOpts.forceReRemux || plan.forceReRemux) ? { forceReRemux: true } : null);
       return;
     }
     const playbackActive = liveFfmpegActive || introProcs.size > 0 || envelopeProcs.size > 0;

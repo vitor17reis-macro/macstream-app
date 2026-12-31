@@ -2,19 +2,21 @@
 'use strict';
 
 /**
- * MacStream — Harness de QA com Dados Reais (100% READ-ONLY)
- * Inspeciona ~/Library/Application Support/MacStream/episode-cache/ sem NUNCA escrever,
- * mover, renomear, truncar ou apagar qualquer ficheiro da cache real.
+ * MacStream — Harness de QA com Dados Reais
+ * - Modo por omissão (npm run qa:real): 100% READ-ONLY sobre a cache local.
+ * - Modo opt-in (npm run qa:real:torrent): testa 1 episódio P2P real num diretório
+ *   temporário isolado em os.tmpdir() e remove-o no finally (NUNCA escreve na cache real).
  */
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const { selectPreferredRemuxAudio, parseTracksFromStderr, parseSilencedetectToSpeech } = require(path.join(ROOT, 'engine.js'));
+const { startEngine, selectPreferredRemuxAudio, parseTracksFromStderr, parseSilencedetectToSpeech } = require(path.join(ROOT, 'engine.js'));
 const { buildSilenceFilterChain } = require(path.join(ROOT, 'engine', 'audio-probe.js'));
 const { needsHevcHvc1Retag } = require(path.join(ROOT, 'engine', 'remux-helpers.js'));
 
@@ -34,6 +36,150 @@ const CACHE_DIR = process.env.MACSTREAM_QA_CACHE_DIR ? path.resolve(process.env.
 
 function redactPath(p) {
   return String(p || '').replace(/\/Users\/[^/\s"'`]+\//g, '~/');
+}
+
+function redactMagnet(uri) {
+  const raw = String(uri || '').trim();
+  const hm = raw.match(/xt=urn:btih:([a-f0-9]{40}|[a-z2-7]{32})/i);
+  const hash = hm ? hm[1].toLowerCase() : 'desconhecido';
+  const trMatches = raw.match(/[?&]tr=/gi);
+  const trCount = trMatches ? trMatches.length : 0;
+  return `magnet:?xt=urn:btih:${hash} (tr=${trCount})`;
+}
+
+function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
+  const opts = {
+    torrent: false,
+    magnet: String(env.MACSTREAM_QA_MAGNET || '').trim(),
+    fileIdx: 0,
+    durationSec: 40,
+    metaTimeoutSec: 35,
+    useCacheMagnet: false,
+    keepTmp: false
+  };
+  for (const arg of argv) {
+    if (arg === '--torrent') opts.torrent = true;
+    else if (arg === '--use-cache-magnet') opts.useCacheMagnet = true;
+    else if (arg === '--keep-tmp') opts.keepTmp = true;
+    else if (arg.startsWith('--magnet=')) opts.magnet = arg.slice('--magnet='.length).trim();
+    else if (arg.startsWith('--file-idx=')) {
+      const n = parseInt(arg.slice('--file-idx='.length), 10);
+      if (Number.isInteger(n) && n >= 0) opts.fileIdx = n;
+    } else if (arg.startsWith('--duration-sec=')) {
+      const n = parseInt(arg.slice('--duration-sec='.length), 10);
+      if (Number.isFinite(n)) opts.durationSec = Math.max(5, Math.min(120, n));
+    } else if (arg.startsWith('--meta-timeout-sec=')) {
+      const n = parseInt(arg.slice('--meta-timeout-sec='.length), 10);
+      if (Number.isFinite(n)) opts.metaTimeoutSec = Math.max(5, Math.min(90, n));
+    }
+  }
+  return opts;
+}
+
+function analyzeTorrentSamples(samples) {
+  const list = Array.isArray(samples) ? samples.filter(Boolean) : [];
+  if (!list.length) {
+    return {
+      minPeers: 0, avgPeers: 0, maxPeers: 0,
+      peakSpeedMBs: 0, avgSpeedMBs: 0,
+      finalDownloadedMB: 0, finalProgress: 0,
+      zeroPeerStallMs: 0, slowStartStallMs: 0,
+      progressMismatch: false, issues: []
+    };
+  }
+  let minPeers = Infinity;
+  let maxPeers = 0;
+  let sumPeers = 0;
+  let peakSpeedB = 0;
+  let sumSpeedB = 0;
+  let zeroStart = null;
+  let maxZeroStall = 0;
+  let slowStart = null;
+  let maxSlowStall = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    const tMs = Number(s.tMs) || 0;
+    const peers = Number(s.numPeers) || 0;
+    const spd = Number(s.downloadSpeed) || 0;
+    const done = Boolean(s.completed);
+    if (peers < minPeers) minPeers = peers;
+    if (peers > maxPeers) maxPeers = peers;
+    sumPeers += peers;
+    if (spd > peakSpeedB) peakSpeedB = spd;
+    sumSpeedB += spd;
+
+    if (peers === 0 && !done) {
+      if (zeroStart === null) zeroStart = tMs;
+      maxZeroStall = Math.max(maxZeroStall, tMs - zeroStart);
+    } else {
+      zeroStart = null;
+    }
+
+    if (peers >= 2 && spd < 51200 && !done) {
+      if (slowStart === null) slowStart = tMs;
+      maxSlowStall = Math.max(maxSlowStall, tMs - slowStart);
+    } else {
+      slowStart = null;
+    }
+  }
+
+  const last = list[list.length - 1];
+  const finalDownloadedMB = +((Number(last.downloaded) || 0) / 1048576).toFixed(2);
+  const finalProgress = +(Number(last.progress) || 0).toFixed(4);
+  const progressMismatch = Boolean(finalProgress >= 0.99 && !last.completed);
+  const issues = [];
+  if (maxZeroStall > 8000) {
+    issues.push({ severity: 'P1', code: 'ZERO_PEER_STALL', message: `Stall contínuo com 0 peers durante ${Math.round(maxZeroStall / 1000)}s (> 8s)` });
+  }
+  if (maxSlowStall > 10000) {
+    issues.push({ severity: 'P2', code: 'SLOW_START_STALL', message: `Velocidade < 50 KB/s com >= 2 peers durante ${Math.round(maxSlowStall / 1000)}s (> 10s)` });
+  }
+  if (progressMismatch) {
+    issues.push({ severity: 'P1', code: 'PROGRESS_MISMATCH', message: `Progresso ${(finalProgress * 100).toFixed(1)}% mas completed=false` });
+  }
+
+  return {
+    minPeers: minPeers === Infinity ? 0 : minPeers,
+    avgPeers: +(sumPeers / list.length).toFixed(1),
+    maxPeers,
+    peakSpeedMBs: +(peakSpeedB / 1048576).toFixed(2),
+    avgSpeedMBs: +(sumSpeedB / list.length / 1048576).toFixed(2),
+    finalDownloadedMB,
+    finalProgress,
+    zeroPeerStallMs: maxZeroStall,
+    slowStartStallMs: maxSlowStall,
+    progressMismatch,
+    issues
+  };
+}
+
+function analyzeStopReport(report) {
+  const r = (report && typeof report === 'object') ? report : {};
+  const st = (r.streams && typeof r.streams === 'object') ? r.streams : {};
+  const fp = (r.ffmpegProcs && typeof r.ffmpegProcs === 'object') ? r.ffmpegProcs : {};
+  const activeStreamRefs = Number(st.activeStreamRefs ?? r.activeStreamRefs ?? 0) || 0;
+  const activePumps = Number(st.activePumps ?? r.activePumps ?? 0) || 0;
+  let ffmpegTotal = 0;
+  if (typeof r.ffmpegProcs === 'number') {
+    ffmpegTotal = r.ffmpegProcs;
+  } else {
+    for (const k of Object.keys(fp)) {
+      const v = Number(fp[k]);
+      if (Number.isFinite(v) && v > 0) ffmpegTotal += v;
+    }
+  }
+  const issues = [];
+  if (activeStreamRefs > 0) issues.push({ severity: 'P1', code: 'STREAM_REF_LEAK', message: `activeStreamRefs=${activeStreamRefs} após /stop?destroy=1` });
+  if (activePumps > 0) issues.push({ severity: 'P1', code: 'PUMP_LEAK', message: `activePumps=${activePumps} após /stop?destroy=1` });
+  if (ffmpegTotal > 0) issues.push({ severity: 'P1', code: 'FFMPEG_PROC_LEAK', message: `ffmpegTotal=${ffmpegTotal} processos FFmpeg ainda ativos após /stop?destroy=1` });
+  return {
+    activeStreamRefs,
+    activePumps,
+    ffmpegTotal,
+    leaked: issues.length > 0,
+    issues
+  };
 }
 
 function runFfmpegCollect(args, { collectStdout = false, timeoutMs = 25000 } = {}) {
@@ -129,9 +275,6 @@ async function runAdaptiveSilencedetect(filePath, audioIdx, isSurround, startSec
   const plan = isSurround
     ? [
         { useCenterChannel: true, thresholdDb: -30 },
-        { useCenterChannel: true, thresholdDb: -25 },
-        { useCenterChannel: true, thresholdDb: -22 },
-        { useCenterChannel: false, thresholdDb: -30 },
         { useCenterChannel: false, thresholdDb: -25 }
       ]
     : [{ useCenterChannel: false, thresholdDb: -30 }];
@@ -172,9 +315,287 @@ async function runAdaptiveSilencedetect(filePath, audioIdx, isSurround, startSec
   };
 }
 
+function findFreeLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const port = srv.address().port;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function httpRequestJson(urlStr, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(to); resolve(v); } };
+    const req = http.get(urlStr, { headers: { Origin: 'null', 'X-MacStream': '1' } }, (res) => {
+      let body = '';
+      res.on('data', (d) => { if (body.length < 1048576) body += String(d); });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(body); } catch (_) {}
+        finish({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json, body, ms: Date.now() - t0 });
+      });
+      res.on('error', (e) => finish({ ok: false, status: res.statusCode || 0, error: e.message, ms: Date.now() - t0 }));
+    });
+    const to = setTimeout(() => { try { req.destroy(); } catch (_) {} finish({ ok: false, status: 0, error: 'timeout', ms: Date.now() - t0 }); }, timeoutMs);
+    req.on('error', (e) => finish({ ok: false, status: 0, error: e.message, ms: Date.now() - t0 }));
+  });
+}
+
+function httpRangeProbe(urlStr, rangeHeader, timeoutMs = 15000, stopAfterFirstChunk = false) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(to); resolve(v); } };
+    const req = http.get(urlStr, { headers: { Origin: 'null', 'X-MacStream': '1', Range: rangeHeader } }, (res) => {
+      let firstByteMs = null;
+      let bytes = 0;
+      const contentRange = res.headers['content-range'] || '';
+      res.on('data', (chunk) => {
+        if (firstByteMs === null) firstByteMs = Date.now() - t0;
+        bytes += chunk.length;
+        if (stopAfterFirstChunk && bytes > 0) {
+          try { res.destroy(); req.destroy(); } catch (_) {}
+          finish({ ok: res.statusCode === 206 && bytes > 0, status: res.statusCode, contentRange, ttfbMs: firstByteMs, bytes });
+        }
+      });
+      res.on('end', () => {
+        try { req.destroy(); } catch (_) {}
+        finish({ ok: res.statusCode === 206 && bytes > 0, status: res.statusCode, contentRange, ttfbMs: firstByteMs ?? (Date.now() - t0), bytes });
+      });
+      res.on('error', (e) => {
+        if (done) return;
+        finish({ ok: false, status: res.statusCode || 0, contentRange, error: e.message, ttfbMs: Date.now() - t0, bytes });
+      });
+    });
+    const to = setTimeout(() => { try { req.destroy(); } catch (_) {} finish({ ok: false, status: 0, error: 'timeout', ttfbMs: Date.now() - t0, bytes: 0 }); }, timeoutMs);
+    req.on('error', (e) => finish({ ok: false, status: 0, error: e.message, ttfbMs: Date.now() - t0, bytes: 0 }));
+  });
+}
+
+function readMostRecentCacheMagnet() {
+  const manifestPath = path.join(CACHE_DIR, 'cache-state.json');
+  if (!fs.existsSync(manifestPath)) return null;
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const items = Object.values((manifest && manifest.items) || {})
+      .filter(it => it && typeof it.magnet === 'string' && /^magnet:\?/i.test(it.magnet.trim()))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!items.length) return null;
+    return { magnet: items[0].magnet.trim(), fileIdx: Number.isInteger(items[0].fileIdx) ? items[0].fileIdx : 0, name: items[0].name || '' };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function runTorrentRealQa(cliOpts, results, push) {
+  let targetMagnet = cliOpts.magnet;
+  let targetFileIdx = cliOpts.fileIdx;
+  if (!targetMagnet && cliOpts.useCacheMagnet) {
+    const found = readMostRecentCacheMagnet();
+    if (found) {
+      targetMagnet = found.magnet;
+      if (!process.argv.some(a => a.startsWith('--file-idx='))) targetFileIdx = found.fileIdx;
+    }
+  }
+  if (!targetMagnet || !/^magnet:\?/i.test(targetMagnet)) {
+    push('INFO', 'Torrent Real', 'skip limpo (sem magnet configurado)');
+    return;
+  }
+
+  push('INFO', 'Torrent Real', `Alvo=${redactMagnet(targetMagnet)} | fileIdx=${targetFileIdx} | dur=${cliOpts.durationSec}s | metaTimeout=${cliOpts.metaTimeoutSec}s`);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'macstream-qa-torrent-'));
+  const port = await findFreeLoopbackPort();
+  const token = crypto.randomBytes(12).toString('hex');
+  const baseUrl = `http://127.0.0.1:${port}/${token}`;
+  const engine = startEngine({ port, ffmpegPath, cacheDir: tmpDir, token });
+  const detectedIssues = [];
+
+  try {
+    // (a) Arranque & Metadados
+    const q = new URLSearchParams({ magnet: targetMagnet, fileIdx: String(targetFileIdx) });
+    const startRes = await httpRequestJson(`${baseUrl}/start?${q.toString()}`, cliOpts.metaTimeoutSec * 1000);
+    const timeToStartMs = startRes.ms;
+    if (!startRes.ok || !startRes.json || !startRes.json.ok) {
+      const errMsg = (startRes.json && startRes.json.error) || startRes.error || `HTTP ${startRes.status}`;
+      // Se falhou por timeout com 0 peers, trata como WARN (rede/seeders); erro real do motor é FAIL
+      const stCheck = await httpRequestJson(`${baseUrl}/status`, 4000);
+      const peersNow = (stCheck.json && stCheck.json.numPeers) || 0;
+      if (/timeout|metadados/i.test(errMsg) && peersNow === 0) {
+        push('WARN', 'P2P Arranque', `Sem metadados em ${timeToStartMs} ms com 0 peers (${errMsg})`);
+        detectedIssues.push({ severity: 'P1', code: 'META_TIMEOUT_ZERO_PEERS', message: `Sem metadados em ${timeToStartMs}ms (0 peers)` });
+      } else {
+        push('FAIL', 'P2P Arranque', `Falhou em ${timeToStartMs} ms: ${errMsg}`);
+        detectedIssues.push({ severity: 'P1', code: 'START_ERROR', message: errMsg });
+      }
+      return;
+    }
+
+    const info = startRes.json;
+    const hash = String(info.infoHash || '').toLowerCase();
+    const fIdx = Number.isInteger(info.fileIdx) ? info.fileIdx : targetFileIdx;
+    let timeToMetaMs = timeToStartMs;
+    let metaReady = Boolean(info.length > 0 || info.diskComplete);
+    let lastStatus = null;
+    const metaT0 = Date.now();
+    while (!metaReady && (Date.now() - metaT0) < cliOpts.metaTimeoutSec * 1000) {
+      const st = await httpRequestJson(`${baseUrl}/status?hash=${hash}&fileIdx=${fIdx}`, 4000);
+      if (st.ok && st.json) {
+        lastStatus = st.json;
+        if (st.json.ready || (st.json.length || 0) > 0) {
+          metaReady = true;
+          timeToMetaMs = timeToStartMs + (Date.now() - metaT0);
+          break;
+        }
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+
+    if (metaReady && timeToMetaMs < 12000) {
+      push('PASS', 'P2P Metadados', `start=${timeToStartMs}ms | meta=${timeToMetaMs}ms | ficheiro=${String(info.name || '').slice(0, 48)} (${((info.length || 0) / 1048576).toFixed(1)} MB)`);
+    } else if (metaReady) {
+      push('WARN', 'P2P Metadados', `start=${timeToStartMs}ms | meta=${timeToMetaMs}ms (>= 12s) | ficheiro=${String(info.name || '').slice(0, 48)}`);
+    } else {
+      const peersNow = (lastStatus && lastStatus.numPeers) || 0;
+      push(peersNow === 0 ? 'WARN' : 'FAIL', 'P2P Metadados', `Timeout (${cliOpts.metaTimeoutSec}s) com ${peersNow} peers`);
+      return;
+    }
+
+    // (b) Curva de Download, Peers & Stalls
+    const samples = [];
+    const sampleT0 = Date.now();
+    while ((Date.now() - sampleT0) < cliOpts.durationSec * 1000) {
+      const st = await httpRequestJson(`${baseUrl}/status?hash=${hash}&fileIdx=${fIdx}`, 4000);
+      if (st.ok && st.json) {
+        const d = st.json;
+        samples.push({
+          tMs: Date.now() - sampleT0,
+          ready: Boolean(d.ready),
+          numPeers: d.numPeers || 0,
+          downloadSpeed: d.downloadSpeed || 0,
+          downloaded: d.downloaded || 0,
+          length: d.length || info.length || 0,
+          progress: d.progress || 0,
+          completed: Boolean(d.diskComplete || d.progress >= 0.999)
+        });
+        if ((d.downloaded || 0) >= 8 * 1024 * 1024 || d.diskComplete) break;
+      }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+
+    const stats = analyzeTorrentSamples(samples);
+    detectedIssues.push(...stats.issues);
+    const curveSummary = `peers=${stats.minPeers}/${stats.avgPeers}/${stats.maxPeers} | vel=${stats.avgSpeedMBs} (pico ${stats.peakSpeedMBs}) MB/s | dl=${stats.finalDownloadedMB} MB (${(stats.finalProgress * 100).toFixed(1)}%)`;
+    if (stats.progressMismatch) {
+      push('FAIL', 'P2P Curva Download', `${curveSummary} | progressMismatch=true`);
+    } else if (stats.zeroPeerStallMs > 8000 || stats.slowStartStallMs > 10000 || stats.finalDownloadedMB < 1) {
+      push('WARN', 'P2P Curva Download', `${curveSummary} | zeroPeerStall=${Math.round(stats.zeroPeerStallMs / 1000)}s slowStall=${Math.round(stats.slowStartStallMs / 1000)}s`);
+    } else {
+      push('PASS', 'P2P Curva Download', curveSummary);
+    }
+
+    // (c) Probe HTTP Range 206 & Tail-Probe
+    const headProbe = await httpRangeProbe(`${baseUrl}/stream/${hash}/${fIdx}`, 'bytes=0-65535', 15000, false);
+    if (headProbe.ok && headProbe.ttfbMs < 5000) {
+      push('PASS', 'P2P Range 206 Head', `TTFB=${headProbe.ttfbMs}ms | ${headProbe.bytes} B | ${headProbe.contentRange}`);
+    } else if (headProbe.ok) {
+      push('WARN', 'P2P Range 206 Head', `TTFB=${headProbe.ttfbMs}ms (>= 5000ms) | ${headProbe.bytes} B`);
+    } else {
+      push('FAIL', 'P2P Range 206 Head', `Falhou: HTTP ${headProbe.status} (${headProbe.error || 'sem dados'})`);
+      detectedIssues.push({ severity: 'P1', code: 'RANGE_HEAD_FAIL', message: `Range 206 head falhou: ${headProbe.error || headProbe.status}` });
+    }
+
+    const totalLen = Number(info.length) || (samples.length ? samples[samples.length - 1].length : 0);
+    if (totalLen > 524288) {
+      const tailRange = `bytes=${totalLen - 524288}-${totalLen - 1}`;
+      const tailProbe = await httpRangeProbe(`${baseUrl}/stream/${hash}/${fIdx}`, tailRange, 12000, true);
+      if (tailProbe.ok) {
+        push('PASS', 'P2P Tail-Probe (moov/Cues)', `TTFB=${tailProbe.ttfbMs}ms | ${tailProbe.bytes} B | HTTP ${tailProbe.status}`);
+      } else {
+        push('WARN', 'P2P Tail-Probe (moov/Cues)', `Indisponível em 12s (${tailProbe.error || ('HTTP ' + tailProbe.status)})`);
+      }
+    }
+
+    // (d) Probe de Faixas & Estratégia de Remux
+    const trRes = await httpRequestJson(`${baseUrl}/tracks/${hash}/${fIdx}`, 15000);
+    if (trRes.ok && trRes.json && trRes.json.ok) {
+      const tr = trRes.json;
+      const pref = selectPreferredRemuxAudio(tr);
+      const audioDesc = (tr.audio || []).map(a => `#${a.n}:${a.lang || 'und'}/${a.codec || '?'}/${a.ch || '?'}`).join(', ') || 'nenhuma';
+      push('INFO', 'P2P Tracks', `video=${tr.video || '?'} | tag=${tr.videoTag || '?'} | dur=${Math.round(tr.duration || 0)}s | audio=[${audioDesc}] | pref=#${pref.audioIdx}(${pref.lang || 'und'})`);
+      if (needsHevcHvc1Retag({ fileName: info.name, cachedTracks: tr })) {
+        push('WARN', 'P2P HEVC hev1', `tag=hev1 detetado — candidato a retag-hvc1 para Intel UHD 617`);
+        detectedIssues.push({ severity: 'P2', code: 'HEVC_HEV1', message: 'Torrent MP4 HEVC usa tag hev1 (será re-tagged para hvc1)' });
+      }
+      if ((tr.audio || []).length > 1 && pref.audioIdx !== 0) {
+        push('WARN', 'P2P Dual-Audio', `Faixa preferida é #${pref.audioIdx} (${pref.lang || 'und'}) em vez de #0`);
+      }
+    } else {
+      push('INFO', 'P2P Tracks', `Probe indisponível na janela de teste (${trRes.error || ('HTTP ' + trRes.status)})`);
+    }
+  } finally {
+    // (e) Paragem Limpa, Fugas & Integridade
+    try {
+      await httpRequestJson(`${baseUrl}/stop?destroy=1`, 5000);
+      await new Promise(r => setTimeout(r, 500));
+      const repRes = await httpRequestJson(`${baseUrl}/report`, 5000);
+      if (repRes.ok && repRes.json) {
+        const leakCheck = analyzeStopReport(repRes.json);
+        detectedIssues.push(...leakCheck.issues);
+        if (!leakCheck.leaked) {
+          push('PASS', 'P2P Stop & Fugas', `activeStreamRefs=0 | activePumps=0 | ffmpegTotal=0`);
+        } else {
+          push('FAIL', 'P2P Stop & Fugas', `Fugas detetadas: refs=${leakCheck.activeStreamRefs} pumps=${leakCheck.activePumps} ffmpeg=${leakCheck.ffmpegTotal}`);
+        }
+      } else {
+        push('WARN', 'P2P Stop & Fugas', `Não foi possível ler /report após /stop (${repRes.error || repRes.status})`);
+      }
+
+      const tmpManifest = path.join(tmpDir, 'cache-state.json');
+      if (fs.existsSync(tmpManifest)) {
+        try {
+          JSON.parse(fs.readFileSync(tmpManifest, 'utf8'));
+          const mode = fs.statSync(tmpManifest).mode & 0o777;
+          if (mode === 0o600) push('PASS', 'P2P Manifesto Isolado', 'cache-state.json válido com permissão 0o600');
+          else push('WARN', 'P2P Manifesto Isolado', `cache-state.json válido mas permissão 0o${mode.toString(8)} (!= 0o600)`);
+        } catch (e) {
+          push('FAIL', 'P2P Manifesto Isolado', `JSON inválido: ${e.message}`);
+        }
+      }
+    } catch (e) {
+      push('WARN', 'P2P Stop & Fugas', `Erro no teardown: ${e && e.message ? e.message : e}`);
+    }
+
+    try { await engine.stop(); } catch (e) { console.warn('[qa:real:torrent] erro em engine.stop():', e && e.message ? e.message : e); }
+    if (!cliOpts.keepTmp) {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) { console.warn('[qa:real:torrent] erro ao limpar tmpDir:', e && e.message ? e.message : e); }
+    } else {
+      push('INFO', 'P2P TmpDir', `Preservado por --keep-tmp em ${redactPath(tmpDir)}`);
+    }
+
+    if (detectedIssues.length) {
+      console.log('\n--- Problemas P2P Detetados (P1/P2) ---');
+      for (const iss of detectedIssues) {
+        console.log(`  [${iss.severity}] ${iss.code}: ${redactPath(iss.message)}`);
+      }
+    }
+  }
+}
+
 async function main() {
+  const cliOpts = parseCliArgs(process.argv.slice(2), process.env);
   const results = [];
   const push = (status, check, detail) => results.push({ status, check, detail });
+
+  if (cliOpts.torrent) {
+    await runTorrentRealQa(cliOpts, results, push);
+    printSummary(results);
+    process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
+  }
 
   // 1. Verificar CSS --ms-hud-offset (independente da cache)
   try {
@@ -305,7 +726,7 @@ async function main() {
       push('FAIL', `Range 206 TTFB [${label}]`, `Falhou: ${ttfb.error || ('HTTP ' + ttfb.status)}`);
     }
 
-    // silencedetect adaptativo real na faixa preferida (pan=mono|c0=FC + retry -30/-25/-22dB)
+    // silencedetect adaptativo rápido (FC -30dB -> mix -25dB + janela alternativa t=240s)
     const sdStart = (tracks.duration || 0) > 140 ? 90 : 0;
     const sdDur = (tracks.duration || 0) > 140 ? 45 : Math.min(20, Math.max(5, Math.floor(tracks.duration || 10)));
     const audioTrack = (tracks.audio && (tracks.audio[pref.audioIdx] || tracks.audio[0])) || null;
@@ -342,7 +763,17 @@ function printSummary(results) {
   console.log(`\nResumo qa:real: ${c('PASS')} PASS | ${c('WARN')} WARN | ${c('FAIL')} FAIL | ${c('INFO')} INFO\n`);
 }
 
-main().catch((e) => {
-  console.error('[qa:real] erro fatal:', e && e.message ? e.message : e);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('[qa:real] erro fatal:', e && e.message ? e.message : e);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  redactPath,
+  redactMagnet,
+  parseCliArgs,
+  analyzeTorrentSamples,
+  analyzeStopReport
+};

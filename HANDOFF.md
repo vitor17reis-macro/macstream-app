@@ -1,3 +1,16 @@
+## MacStream v6.6 — Re-tag HEVC `hvc1` para Cache Existente, `silencedetect` Multi-Janela Rápido & Harness `qa:real:torrent` Isolado
+- **Fase 1 — Re-tag Lossless `hev1 → hvc1` em `.mp4` Já em Cache (`engine/remux-helpers.js`):**
+  - `planRemuxStrategy` deteta `.mp4`/`.m4v` HEVC com `videoTag === 'hev1'` já existentes na cache (`mp4ExistsValid: true`, `remuxReady: true`) quando `!entry.remuxing` e `entry.remuxVideoTag !== 'hvc1'`, aplicando a guarda de disco `1.25×` e agendando `{ action: 'retag-hvc1', forceReRemux: true }` lossless para ativar descodificação HW no Intel UHD 617.
+  - `triggerAutoRemuxIfNeeded` alarga a sonda de faixas a `.mp4`/`.m4v` sem `entry.remuxVideoTag`, agenda `scheduleDeferredRemux(..., { forceReRemux: true })` também para `action === 'retag-hvc1'` e persiste `entry.remuxVideoTag` no manifesto.
+- **Fase 2 — `silencedetect` Multi-Janela Rápido em Surround 5.1 (`engine/audio-probe.js`):**
+  - `serveSilencedetect` recalcula `resolveDirectPath(winStart)` por janela e usa plano rápido de 2 tentativas por janela em surround (`startSec: FC -30dB → mix -25dB` → `altStart = startSec + 150: FC -30dB → mix -25dB` apenas se `< 2` intervalos e dentro da duração), com early-exit imediato em `>= 3` intervalos e retorno/cache de `usedStart`.
+- **Fase 3 — Harness Opt-In `npm run qa:real:torrent` 100% Isolado (`package.json`, `scripts/qa-real.js`):**
+  - Adicionado script `"qa:real:torrent": "node scripts/qa-real.js --torrent"` que corre exclusivamente numa diretoria temporária `os.tmpdir()/macstream-qa-torrent-*` limpa em `finally` (nunca toca na cache real).
+  - Suporta `--magnet=`, `--file-idx=`, `--duration-sec=`, `--meta-timeout-sec=`, `--use-cache-magnet` e `--keep-tmp`, com redação de privacidade (`redactPath`, `redactMagnet`), skip limpo (`exit 0`) sem magnet, 5 fases sequenciais (Arranque/Meta, Curva/Stalls, Range 206 Head & Tail-Probe, Faixas/Remux, Stop/Leaks/Permissões `0o600`) e helpers puros exportados (`analyzeTorrentSamples`, `analyzeStopReport`).
+- **Fase 5 & 6 — Testes Comportamentais `[179]`–`[185]` & Validação (`tests/run.js`):**
+  - Atualizado teste `[173]` para o plano surround rápido de v6.6 e adicionados 7 testes 100% comportamentais (`[179]`–`[185]` → **`185/185`** em `tests/run.js`, **`50/50`** em `tests/suite50.js`, **`58/58`** em `tests/extra.js`), incluindo geração real de `.mp4` HEVC `hev1` temporário para validar `scripts/qa-real.js` em sub-processo sem mutações.
+  - Invariantes preservados: `0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/animate-pulse`, `0` classes Tailwind hardcoded em JS/HTML, `engine.js` em `1232` linhas.
+
 ## MacStream v6.5 — Precisão Acústica DTS 5.1, HEVC HW `hvc1` (Intel UHD 617), Guarda de Disco & Modularização de Remux
 - **Fase 1 — `silencedetect` Adaptativo para DTS 5.1 / BluRay (`engine/audio-probe.js`, `scripts/qa-real.js`):**
   - Extraído helper puro `buildSilenceFilterChain({ isSurround, useCenterChannel, thresholdDb })` em `engine/audio-probe.js`.

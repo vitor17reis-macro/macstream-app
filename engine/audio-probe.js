@@ -106,7 +106,8 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       const cIntervals = Array.isArray(cachedSilence) ? cachedSilence : (cachedSilence.intervals || []);
       const cCenter = Array.isArray(cachedSilence) ? false : Boolean(cachedSilence.centerChannel);
       const cThr = Array.isArray(cachedSilence) ? -30 : (cachedSilence.thresholdDb ?? -30);
-      return json(res, 200, { ok: true, start: startSec, dur, intervals: cIntervals, centerChannel: cCenter, thresholdDb: cThr, attempts: 0, cached: true });
+      const cUsedStart = Array.isArray(cachedSilence) ? startSec : (cachedSilence.usedStart ?? startSec);
+      return json(res, 200, { ok: true, start: startSec, usedStart: cUsedStart, dur, intervals: cIntervals, centerChannel: cCenter, thresholdDb: cThr, attempts: 0, cached: true });
     }
     killGroup(envelopeProcs);
     const found = findFile(hash, idx);
@@ -119,20 +120,23 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       }
       if (res.destroyed) return;
       if (res.headersSent) return;
-      let approxByte = 0;
-      if (found && found.file && startSec > 0 && cached && cached.duration > 0) {
-        approxByte = Math.floor(Math.min(0.99, startSec / cached.duration) * found.file.length);
-      }
-      const directDiskPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 3 * 1024 * 1024);
+      const resolveDirectPath = (winStart) => {
+        let approxByte = 0;
+        if (found && found.file && winStart > 0 && cached && cached.duration > 0) {
+          approxByte = Math.floor(Math.min(0.99, winStart / cached.duration) * found.file.length);
+        }
+        return isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 3 * 1024 * 1024);
+      };
       const audioTrack = (cached && cached.audio && (cached.audio[aIdx] || cached.audio[0])) || null;
       const isSurround = /5\.1|7\.1|6\.1|quad|5\.0|side/i.test(audioTrack ? (audioTrack.ch || '') : '');
       const MAX_STDERR_BYTES = 256 * 1024;
 
-      const runSilence = (afChain) => new Promise((resolve) => {
-        const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-threads', '1', '-filter_threads', '1', '-probesize', directDiskPath ? '1M' : '2M', '-analyzeduration', directDiskPath ? '1000000' : '1500000'];
-        if (startSec > 0) args.push('-ss', String(startSec), '-accurate_seek');
-        else if (!directDiskPath) args.push('-seekable', '0');
-        args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', afChain, '-f', 'null', '-');
+      const runSilence = (afChain, winStart = startSec) => new Promise((resolve) => {
+        const winDiskPath = resolveDirectPath(winStart);
+        const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-threads', '1', '-filter_threads', '1', '-probesize', winDiskPath ? '1M' : '2M', '-analyzeduration', winDiskPath ? '1000000' : '1500000'];
+        if (winStart > 0) args.push('-ss', String(winStart), '-accurate_seek');
+        else if (!winDiskPath) args.push('-seekable', '0');
+        args.push('-i', winDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', afChain, '-f', 'null', '-');
         const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, envelopeProcs);
         let err = '';
         let done = false;
@@ -161,39 +165,48 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         }
       });
 
+      const altStart = startSec + 150;
+      const canTryAltWindow = !(cached && cached.duration > 0) || (altStart + Math.min(20, dur) < cached.duration);
       const plan = isSurround
         ? [
-            { useCenterChannel: true, thresholdDb: -30 },
-            { useCenterChannel: true, thresholdDb: -25 },
-            { useCenterChannel: true, thresholdDb: -22 },
-            { useCenterChannel: false, thresholdDb: -30 },
-            { useCenterChannel: false, thresholdDb: -25 }
+            { winStart: startSec, useCenterChannel: true, thresholdDb: -30, isAlt: false },
+            { winStart: startSec, useCenterChannel: false, thresholdDb: -25, isAlt: false },
+            ...(canTryAltWindow ? [
+              { winStart: altStart, useCenterChannel: true, thresholdDb: -30, isAlt: true },
+              { winStart: altStart, useCenterChannel: false, thresholdDb: -25, isAlt: true }
+            ] : [])
           ]
-        : [{ useCenterChannel: false, thresholdDb: -30 }];
+        : [
+            { winStart: startSec, useCenterChannel: false, thresholdDb: -30, isAlt: false },
+            ...(canTryAltWindow ? [{ winStart: altStart, useCenterChannel: false, thresholdDb: -30, isAlt: true }] : [])
+          ];
 
       let bestIntervals = [];
       let bestThresholdDb = -30;
       let bestUsedCenter = Boolean(isSurround);
+      let bestStartSec = startSec;
       let attempts = 0;
 
       for (const step of plan) {
         if (res.destroyed || bestIntervals.length >= 3) break;
+        if (step.isAlt && bestIntervals.length >= 2) break;
         attempts++;
         const afChain = buildSilenceFilterChain({ isSurround, useCenterChannel: step.useCenterChannel, thresholdDb: step.thresholdDb });
-        const stderrLog = await runSilence(afChain);
-        const cur = parseSilencedetectToSpeech(stderrLog, startSec, dur);
+        const stderrLog = await runSilence(afChain, step.winStart);
+        const cur = parseSilencedetectToSpeech(stderrLog, step.winStart, dur);
         if (cur.length > bestIntervals.length) {
           bestIntervals = cur;
           bestThresholdDb = step.thresholdDb;
           bestUsedCenter = Boolean(isSurround && step.useCenterChannel);
+          bestStartSec = step.winStart;
         }
       }
 
       if (bestIntervals.length >= 3) {
-        setBoundedRecord(silenceCache, sKey, { intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb }, AUDIO_CACHE_MAX);
+        setBoundedRecord(silenceCache, sKey, { intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, usedStart: bestStartSec }, AUDIO_CACHE_MAX);
       }
       if (!res.destroyed && !res.headersSent) {
-        json(res, 200, { ok: bestIntervals.length >= 2, start: startSec, dur, intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, attempts });
+        json(res, 200, { ok: bestIntervals.length >= 2, start: startSec, usedStart: bestStartSec, dur, intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, attempts });
       }
     })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) { console.warn('[audio-probe] falha ao responder 500:', x && x.message ? x.message : x); } } });
   }

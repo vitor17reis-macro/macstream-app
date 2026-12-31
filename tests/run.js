@@ -6181,23 +6181,18 @@ return loadIptvStreamOnVideo;`
     assert.strictEqual(rMkv.videoTag, undefined, 'MKV sem FourCC deve devolver videoTag=undefined');
   });
 
-  await test('[173] serveSilencedetect em 5.1 faz retry adaptativo (-30dB -> -25dB -> -22dB) em FC e conserva sempre o melhor resultado', async () => {
+  await test('[173] serveSilencedetect em 5.1 faz retry adaptativo (FC -30dB -> mistura -25dB) e conserva sempre o melhor resultado', async () => {
     const { EventEmitter } = require('events');
     const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
     const { parseSilencedetectToSpeech } = require(path.join(root, 'engine', 'media-utils.js'));
 
     const afCalls = [];
     const responsesByAf = (af) => {
-      if (af.includes('pan=mono|c0=FC') && af.includes('-30dB')) return ''; // 0 intervalos
-      if (af.includes('pan=mono|c0=FC') && af.includes('-25dB')) {
-        // 2 intervalos de fala válidos
+      if (af.includes('pan=mono|c0=FC') && af.includes('-30dB')) {
+        // 2 intervalos de fala válidos em FC -30dB
         return '[silencedetect] silence_start: 2.0\n[silencedetect] silence_end: 4.0\n[silencedetect] silence_start: 6.5\n[silencedetect] silence_end: 45.0\n';
       }
-      if (af.includes('pan=mono|c0=FC') && af.includes('-22dB')) {
-        // Apenas 1 intervalo
-        return '[silencedetect] silence_start: 3.0\n[silencedetect] silence_end: 45.0\n';
-      }
-      // Mistura completa devolve 0 intervalos (não deve sobrescrever os 2 de FC -25dB!)
+      // Mistura completa (-25dB) devolve 0 intervalos (não deve sobrescrever os 2 de FC -30dB!)
       return '';
     };
 
@@ -6251,12 +6246,13 @@ return loadIptvStreamOnVideo;`
 
     assert.strictEqual(jsonOut.code, 200);
     assert.strictEqual(jsonOut.body.ok, true, 'Com 2 intervalos válidos deve devolver ok=true');
-    assert.strictEqual(jsonOut.body.intervals.length, 2, 'Deve preservar os 2 intervalos do FC -25dB e nunca sobrescrever com 0 da mistura completa');
+    assert.strictEqual(jsonOut.body.intervals.length, 2, 'Deve preservar os 2 intervalos do FC -30dB e nunca sobrescrever com 0 da mistura completa');
     assert.strictEqual(jsonOut.body.centerChannel, true, 'Melhor resultado veio do canal central FC');
-    assert.strictEqual(jsonOut.body.thresholdDb, -25, 'Melhor threshold deve ser -25dB');
-    assert.ok(afCalls.some(a => a.includes('pan=mono|c0=FC') && a.includes('-30dB')), 'Deve tentar FC -30dB');
-    assert.ok(afCalls.some(a => a.includes('pan=mono|c0=FC') && a.includes('-25dB')), 'Deve tentar FC -25dB');
-    assert.ok(afCalls.some(a => a.includes('pan=mono|c0=FC') && a.includes('-22dB')), 'Deve tentar FC -22dB');
+    assert.strictEqual(jsonOut.body.thresholdDb, -30, 'Melhor threshold deve ser -30dB');
+    assert.strictEqual(jsonOut.body.usedStart, 90, 'Não deve saltar para janela alternativa quando já obteve 2 intervalos na janela inicial');
+    assert.strictEqual(afCalls.length, 2, 'Deve executar apenas FC -30dB e mistura -25dB na janela inicial');
+    assert.ok(afCalls[0].includes('pan=mono|c0=FC') && afCalls[0].includes('-30dB'), '1ª tentativa deve ser FC -30dB');
+    assert.ok(!afCalls[1].includes('pan=mono|c0=FC') && afCalls[1].includes('-25dB'), '2ª tentativa deve ser mistura completa -25dB');
   });
 
   await test('[174] engine/remux-helpers.js: planRemuxStrategy e buildRemuxFfmpegArgs geram retag-hvc1 para hev1 e skip-native para hvc1', async () => {
@@ -6420,6 +6416,374 @@ return loadIptvStreamOnVideo;`
     });
     assert.strictEqual(p3.action, 'skip-native', 'Quando remuxAudioIdx já coincide com eng (#2), não deve re-remuxar');
     assert.strictEqual(p3.forceReRemux, false);
+  });
+
+  await test('[179] planRemuxStrategy devolve retag-hvc1 (forceReRemux: true) para .mp4 HEVC hev1 já em cache e skip-native quando remuxVideoTag=hvc1', async () => {
+    const { planRemuxStrategy } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const hev1Tracks = { ok: true, video: 'hevc', videoTag: 'hev1', audio: [{ n: 0, lang: 'und', codec: 'aac', ch: '5.1' }] };
+
+    // 1. MP4 HEVC hev1 já em cache (mp4ExistsValid=true, remuxVideoTag ausente) -> retag-hvc1 + forceReRemux=true
+    const p1 = planRemuxStrategy({
+      fileName: 'The.Office.S06E08.1080p.BluRay.x265-RARBG.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: false },
+      mp4ExistsValid: true,
+      diskFreeBytes: 10e9,
+      fileSizeBytes: 350e6
+    });
+    assert.strictEqual(p1.action, 'retag-hvc1', 'MP4 HEVC hev1 em cache sem remuxVideoTag deve agendar retag-hvc1');
+    assert.strictEqual(p1.forceReRemux, true, 'Deve marcar forceReRemux=true para substituir o MP4 em cache');
+    assert.strictEqual(p1.isHevc, true);
+
+    // 2. MP4 HEVC hev1 já em cache com remuxVideoTag='hev1' -> também agenda retag-hvc1
+    const p2 = planRemuxStrategy({
+      fileName: 'The.Office.S06E08.1080p.BluRay.x265-RARBG.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: false, remuxVideoTag: 'hev1' },
+      mp4ExistsValid: true,
+      diskFreeBytes: 10e9,
+      fileSizeBytes: 350e6
+    });
+    assert.strictEqual(p2.action, 'retag-hvc1');
+    assert.strictEqual(p2.forceReRemux, true);
+
+    // 3. Quando entry.remuxVideoTag === 'hvc1' -> já foi corrigido, deve fazer skip-native
+    const p3 = planRemuxStrategy({
+      fileName: 'The.Office.S06E08.1080p.BluRay.x265-RARBG.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: false, remuxVideoTag: 'hvc1' },
+      mp4ExistsValid: true,
+      diskFreeBytes: 10e9,
+      fileSizeBytes: 350e6
+    });
+    assert.strictEqual(p3.action, 'skip-native', 'Quando remuxVideoTag já é hvc1 não deve re-remuxar');
+    assert.strictEqual(p3.forceReRemux, false);
+
+    // 4. Quando entry.remuxing === true -> não agenda duplicado
+    const p4 = planRemuxStrategy({
+      fileName: 'The.Office.S06E08.1080p.BluRay.x265-RARBG.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: true },
+      mp4ExistsValid: true,
+      diskFreeBytes: 10e9,
+      fileSizeBytes: 350e6
+    });
+    assert.strictEqual(p4.action, 'skip-native', 'Não deve agendar retag-hvc1 quando remuxing=true');
+  });
+
+  await test('[180] planRemuxStrategy aplica guarda de espaço livre 1.25x em retag-hvc1 (fresco e já em cache)', async () => {
+    const { planRemuxStrategy } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const hev1Tracks = { ok: true, video: 'hevc', videoTag: 'hev1', audio: [{ n: 0, lang: 'und', codec: 'aac', ch: '5.1' }] };
+    const size = 1000 * 1024 * 1024; // 1 GB -> precisa 1.25 GB
+
+    // Já em cache com 1.0 GB livres (< 1.25 GB) -> skip-low-disk
+    const lowCached = planRemuxStrategy({
+      fileName: 'ep.x265.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: false },
+      mp4ExistsValid: true,
+      diskFreeBytes: Math.round(size * 1.0),
+      fileSizeBytes: size
+    });
+    assert.strictEqual(lowCached.action, 'skip-low-disk', 'Deve adiar retag-hvc1 em cache com espaço < 1.25x');
+    assert.strictEqual(lowCached.reason, 'low-disk');
+    assert.strictEqual(lowCached.neededBytes, Math.round(size * 1.25));
+
+    // Com 1.30 GB livres (>= 1.25 GB) -> permite retag-hvc1
+    const okCached = planRemuxStrategy({
+      fileName: 'ep.x265.mp4',
+      cachedTracks: hev1Tracks,
+      entry: { remuxReady: true, remuxing: false },
+      mp4ExistsValid: true,
+      diskFreeBytes: Math.round(size * 1.30),
+      fileSizeBytes: size
+    });
+    assert.strictEqual(okCached.action, 'retag-hvc1', 'Deve permitir retag-hvc1 quando espaço >= 1.25x');
+  });
+
+  await test('[181] triggerAutoRemuxIfNeeded agenda scheduleDeferredRemux para .mp4 HEVC hev1 já em cache (mp4ExistsValid=true)', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v66-retag-'));
+    const h = 'd'.repeat(40);
+    const prevFree = process.env.MS_TEST_FREE_BYTES;
+    const p181 = 31000 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p181, token: 'tok181', cacheDir: tmpDir, ffmpegPath: '/usr/bin/true' });
+    const subDir = path.join(tmpDir, h);
+    fs.mkdirSync(subDir, { recursive: true });
+    const epPath = path.join(subDir, 'The.Office.S06E08.x265.mp4');
+    fs.writeFileSync(epPath, Buffer.alloc(128 * 1024, 0x22));
+    const remuxMp4Path = path.join(tmpDir, `${h}_0.remux.mp4`);
+    fs.writeFileSync(remuxMp4Path, Buffer.alloc(128 * 1024, 0x33));
+    try {
+      const hooks = eng._testHooks;
+      const key = `${h}:0`;
+      hooks.cacheManifest.items[key] = {
+        infoHash: h, fileIdx: 0, name: 'The.Office.S06E08.x265.mp4', localPath: epPath,
+        remuxMp4Path, length: 350 * 1024 * 1024, completed: true, progress: 1,
+        remuxReady: true, remuxing: false, updatedAt: Date.now()
+      };
+      hooks.tracksCache[key] = { ok: true, video: 'hevc', videoTag: 'hev1', audio: [{ n: 0, lang: 'und', codec: 'aac', ch: '5.1' }] };
+      process.env.MS_TEST_FREE_BYTES = String(10 * 1024 * 1024 * 1024);
+
+      hooks.triggerAutoRemuxIfNeeded(h, 0, epPath, 'The.Office.S06E08.x265.mp4', { probed: true });
+      assert.strictEqual(hooks.deferredRemuxQueue.has(key), true, 'Deve colocar .mp4 HEVC hev1 já em cache na deferredRemuxQueue');
+      const queued = hooks.deferredRemuxQueue.get(key);
+      assert.strictEqual(queued.forceReRemux, true, 'Item diferido de retag-hvc1 deve ter forceReRemux=true');
+
+      // Se já tiver remuxVideoTag='hvc1', não deve agendar
+      hooks.deferredRemuxQueue.clear();
+      hooks.cacheManifest.items[key].remuxVideoTag = 'hvc1';
+      hooks.triggerAutoRemuxIfNeeded(h, 0, epPath, 'The.Office.S06E08.x265.mp4', { probed: true });
+      assert.strictEqual(hooks.deferredRemuxQueue.has(key), false, 'Com remuxVideoTag=hvc1 não deve voltar a agendar');
+    } finally {
+      if (prevFree === undefined) delete process.env.MS_TEST_FREE_BYTES;
+      else process.env.MS_TEST_FREE_BYTES = prevFree;
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[182] serveSilencedetect em 5.1 salta para altStart=startSec+150 quando janela inicial tem <2 intervalos e recalcula isFileRangeOnDisk', async () => {
+    const { EventEmitter } = require('events');
+    const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+    const { parseSilencedetectToSpeech } = require(path.join(root, 'engine', 'media-utils.js'));
+
+    const ssCalls = [];
+    const diskProbeBytes = [];
+    let jsonOut = null;
+    const helpers = createAudioProbeHelpers({
+      spawn: null,
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:0',
+      transcodeProcs: new Set(),
+      envelopeProcs: new Set(),
+      runFF: (args) => {
+        const ssIdx = args.indexOf('-ss');
+        const ssVal = ssIdx >= 0 ? Number(args[ssIdx + 1]) : 0;
+        ssCalls.push(ssVal);
+        const ff = new EventEmitter();
+        ff.stderr = new EventEmitter();
+        ff.kill = () => {};
+        setImmediate(() => {
+          if (ssVal === 240) {
+            // Na janela alternativa (240s), devolve 3 intervalos de fala
+            ff.stderr.emit('data', Buffer.from(
+              '[silencedetect] silence_start: 1.5\n[silencedetect] silence_end: 3.0\n' +
+              '[silencedetect] silence_start: 6.0\n[silencedetect] silence_end: 8.0\n' +
+              '[silencedetect] silence_start: 12.0\n[silencedetect] silence_end: 45.0\n'
+            ));
+          }
+          ff.emit('close', 0);
+        });
+        return ff;
+      },
+      killGroup: () => {},
+      tracksCache: { ['e'.repeat(40) + ':0']: { ok: true, duration: 3340, audio: [{ n: 0, lang: 'eng', codec: 'dts', ch: '5.1' }] } },
+      parseSilencedetectToSpeech,
+      parseTracksFromStderr: () => ({ ok: true, duration: 3340, audio: [] }),
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      probeTracks: async () => ({ ok: true, duration: 3340, audio: [{ n: 0, lang: 'eng', codec: 'dts', ch: '5.1' }] }),
+      probeKeyframe: async () => 0,
+      cors: () => {},
+      json: (res, code, body) => { jsonOut = { code, body }; res.headersSent = true; res.emit('done'); },
+      findFile: () => ({ file: { name: 'shameless.mkv', length: 4e9 }, torrent: null }),
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false,
+      isFileRangeOnDisk: (_t, _f, _h, _i, approxByte) => { diskProbeBytes.push(approxByte); return '/tmp/fake-shameless.mkv'; },
+      prioritizeFilePieces: () => {},
+      startReadAheadPump: () => {},
+      kickTorrentWires: () => {},
+      activeMuxStart: {},
+      port: 0,
+      token: 't182'
+    });
+
+    const res = Object.assign(new EventEmitter(), { destroyed: false, headersSent: false });
+    await new Promise((resolve) => {
+      res.once('done', resolve);
+      helpers.serveSilencedetect({}, res, 'e'.repeat(40), 0, 90, 45, 0);
+    });
+
+    assert.strictEqual(jsonOut.code, 200);
+    assert.strictEqual(jsonOut.body.ok, true);
+    assert.strictEqual(jsonOut.body.start, 90);
+    assert.strictEqual(jsonOut.body.usedStart, 240, 'Deve devolver usedStart=240 (90+150)');
+    assert.strictEqual(jsonOut.body.intervals.length, 3);
+    assert.ok(jsonOut.body.intervals.every(iv => iv[0] >= 240 && iv[1] > iv[0]), 'Timestamps devem ser absolutos relativos a usedStart=240');
+    assert.deepStrictEqual(ssCalls, [90, 90, 240], 'Deve tentar 2x em t=90s e parar logo após obter 3 intervalos em t=240s');
+    assert.ok(diskProbeBytes.length === 3 && diskProbeBytes[2] > diskProbeBytes[0], 'isFileRangeOnDisk deve recalcular approxByte para a janela t=240s');
+  });
+
+  await test('[183] serveSilencedetect em 5.1 faz early-exit imediato (attempts=1) quando obtém >=3 intervalos na 1ª tentativa', async () => {
+    const { EventEmitter } = require('events');
+    const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+    const { parseSilencedetectToSpeech } = require(path.join(root, 'engine', 'media-utils.js'));
+
+    let spawnCount = 0;
+    let jsonOut = null;
+    const helpers = createAudioProbeHelpers({
+      spawn: null,
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:0',
+      transcodeProcs: new Set(),
+      envelopeProcs: new Set(),
+      runFF: () => {
+        spawnCount++;
+        const ff = new EventEmitter();
+        ff.stderr = new EventEmitter();
+        ff.kill = () => {};
+        setImmediate(() => {
+          ff.stderr.emit('data', Buffer.from(
+            '[silencedetect] silence_start: 1.0\n[silencedetect] silence_end: 2.5\n' +
+            '[silencedetect] silence_start: 5.0\n[silencedetect] silence_end: 7.0\n' +
+            '[silencedetect] silence_start: 10.0\n[silencedetect] silence_end: 45.0\n'
+          ));
+          ff.emit('close', 0);
+        });
+        return ff;
+      },
+      killGroup: () => {},
+      tracksCache: { ['f'.repeat(40) + ':0']: { ok: true, duration: 1320, audio: [{ n: 0, lang: 'eng', codec: 'aac', ch: '5.1' }] } },
+      parseSilencedetectToSpeech,
+      parseTracksFromStderr: () => ({ ok: true, duration: 1320, audio: [] }),
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      probeTracks: async () => ({ ok: true, duration: 1320, audio: [{ n: 0, lang: 'eng', codec: 'aac', ch: '5.1' }] }),
+      probeKeyframe: async () => 0,
+      cors: () => {},
+      json: (res, code, body) => { jsonOut = { code, body }; res.headersSent = true; res.emit('done'); },
+      findFile: () => ({ file: { name: 'office.mp4', length: 350e6 }, torrent: null }),
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false,
+      isFileRangeOnDisk: () => '/tmp/fake-office.mp4',
+      prioritizeFilePieces: () => {},
+      startReadAheadPump: () => {},
+      kickTorrentWires: () => {},
+      activeMuxStart: {},
+      port: 0,
+      token: 't183'
+    });
+
+    const res = Object.assign(new EventEmitter(), { destroyed: false, headersSent: false });
+    await new Promise((resolve) => {
+      res.once('done', resolve);
+      helpers.serveSilencedetect({}, res, 'f'.repeat(40), 0, 90, 45, 0);
+    });
+
+    assert.strictEqual(spawnCount, 1, 'Deve fazer early-exit na 1ª tentativa quando já tem >=3 intervalos');
+    assert.strictEqual(jsonOut.body.ok, true);
+    assert.strictEqual(jsonOut.body.attempts, 1);
+    assert.strictEqual(jsonOut.body.usedStart, 90);
+    assert.strictEqual(jsonOut.body.intervals.length, 3);
+  });
+
+  await test('[184] scripts/qa-real.js deteta [WARN] HEVC hev1 num .mp4 real temporário em MACSTREAM_QA_CACHE_DIR sem mutações (exit 0)', async () => {
+    const { execFileSync } = require('child_process');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v66-qahev1-'));
+    try {
+      const h = '1'.repeat(40);
+      const epDir = path.join(tmpDir, h);
+      fs.mkdirSync(epDir, { recursive: true });
+      const mp4Path = path.join(epDir, 'Mock.HEVC.S01E01.x265.mp4');
+
+      // Resolver ffmpeg executável (ffmpeg-static ou PATH)
+      let ffBin = 'ffmpeg';
+      try {
+        const st = require('ffmpeg-static');
+        if (st && fs.existsSync(st)) { fs.accessSync(st, fs.constants.X_OK); ffBin = st; }
+      } catch (_) {}
+
+      // Gerar MP4 mínimo real (2s, 64x64, libx265 com tag hev1 + aac stereo)
+      execFileSync(ffBin, [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=2:r=10',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+        '-c:v', 'libx265', '-preset', 'ultrafast', '-tag:v', 'hev1',
+        '-c:a', 'aac', '-b:a', '64k',
+        '-movflags', '+faststart', mp4Path
+      ], { timeout: 20000 });
+
+      const statMp4 = fs.statSync(mp4Path);
+      const manifestPath = path.join(tmpDir, 'cache-state.json');
+      const manifestContent = JSON.stringify({
+        items: {
+          [`${h}:0`]: {
+            infoHash: h, fileIdx: 0, name: 'Mock.HEVC.S01E01.x265.mp4',
+            localPath: mp4Path, remuxMp4Path: mp4Path,
+            length: statMp4.size, completed: true, progress: 1, remuxReady: false
+          }
+        }
+      });
+      fs.writeFileSync(manifestPath, manifestContent, 'utf8');
+      const beforeMtime = fs.statSync(manifestPath).mtimeMs;
+      const beforeMp4Mtime = fs.statSync(mp4Path).mtimeMs;
+
+      const out = execFileSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js')], {
+        env: { ...process.env, MACSTREAM_QA_CACHE_DIR: tmpDir },
+        encoding: 'utf8',
+        timeout: 25000
+      });
+      assert.ok(out.includes('[WARN] HEVC hev1'), 'qa-real.js deve reportar [WARN] HEVC hev1 para MP4 com tag hev1');
+      assert.ok(out.includes('0 FAIL'), 'qa-real.js deve terminar com 0 FAIL');
+      assert.strictEqual(fs.statSync(manifestPath).mtimeMs, beforeMtime, 'cache-state.json não pode ser modificado');
+      assert.strictEqual(fs.statSync(mp4Path).mtimeMs, beforeMp4Mtime, 'Ficheiro MP4 não pode ser modificado');
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[185] scripts/qa-real.js --torrent faz skip limpo sem magnet (exit 0) e helpers puros detetam stalls e leaks', async () => {
+    const { execFileSync } = require('child_process');
+    const qaReal = require(path.join(root, 'scripts', 'qa-real.js'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v66-qatorrent-'));
+    try {
+      fs.writeFileSync(path.join(tmpDir, 'cache-state.json'), JSON.stringify({ items: {} }), 'utf8');
+      const out = execFileSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js'), '--torrent'], {
+        env: { ...process.env, MACSTREAM_QA_CACHE_DIR: tmpDir },
+        encoding: 'utf8',
+        timeout: 15000
+      });
+      assert.ok(/skip|ignorado/i.test(out), '--torrent sem magnet deve reportar skip claro');
+      assert.ok(out.includes('0 FAIL'), '--torrent sem magnet deve terminar com 0 FAIL');
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+
+    // Testes unitários puros de analyzeTorrentSamples
+    const stalled = qaReal.analyzeTorrentSamples([
+      { tMs: 0, numPeers: 0, downloadSpeed: 0, progress: 0, fileProgress: 0 },
+      { tMs: 5000, numPeers: 0, downloadSpeed: 0, progress: 0, fileProgress: 0 },
+      { tMs: 10000, numPeers: 0, downloadSpeed: 0, progress: 0, fileProgress: 0 },
+      { tMs: 15000, numPeers: 2, downloadSpeed: 20000, progress: 0.1, fileProgress: 0.9 },
+      { tMs: 26000, numPeers: 3, downloadSpeed: 15000, progress: 0.995, completed: false }
+    ]);
+    assert.ok(stalled.zeroPeerStallMs > 8000, 'Deve detetar zeroPeerStallMs > 8000ms');
+    assert.ok(stalled.slowStartStallMs > 10000, 'Deve detetar slowStartStallMs > 10000ms');
+    assert.strictEqual(stalled.progressMismatch, true, 'Deve detetar progressMismatch (progress >= 99% com completed=false)');
+    assert.ok(stalled.issues.some(i => i.code === 'PROGRESS_MISMATCH'), 'Deve emitir issue PROGRESS_MISMATCH');
+
+    const healthy = qaReal.analyzeTorrentSamples([
+      { tMs: 0, numPeers: 4, downloadSpeed: 500000, progress: 0.05, fileProgress: 0.05 },
+      { tMs: 3000, numPeers: 6, downloadSpeed: 1200000, progress: 0.15, fileProgress: 0.16 }
+    ]);
+    assert.strictEqual(healthy.zeroPeerStallMs, 0);
+    assert.strictEqual(healthy.slowStartStallMs, 0);
+    assert.strictEqual(healthy.progressMismatch, false);
+
+    // Testes unitários puros de analyzeStopReport
+    const leaked = qaReal.analyzeStopReport({
+      streams: { activeStreamRefs: 1, activePumps: 0 },
+      ffmpegProcs: { remux: 0, transcode: 1, iptv: 0, intro: 0, envelope: 0, probe: 0 }
+    });
+    assert.strictEqual(leaked.leaked, true, 'Deve detetar leak quando activeStreamRefs ou ffmpegProcs > 0');
+
+    const clean = qaReal.analyzeStopReport({
+      streams: { activeStreamRefs: 0, activePumps: 0 },
+      ffmpegProcs: { remux: 0, transcode: 0, iptv: 0, intro: 0, envelope: 0, probe: 0 }
+    });
+    assert.strictEqual(clean.leaked, false, 'Relatório limpo não deve assinalar leak');
+
+    // Privacidade: redactMagnet e redactPath
+    assert.ok(!qaReal.redactMagnet('magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Secret&tr=http://secret.tracker').includes('secret.tracker'));
+    assert.ok(!qaReal.redactPath('/Users/vitorreis/Library/test').includes('vitorreis'));
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
