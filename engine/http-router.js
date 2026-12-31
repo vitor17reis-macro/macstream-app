@@ -872,11 +872,13 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const alt = u.searchParams.getAll('alt').filter(m => /^magnet:\?/i.test(m));
       const sNum = u.searchParams.get('season');
       const eNum = u.searchParams.get('episode');
+      const rawMetaTimeoutMs = parseInt(u.searchParams.get('metaTimeoutMs') || '', 10);
       const meta = {
         title: u.searchParams.get('title') || '',
         imdbId: u.searchParams.get('imdbId') || '',
         poster: u.searchParams.get('poster') || '',
-        backdrop: u.searchParams.get('backdrop') || ''
+        backdrop: u.searchParams.get('backdrop') || '',
+        ...(Number.isFinite(rawMetaTimeoutMs) && rawMetaTimeoutMs > 0 ? { metaTimeoutMs: rawMetaTimeoutMs } : {})
       };
       try {
         const info = await startTorrent(

@@ -5680,8 +5680,9 @@ return fetchStreamsFor;`
     assert.deepStrictEqual(criticalCalls[0], [10, 11], 'windowBytes=512KB com pieceLength=256KB deve marcar apenas 2 peças a partir de firstMissing=10');
     assert.deepStrictEqual(criticalCalls[1], [196, 199], 'Tail-probe de 1 MB para Cues MKV deve marcar as últimas 4 peças');
     criticalCalls.length = 0;
+    torrent.bitfield = { get: (p) => p < 10 || p >= 196 };
     th.prioritizeFilePieces(torrent, file, 10 * 1024 * 1024, 512 * 1024);
-    assert.strictEqual(criticalCalls.length, 1, 'Em seek (byteOffset > 0) deve emitir apenas a janela do cursor sem tail-probe');
+    assert.strictEqual(criticalCalls.length, 1, 'Em seek (byteOffset > 0) com cauda já em disco deve emitir apenas a janela do cursor sem tail-probe');
   });
 
   await test('[163] playIptvChannelById / loadIptvStreamOnVideo em modo offline não iniciam escalada nem reconexão e mostram aviso claro', async () => {
@@ -6784,6 +6785,367 @@ return loadIptvStreamOnVideo;`
     // Privacidade: redactMagnet e redactPath
     assert.ok(!qaReal.redactMagnet('magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Secret&tr=http://secret.tracker').includes('secret.tracker'));
     assert.ok(!qaReal.redactPath('/Users/vitorreis/Library/test').includes('vitorreis'));
+  });
+
+  await test('[186] createRemuxManager difere forceReRemux quando isKeyActiveInStream=true e limita threads FFmpeg com hasActiveNativeStream=true', async () => {
+    const { EventEmitter } = require('events');
+    const { createRemuxManager } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v67-remux-'));
+    try {
+      const h1 = 'a'.repeat(40);
+      const h2 = 'b'.repeat(40);
+      const k1 = `${h1}:0`;
+      const k2 = `${h2}:0`;
+      const ep1 = path.join(tmpDir, 'ep1.x265.mp4');
+      const mp4_1 = path.join(tmpDir, `${h1}_0.remux.mp4`);
+      const ep2 = path.join(tmpDir, 'ep2.mkv');
+      fs.writeFileSync(ep1, Buffer.alloc(128 * 1024, 0x11));
+      fs.writeFileSync(mp4_1, Buffer.alloc(128 * 1024, 0x22));
+      fs.writeFileSync(ep2, Buffer.alloc(128 * 1024, 0x33));
+
+      let activeKeys = new Set([k1]);
+      let nativeActive = true;
+      let batteryOn = true;
+      const spawned = [];
+      const cacheManifest = {
+        items: {
+          [k1]: { infoHash: h1, fileIdx: 0, name: 'ep1.x265.mp4', localPath: ep1, remuxMp4Path: mp4_1, length: 200e6, completed: true, progress: 1, remuxReady: true, remuxing: false },
+          [k2]: { infoHash: h2, fileIdx: 0, name: 'ep2.mkv', localPath: ep2, length: 200e6, completed: true, progress: 1, remuxReady: false, remuxing: false }
+        }
+      };
+      const tracksCache = {
+        [k1]: { ok: true, video: 'hevc', videoTag: 'hev1', audio: [{ n: 0, lang: 'eng', codec: 'aac', ch: '5.1' }] },
+        [k2]: { ok: true, video: 'h264', audio: [{ n: 0, lang: 'eng', codec: 'ac3', ch: '5.1' }] }
+      };
+      const mgr = createRemuxManager({
+        fs, os,
+        spawn: (_bin, args) => {
+          spawned.push(args);
+          const p = new EventEmitter();
+          p.pid = 99999;
+          p.stderr = new EventEmitter();
+          setImmediate(() => p.emit('close', 1));
+          return p;
+        },
+        ffmpegPath: '/fake/ffmpeg',
+        DL_DIR: tmpDir,
+        transcodeProcs: new Set(),
+        iptvProcs: new Set(),
+        introProcs: new Set(),
+        envelopeProcs: new Set(),
+        remuxProcs: new Map(),
+        cacheManifest,
+        makeCacheKey: (h, i) => `${h.toLowerCase()}:${i}`,
+        getCacheEntry: (h, i) => cacheManifest.items[`${h.toLowerCase()}:${i}`],
+        getRemuxMp4Path: (h, i) => path.join(tmpDir, `${h.toLowerCase()}_${i}.remux.mp4`),
+        saveCacheManifest: () => {},
+        getDiskFreeBytes: () => 20 * 1024 * 1024 * 1024,
+        getBoundedRecord: (o, k) => o[k],
+        setBoundedRecord: (o, k, v) => { o[k] = v; },
+        getTracksCache: () => tracksCache,
+        probeTracks: async () => ({ ok: true, audio: [] }),
+        getBatteryMode: () => batteryOn,
+        hasActiveNativeStream: () => nativeActive,
+        isKeyActiveInStream: (k) => activeKeys.has(k)
+      });
+
+      // 1. retag-hvc1 enquanto k1 está em stream ativo -> difere sem chamar spawn
+      mgr.triggerAutoRemuxIfNeeded(h1, 0, ep1, 'ep1.x265.mp4', { probed: true, forceReRemux: true });
+      assert.strictEqual(spawned.length, 0, 'Não pode fazer spawn de forceReRemux enquanto k1 está em stream ativo');
+      assert.strictEqual(mgr.deferredRemuxQueue.has(k1), true, 'k1 deve ficar na deferredRemuxQueue');
+
+      // 2. drainDeferredRemuxOnce enquanto k1 ainda está ativo -> mantém na fila sem fazer spawn
+      const drain1 = mgr.drainDeferredRemuxOnce();
+      assert.strictEqual(drain1.triggered, null);
+      assert.strictEqual(mgr.deferredRemuxQueue.has(k1), true, 'k1 deve permanecer na fila enquanto ativo');
+      assert.strictEqual(spawned.length, 0);
+
+      // 3. Outro vídeo (ep2) arranca remux enquanto k1 está em MP4 0ms (bateria=true -> -threads 1; AC -> -threads 2)
+      mgr.triggerAutoRemuxIfNeeded(h2, 0, ep2, 'ep2.mkv', { probed: true });
+      assert.strictEqual(spawned.length, 1, 'ep2 deve iniciar remux sem bloqueio');
+      assert.strictEqual(spawned[0][spawned[0].indexOf('-threads') + 1], '1', 'Com MP4 0ms ativo em bateria deve usar -threads 1');
+
+      await new Promise(r => setImmediate(r));
+      batteryOn = false;
+      mgr.triggerAutoRemuxIfNeeded(h2, 0, ep2, 'ep2.mkv', { probed: true });
+      assert.strictEqual(spawned.length, 2);
+      assert.strictEqual(spawned[1][spawned[1].indexOf('-threads') + 1], '2', 'Com MP4 0ms ativo em AC deve usar -threads 2 (nunca 0)');
+
+      // 4. Quando k1 sai do stream ativo -> drainDeferredRemuxOnce dispara retag-hvc1
+      activeKeys.clear();
+      nativeActive = false;
+      const drain2 = mgr.drainDeferredRemuxOnce();
+      assert.strictEqual(drain2.triggered, k1, 'Deve disparar k1 assim que sai de stream ativo');
+      assert.strictEqual(spawned.length, 3, 'Deve ter chamado spawn para retag-hvc1 após fecho do stream');
+      assert.ok(spawned[2].includes('-tag:v') && spawned[2][spawned[2].indexOf('-tag:v') + 1] === 'hvc1');
+      mgr.clearDeferredRemuxQueue();
+    } finally {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[187] engine.onResume() re-anuncia torrents incompletos (wires + DHT), limpa _msStallSince e aplica cooldown de 3s', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v67-resume-'));
+    const p187 = 31000 + Math.floor(Math.random() * 4000);
+    const eng = startEngine({ port: p187, token: 'tok187', cacheDir: tmpDir, ffmpegPath: '/usr/bin/true' });
+    try {
+      // 1. Sem client -> no-op limpo
+      const r0 = eng.onResume();
+      assert.strictEqual(r0.resumed, 0);
+      assert.strictEqual(r0.skipped, 'no-client');
+
+      // 2. Com 1 torrent incompleto e 1 completo -> só re-anuncia o incompleto
+      let wireKicks = 0;
+      let updateCalls = 0;
+      const dhtAnnounces = [];
+      const tIncomplete = {
+        infoHash: '1'.repeat(40),
+        destroyed: false, paused: false, _msPaused: false, progress: 0.42, _msStallSince: 99999,
+        wires: [{ interested() { wireKicks++; } }],
+        _update() { updateCalls++; },
+        discovery: {
+          dht: { announce(ih) { dhtAnnounces.push(ih); } }
+        }
+      };
+      const tComplete = {
+        infoHash: '2'.repeat(40),
+        destroyed: false, paused: false, _msPaused: false, progress: 1, _msStallSince: 0,
+        wires: [{ interested() { wireKicks += 100; } }],
+        _update() { updateCalls += 100; },
+        discovery: {
+          dht: { announce(ih) { dhtAnnounces.push(ih); } }
+        }
+      };
+      eng._testHooks.setTestClient({ torrents: [tIncomplete, tComplete], destroy() {} });
+
+      const r1 = eng.onResume();
+      assert.strictEqual(r1.resumed, 1, 'Deve retomar apenas o torrent incompleto');
+      assert.strictEqual(tIncomplete._msStallSince, 0, 'Deve limpar _msStallSince após wake');
+      assert.strictEqual(wireKicks, 1, 'kickTorrentWires deve chamar wire.interested()');
+      assert.strictEqual(updateCalls, 1, 'kickTorrentWires deve chamar t._update()');
+      assert.deepStrictEqual(dhtAnnounces, ['1'.repeat(40)], 'Deve chamar dht.announce() no torrent incompleto');
+
+      // 3. Chamada imediata dentro de <3s -> respeita cooldown
+      const r2 = eng.onResume();
+      assert.strictEqual(r2.resumed, 0);
+      assert.strictEqual(r2.skipped, 'cooldown');
+      assert.strictEqual(dhtAnnounces.length, 1, 'Cooldown deve evitar tempestade de anúncios');
+    } finally {
+      try { eng.stop(); } catch (_) {}
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
+  await test('[188] preloadTorrent usa uploads=2 e throttle suave (2MB/s bateria, 4.5MB/s AC) com MP4 0ms ativo, libertando (-1) quando inativo', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const hPrim = '3'.repeat(40);
+    const hNext = '4'.repeat(40);
+
+    const runScenario = async ({ nativeActive, batteryOn }) => {
+      const addOpts = [];
+      const throttleCalls = [];
+      const primFile = { name: 'S01E01.mkv', length: 500e6, progress: 1, _startPiece: 0, _endPiece: 9 };
+      const primTorrent = { infoHash: hPrim, ready: true, progress: 1, files: [primFile], _selectedFileIdx: 0 };
+      const fakeClient = {
+        torrents: [primTorrent],
+        add(_input, opts) {
+          addOpts.push(opts);
+          const t = {
+            infoHash: hNext,
+            ready: true,
+            progress: 0,
+            pieces: new Array(10),
+            _selections: [],
+            _critical: new Array(10).fill(false),
+            files: [{ name: 'S01E02.mkv', length: 500e6, progress: 0, _startPiece: 0, _endPiece: 9, select() {} }],
+            throttleDownload(bps) { throttleCalls.push(bps); },
+            select() {}, deselect() {}, once() {}, removeListener() {}
+          };
+          this.torrents.push(t);
+          return t;
+        }
+      };
+      const lc = createTorrentLifecycle({
+        fs, path, ffmpegPath: null, videoHashCache: new Map(), MAX_CACHED_EPISODES: 5, MAX_VIDEO_FILE_BYTES: 35e9,
+        activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+        computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+        extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+        hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+        buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+        getClient: () => fakeClient, getExistingClient: () => fakeClient,
+        findExistingTorrent: (c, m) => c.torrents.find(t => String(m).includes(t.infoHash)) || null,
+        kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: () => {},
+        cacheManifest: { primaryHash: hPrim, items: {} }, makeCacheKey: (h, i) => `${h}:${i}`,
+        getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+        pickFile: (t) => t.files[0], prioritizeFilePieces: () => {}, registerCacheWatchers: () => {},
+        enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {},
+        hasActiveNativeStream: () => nativeActive, getBatteryMode: () => batteryOn
+      });
+      await lc.preloadTorrent(`magnet:?xt=urn:btih:${hNext}`, 0, 1, 2, { imdbId: 'tt1' });
+      return { addOpts, throttleCalls };
+    };
+
+    const sBat = await runScenario({ nativeActive: true, batteryOn: true });
+    assert.strictEqual(sBat.addOpts[0].uploads, 2, 'preloadTorrent deve usar uploads=2');
+    assert.strictEqual(sBat.throttleCalls[sBat.throttleCalls.length - 1], 2000 * 1024, 'Em bateria com MP4 0ms ativo deve aplicar 2 MB/s');
+
+    const sAc = await runScenario({ nativeActive: true, batteryOn: false });
+    assert.strictEqual(sAc.throttleCalls[sAc.throttleCalls.length - 1], 4500 * 1024, 'Em AC com MP4 0ms ativo deve aplicar 4.5 MB/s');
+
+    const sIdle = await runScenario({ nativeActive: false, batteryOn: false });
+    assert.strictEqual(sIdle.throttleCalls[sIdle.throttleCalls.length - 1], -1, 'Sem reprodução ativa deve libertar throttle (-1)');
+  });
+
+  await test('[189] startTorrent respeita meta.metaTimeoutMs com clamp (5000..60000, default 20000) e limpa timers ao expirar', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+
+    const runWithMetaTimeout = async (metaTimeoutMs) => {
+      const h = '5'.repeat(40);
+      const origSetTimeout = global.setTimeout;
+      const origClearTimeout = global.clearTimeout;
+      const origSetInterval = global.setInterval;
+      const origClearInterval = global.clearInterval;
+      const capturedTimeouts = [];
+      const clearedIntervals = [];
+      const clearedTimeouts = [];
+      let nextId = 900000;
+
+      global.setTimeout = (fn, ms, ...args) => {
+        if (ms >= 5000) {
+          const id = ++nextId;
+          capturedTimeouts.push({ id, ms, fn });
+          return id;
+        }
+        return origSetTimeout(fn, ms, ...args);
+      };
+      global.clearTimeout = (id) => {
+        if (typeof id === 'number' && id > 900000) { clearedTimeouts.push(id); return; }
+        return origClearTimeout(id);
+      };
+      global.setInterval = (fn, ms, ...args) => {
+        const id = ++nextId;
+        return id;
+      };
+      global.clearInterval = (id) => {
+        if (typeof id === 'number' && id > 900000) { clearedIntervals.push(id); return; }
+        return origClearInterval(id);
+      };
+
+      try {
+        const fakeClient = {
+          torrents: [],
+          add() {
+            const t = { infoHash: h, ready: false, numPeers: 0, files: [], once() {}, removeListener() {}, destroy() {} };
+            this.torrents.push(t);
+            return t;
+          }
+        };
+        const lc = createTorrentLifecycle({
+          fs, path, ffmpegPath: null, videoHashCache: new Map(), MAX_CACHED_EPISODES: 5, MAX_VIDEO_FILE_BYTES: 35e9,
+          activeAltMap: new Map(), torrentBufCache: new Map([[h, Buffer.from('d4:infod4:name1:ae')]]),
+          fetchCachedTorrentBuffer: async () => null, computeFileVideoHash: async () => null,
+          computeOsdbHashFromDiskFile: () => null,
+          extractInfoHash: () => h, hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+          buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+          getClient: () => fakeClient, getExistingClient: () => fakeClient,
+          findExistingTorrent: () => null, kickTorrentWires: () => {}, attachWireMetadataHelper: () => {},
+          onRequestTorrentBuf: () => {}, cacheManifest: { items: {} }, makeCacheKey: (hh, i) => `${hh}:${i}`,
+          getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+          pickFile: () => null, prioritizeFilePieces: () => {}, registerCacheWatchers: () => {},
+          enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {}
+        });
+        const meta = metaTimeoutMs === undefined ? {} : { metaTimeoutMs };
+        const p = lc.startTorrent(`magnet:?xt=urn:btih:${h}`, 0, [], undefined, undefined, meta);
+        await new Promise(r => origSetTimeout(r, 10));
+        assert.ok(capturedTimeouts.length >= 1, 'Deve ter registado timeout de metadados');
+        const mainTo = capturedTimeouts[capturedTimeouts.length - 1];
+        mainTo.fn(); // dispara timeout
+        let err = null;
+        try { await p; } catch (e) { err = e; }
+        assert.ok(err && /metadados/i.test(err.message), 'Deve rejeitar com erro de metadados ao expirar');
+        assert.ok(clearedIntervals.length >= 1, 'Deve limpar setInterval ao expirar');
+        assert.ok(clearedTimeouts.includes(mainTo.id), 'Deve limpar setTimeout ao expirar');
+        return mainTo.ms;
+      } finally {
+        global.setTimeout = origSetTimeout;
+        global.clearTimeout = origClearTimeout;
+        global.setInterval = origSetInterval;
+        global.clearInterval = origClearInterval;
+      }
+    };
+
+    assert.strictEqual(await runWithMetaTimeout(undefined), 20000, 'Default deve ser 20000ms');
+    assert.strictEqual(await runWithMetaTimeout(35000), 35000, '35000ms deve ser respeitado');
+    assert.strictEqual(await runWithMetaTimeout(1000), 5000, 'Valor < 5000ms deve fazer clamp para 5000ms');
+    assert.strictEqual(await runWithMetaTimeout(120000), 60000, 'Valor > 60000ms deve fazer clamp para 60000ms');
+  });
+
+  await test('[190] prioritizeFilePieces marca cauda moov/Cues em seek (byteOffset>0) só se faltar no bitfield; ssAlignPiecewise refina corte <=15s', async () => {
+    const vm = require('vm');
+    const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
+
+    // 1. prioritizeFilePieces com byteOffset > 0
+    const helpers = createTorrentHelpers({
+      fileMatchesEpisode: () => true,
+      fileHasConflictingEpisode: () => false,
+      getCacheManifest: () => ({ primaryHash: '6'.repeat(40) }),
+      getClientIfAny: () => null,
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      getCacheEntry: () => null,
+      saveCacheManifest: () => {},
+      getTorrentDir: () => os.tmpdir(),
+      isDiskFileTrulyComplete: () => false,
+      hasAnyCacheForHash: () => false,
+      findExistingTorrent: () => null
+    });
+
+    const mkTorrent = (tailPresent) => {
+      const critRanges = [];
+      const t = {
+        infoHash: '6'.repeat(40),
+        pieceLength: 1024 * 1024, // 1 MB por peça
+        pieces: new Array(20),
+        _critical: new Array(20).fill(false),
+        bitfield: { get: (idx) => (idx === 19 ? tailPresent : false) },
+        select() {},
+        critical(from, to) { critRanges.push([from, to]); }
+      };
+      return { t, critRanges };
+    };
+    const file = { name: 'ep.mkv', offset: 0, length: 20 * 1024 * 1024 };
+
+    const missingTail = mkTorrent(false);
+    helpers.prioritizeFilePieces(missingTail.t, file, 5 * 1024 * 1024, 2 * 1024 * 1024);
+    assert.ok(missingTail.critRanges.some(([a, b]) => b === 19), 'Com byteOffset>0 e cauda em falta deve marcar peça final (moov/Cues) como crítica');
+
+    const presentTail = mkTorrent(true);
+    helpers.prioritizeFilePieces(presentTail.t, file, 5 * 1024 * 1024, 2 * 1024 * 1024);
+    assert.ok(!presentTail.critRanges.some(([a, b]) => b === 19), 'Com cauda já presente no bitfield não deve marcar cauda novamente');
+
+    // 2. ssAlignPiecewise com corte comercial de +8s em t=220s
+    const syncSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles-sync.js'), 'utf8');
+    const ctx = {};
+    vm.createContext(ctx);
+    vm.runInContext(syncSrc, ctx);
+
+    const refIntervals = [];
+    const cues = [];
+    const cutAt = 220;
+    let curT = 15, seed = 1337;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    while (curT < 500) {
+      const dur = 1.2 + rnd() * 2.2;
+      refIntervals.push([+curT.toFixed(2), +(curT + dur).toFixed(2)]);
+      const off = curT < cutAt ? 0.0 : 8.0;
+      cues.push([+(curT - off).toFixed(2), +(curT + dur - off).toFixed(2)]);
+      curT += dur + 1.0 + rnd() * 4.5;
+    }
+    const res = ctx.ssAlignPiecewise(cues, refIntervals, 520, { maxOffset: 20 });
+    assert.strictEqual(res.ok, true, 'ssAlignPiecewise deve alinhar com sucesso');
+    assert.strictEqual(res.mode, 'piecewise', 'Deve detetar mode=piecewise num corte de +8s');
+    assert.ok(Array.isArray(res.map) && res.map.length >= 2, 'Deve produzir >= 2 segmentos');
+    const detectedCut = res.map[1].t;
+    assert.ok(Math.abs(detectedCut - cutAt) <= 15, `Ponto de corte refinado (${detectedCut}s) deve estar a <=15s do corte real (${cutAt}s)`);
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

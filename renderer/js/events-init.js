@@ -200,6 +200,16 @@
           else if (st.status === 'failed') showToast('Motor P2P parou após várias falhas — reinicia o MacStream.');
         });
       }
+      if (window.macstreamApp && typeof window.macstreamApp.onPowerState === 'function') {
+        window.macstreamApp.onPowerState((ev) => {
+          if (!ev || ev.event !== 'resume') return;
+          const offlineNow = (typeof navigator !== 'undefined' && navigator.onLine === false);
+          state.isOffline = offlineNow;
+          if (!offlineNow && !document.hidden && (state.appMode !== 'iptv' || state.playingContext) && typeof pollEpisodeCache === 'function') {
+            try { pollEpisodeCache(); } catch (_) {}
+          }
+        });
+      }
       if (el && el.cineVideoPlayer && !el.cineVideoPlayer.dataset.progFlushBound) {
         el.cineVideoPlayer.dataset.progFlushBound = '1';
         el.cineVideoPlayer.addEventListener('pause', () => { if (typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress(); });

@@ -171,7 +171,9 @@ function createRemuxManager({
   transcodeProcs, iptvProcs, introProcs, envelopeProcs, remuxProcs,
   cacheManifest, makeCacheKey, getCacheEntry, getRemuxMp4Path, saveCacheManifest,
   getDiskFreeBytes, getBoundedRecord, setBoundedRecord,
-  getTracksCache, probeTracks, getBatteryMode
+  getTracksCache, probeTracks, getBatteryMode,
+  hasActiveNativeStream = () => false,
+  isKeyActiveInStream = () => false
 }) {
   let _cachedAacEncoder = null;
   const deferredRemuxQueue = new Map();
@@ -197,10 +199,10 @@ function createRemuxManager({
 
   function drainDeferredRemuxOnce() {
     if (hasActiveLiveFfmpeg()) return { skipped: 'live' };
-    while (deferredRemuxQueue.size > 0) {
-      const next = deferredRemuxQueue.entries().next();
-      if (next.done) break;
-      const [k, item] = next.value;
+    for (const [k, item] of [...deferredRemuxQueue.entries()]) {
+      if (item && item.forceReRemux && isKeyActiveInStream(k)) {
+        continue;
+      }
       deferredRemuxQueue.delete(k);
       const entry = cacheManifest.items[k];
       const valid = Boolean(entry && entry.completed === true && (!entry.remuxReady || item.forceReRemux) && item && item.localPath && fs.existsSync(item.localPath));
@@ -218,7 +220,7 @@ function createRemuxManager({
       clearInterval(deferredRemuxTimer);
       deferredRemuxTimer = null;
     }
-    return { triggered: null };
+    return { triggered: null, deferredActive: deferredRemuxQueue.size };
   }
 
   function clearDeferredRemuxQueue() {
@@ -337,13 +339,15 @@ function createRemuxManager({
     cleanTmp();
 
     const liveFfmpegActive = hasActiveLiveFfmpeg();
-    if (liveFfmpegActive && !remuxOpts.ignoreLiveDefer) {
+    const isForceReRemux = Boolean(remuxOpts.forceReRemux || plan.forceReRemux);
+    if ((liveFfmpegActive || (isForceReRemux && isKeyActiveInStream(key))) && !remuxOpts.ignoreLiveDefer) {
       entry.remuxing = false;
       saveCacheManifest();
-      scheduleDeferredRemux(key, h, fIdx, localPath, fileName, (remuxOpts.forceReRemux || plan.forceReRemux) ? { forceReRemux: true } : null);
+      scheduleDeferredRemux(key, h, fIdx, localPath, fileName, isForceReRemux ? { forceReRemux: true } : null);
       return;
     }
-    const playbackActive = liveFfmpegActive || introProcs.size > 0 || envelopeProcs.size > 0;
+    const nativePlaybackActive = Boolean(hasActiveNativeStream());
+    const playbackActive = liveFfmpegActive || nativePlaybackActive || introProcs.size > 0 || envelopeProcs.size > 0;
     const aacEnc = plan.canCopyAudio ? 'copy' : resolveAacEncoder(Boolean(remuxOpts && remuxOpts.forceSoftwareAac));
     const args = buildRemuxFfmpegArgs({ localPath, tmpPath, plan, playbackActive, batteryMode: getBatteryMode(), aacEnc });
 

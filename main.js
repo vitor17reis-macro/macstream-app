@@ -545,11 +545,20 @@ app.whenReady().then(() => {
   };
   spawnEngine();
   try {
-    if (powerMonitor && typeof powerMonitor.on === 'function') {
+    if (powerMonitor && typeof powerMonitor.on === 'function' && !app._msPowerBound) {
+      app._msPowerBound = true;
       powerMonitor.on('on-battery', () => sendBatteryState(true));
       powerMonitor.on('on-ac', () => sendBatteryState(false));
+      powerMonitor.on('suspend', () => {
+        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-suspend' }); } catch (e) {}
+        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'suspend' }); } catch (e) {}
+      });
+      powerMonitor.on('resume', () => {
+        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-resume' }); } catch (e) {}
+        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'resume' }); } catch (e) {}
+      });
     }
-  } catch (_) {}
+  } catch (e) { console.warn('[powerMonitor] erro ao registar listeners:', e && e.message ? e.message : e); }
 
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const h = details.requestHeaders || {};

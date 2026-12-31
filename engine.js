@@ -437,6 +437,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
 
   let batteryMode = false;
+  let lastResumeAt = 0;
   const tracksCache = {};
   const {
     deferredRemuxQueue,
@@ -453,7 +454,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     getDiskFreeBytes, getBoundedRecord, setBoundedRecord,
     getTracksCache: () => tracksCache,
     probeTracks: (h, fIdx) => probeTracks(h, fIdx),
-    getBatteryMode: () => batteryMode
+    getBatteryMode: () => batteryMode,
+    hasActiveNativeStream: () => activeStreamRefs.size > 0,
+    isKeyActiveInStream: (k) => (activeStreamRefs.get(String(k || '').toLowerCase()) || 0) > 0
   });
 
   let client = null;
@@ -1041,7 +1044,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
 
   const videoHashCache = {};
   let releasePreloadThrottleRef = null;
-  const { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, pushLog: (msg) => { LOG.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg || '').slice(0, 300)); if (LOG.length > 200) LOG.shift(); } });
+  const { startTorrent, releaseDownloadThrottle, releasePreloadThrottleIfPrimaryDone, preloadTorrent } = createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash: (...a) => computeFileVideoHash(...a), computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient: () => client, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, hasActiveNativeStream: () => activeStreamRefs.size > 0, getBatteryMode: () => batteryMode, pushLog: (msg) => { LOG.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg || '').slice(0, 300)); if (LOG.length > 200) LOG.shift(); } });
   releasePreloadThrottleRef = releasePreloadThrottleIfPrimaryDone;
   function findFile(hash, idx) {
     const h = String(hash || '').toLowerCase();
@@ -1181,6 +1184,25 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       return injectMetadataIntoTorrent(getClient(), hash, buf);
     },
     setBattery(on) { batteryMode = !!on; if (client) { try { client.maxConns = batteryMode ? 60 : 120; } catch (e) { console.warn('[engine] falha ao ajustar maxConns:', e && e.message ? e.message : e); } } },
+    onResume() {
+      if (!client || !Array.isArray(client.torrents)) return { resumed: 0, skipped: 'no-client' };
+      const now = Date.now();
+      if (now - lastResumeAt < 3000) return { resumed: 0, skipped: 'cooldown' };
+      lastResumeAt = now;
+      let resumed = 0;
+      for (const t of client.torrents) {
+        if (!t || t.destroyed || t.paused || t._msPaused || (Number(t.progress) || 0) >= 0.999) continue;
+        t._msStallSince = 0;
+        try { kickTorrentWires(t); } catch (_) {}
+        try {
+          if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function' && t.infoHash) {
+            t.discovery.dht.announce(t.infoHash);
+          }
+        } catch (_) {}
+        resumed++;
+      }
+      return { resumed };
+    },
     stop() {
       console.error = origErr;
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }
@@ -1213,6 +1235,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       drainDeferredRemuxOnce,
       getClient,
       getClientIfAny: () => client,
+      setTestClient: (c) => { client = c; },
+      activeStreamRefs,
       startReadAheadPump,
       activePumps,
       saveCacheManifest,

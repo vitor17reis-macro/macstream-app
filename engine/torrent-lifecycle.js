@@ -1,6 +1,6 @@
 "use strict";
 
-function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash, computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, pushLog = () => {}, altDelayMs = 4500 }) {
+function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACHED_EPISODES, MAX_VIDEO_FILE_BYTES, activeAltMap, torrentBufCache, fetchCachedTorrentBuffer, computeFileVideoHash, computeOsdbHashFromDiskFile, extractInfoHash, hasAnyCacheForHash, getTorrentDir, buildCleanInput, fileHasConflictingEpisode, getClient, getExistingClient, findExistingTorrent, kickTorrentWires, attachWireMetadataHelper, onRequestTorrentBuf, cacheManifest, makeCacheKey, getCacheEntry, saveCacheManifest, isDiskFileTrulyComplete, pickFile, prioritizeFilePieces, registerCacheWatchers, enforceCachePolicy, collectMatchingExternalSubs, triggerAutoRemuxIfNeeded, hasActiveNativeStream = () => false, getBatteryMode = () => false, pushLog = () => {}, altDelayMs = 4500 }) {
   function selectOnlyFile(torrent, file, priority = 0, keepSubIdxs = null) {
     if (!torrent || !file) return;
     const isMulti = Boolean(torrent.files && torrent.files.length > 1);
@@ -225,9 +225,13 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
             return finish(null, curPrimary);
           }
         }, 120);
+        const rawMetaTo = Number(meta && meta.metaTimeoutMs);
+        const metaTimeoutMs = Number.isFinite(rawMetaTo) && rawMetaTo > 0
+          ? Math.min(60000, Math.max(5000, Math.round(rawMetaTo)))
+          : 20000;
         const to = setTimeout(() => {
           finish(new Error('Esta fonte não enviou metadados a tempo — a tentar outra fonte.'));
-        }, 20000);
+        }, metaTimeoutMs);
         if (typeof primaryTorrent.once === 'function') {
           primaryTorrent.once('ready', onReady);
           primaryTorrent.once('error', onError);
@@ -380,7 +384,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           new Promise(r => setTimeout(() => r(null), 900))
         ]);
       }
-      torrent = c.add(fastBuf || target, { path: getTorrentDir(h), announce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
+      torrent = c.add(fastBuf || target, { path: getTorrentDir(h), announce, deselect: true, strategy: 'sequential', uploads: 2, storeCacheSlots: 2 });
     }
     attachWireMetadataHelper(torrent, c, h);
     if (!torrent.ready) {
@@ -419,12 +423,18 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         if (Array.isArray(torrent._selections)) torrent._selections.length = 0;
         if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
       }
-      releaseDownloadThrottle(torrent);
-      if (cacheManifest.primaryHash && cacheManifest.primaryHash !== h) {
-        const prim = c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === cacheManifest.primaryHash);
-        if (prim && getPrimaryFileProgress(prim) < 0.99 && typeof torrent.throttleDownload === 'function') {
-          try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
-        }
+      const nativeActive = Boolean(hasActiveNativeStream());
+      const onBattery = Boolean(getBatteryMode());
+      const prim = cacheManifest.primaryHash
+        ? c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === cacheManifest.primaryHash)
+        : null;
+      const primaryIncomplete = Boolean(prim && getPrimaryFileProgress(prim) < 0.99);
+      if (primaryIncomplete && typeof torrent.throttleDownload === 'function') {
+        try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
+      } else if (!primaryIncomplete && nativeActive && typeof torrent.throttleDownload === 'function') {
+        try { torrent.throttleDownload(onBattery ? 2000 * 1024 : 4500 * 1024); } catch (_) {}
+      } else {
+        releaseDownloadThrottle(torrent);
       }
       if (alreadyActive && cacheManifest.primaryHash === h && getPrimaryFileProgress(torrent) < 0.99) {
         if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {

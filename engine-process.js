@@ -24,6 +24,8 @@ if (process.parentPort) {
       engine.setBattery(Boolean(d.on));
     } else if (d && d.battery !== undefined) {
       engine.setBattery(Boolean(d.battery));
+    } else if (d && d.type === 'power-resume') {
+      try { if (typeof engine.onResume === 'function') engine.onResume(); } catch (x) {}
     }
   });
 }

@@ -417,8 +417,12 @@ async function runTorrentRealQa(cliOpts, results, push) {
 
   try {
     // (a) Arranque & Metadados
-    const q = new URLSearchParams({ magnet: targetMagnet, fileIdx: String(targetFileIdx) });
-    const startRes = await httpRequestJson(`${baseUrl}/start?${q.toString()}`, cliOpts.metaTimeoutSec * 1000);
+    const q = new URLSearchParams({
+      magnet: targetMagnet,
+      fileIdx: String(targetFileIdx),
+      metaTimeoutMs: String(cliOpts.metaTimeoutSec * 1000)
+    });
+    const startRes = await httpRequestJson(`${baseUrl}/start?${q.toString()}`, cliOpts.metaTimeoutSec * 1000 + 3000);
     const timeToStartMs = startRes.ms;
     if (!startRes.ok || !startRes.json || !startRes.json.ok) {
       const errMsg = (startRes.json && startRes.json.error) || startRes.error || `HTTP ${startRes.status}`;

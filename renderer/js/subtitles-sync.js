@@ -529,8 +529,8 @@
             let splitT = Math.round((anchors[i - 1].t + anchors[i].t) * 0.5);
             const lo = anchors[i - 1].t;
             const hi = anchors[i].t;
-            if (hi - lo > 90) {
-              const probeStep = Math.max(30, Math.floor((hi - lo) / 4));
+            if (hi - lo > 60) {
+              const probeStep = Math.max(15, Math.floor((hi - lo) / 5));
               for (let probeT = lo + probeStep; probeT < hi - 20; probeT += probeStep) {
                 const subRes = ssSyncToIntervals(cues, refIntervals, Math.max(0, probeT - 25), 50, maxOffset);
                 if (subRes.ok && Math.abs(subRes.offset - anchors[i].d) < Math.abs(subRes.offset - prevSeg.d)) {

@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld('macstreamApp', {
   decryptSecret: (s) => ipcRenderer.sendSync('secret-decrypt', String(s || '')),
   saveUserState: (payloadStr) => ipcRenderer.invoke('save-user-state', String(payloadStr || '')),
   saveUserStateSync: (payloadStr) => ipcRenderer.sendSync('save-user-state-sync', String(payloadStr || '')),
-  onEngineStatus: (cb) => { if (typeof cb === 'function') ipcRenderer.on('engine-status', (_, d) => cb(d)); }
+  onEngineStatus: (cb) => { if (typeof cb === 'function') ipcRenderer.on('engine-status', (_, d) => cb(d)); },
+  onPowerState: (cb) => { if (typeof cb === 'function') ipcRenderer.on('power-state', (_, d) => cb(d)); }
 });

@@ -1,3 +1,22 @@
+## MacStream v6.7 — Proteção MP4 0ms vs Remux, `sleep`/`wake` macOS, Throttle Térmico de Preload, `metaTimeoutMs` & Tail-Probe em Seek
+- **Fase 1 — Proteção da Reprodução MP4 0ms contra Remux/Re-tag Paralelo e Overwrite (`engine/remux-helpers.js`, `engine.js`):**
+  - `createRemuxManager` passa a receber `hasActiveNativeStream` (`activeStreamRefs.size > 0`) e `isKeyActiveInStream`.
+  - `triggerAutoRemuxIfNeeded` e `drainDeferredRemuxOnce` diferem `forceReRemux` (`retag-hvc1` / `dual-audio-mismatch`) enquanto a chave está em stream ativo (sem fazer `fs.renameSync` por cima do ficheiro em leitura e sem starvation de outros itens na fila).
+  - Remux de outros episódios durante reprodução MP4 0ms corre com `playbackActive = true` (`-threads 1` em bateria / `-threads 2` em AC e `os.setPriority(pid, 10)`), nunca `-threads 0`.
+- **Fase 2 — Suporte Nativo macOS `sleep`/`wake` (`main.js`, `preload.js`, `engine-process.js`, `engine.js`, `renderer/js/events-init.js`):**
+  - Registados listeners `powerMonitor.on('suspend')` e `powerMonitor.on('resume')` em `main.js` com propagação para o processo do motor (`power-resume`) e renderer (`power-state` via `preload.js`).
+  - Adicionado `engine.onResume()` (com cooldown de `3s`) para re-anunciar torrents incompletos via `kickTorrentWires` + `dht.announce` e limpar `_msStallSince = 0`.
+- **Fase 3 — Throttle Térmico Adaptativo do Preload em Paralelo (`engine/torrent-lifecycle.js`, `engine.js`):**
+  - `preloadTorrent` cria torrents de preload com `uploads: 2` (em vez de `8`), mantém `1.5 MB/s` enquanto o primário está `< 99%` (incluindo Season Packs) e aplica throttle suave (`2 MB/s` em bateria, `4.5 MB/s` em AC) quando o primário está `>= 99%` com MP4 0ms ativo, libertando (`-1`) quando não há reprodução ativa.
+- **Fase 4 — `metaTimeoutMs` Configurável & Limpeza de Trackers (`engine/torrent-lifecycle.js`, `engine/http-router.js`, `engine/media-utils.js`, `scripts/qa-real.js`):**
+  - `startTorrent` e `/start` aceitam `metaTimeoutMs` com clamp `5000..60000` (default `20000`); `scripts/qa-real.js` envia `metaTimeoutMs` alinhado com `--meta-timeout-sec`.
+  - Removidos 4 trackers UDP obsoletos de `TRACKERS` em `engine/media-utils.js`.
+- **Fase 5 — Tail-Probe `moov`/`Cues` em Seek & Refinamento *Piecewise* (`engine/torrent-helpers.js`, `renderer/js/subtitles-sync.js`):**
+  - `prioritizeFilePieces` marca a cauda `1 MB` (`moov`/`Cues`) também em `byteOffset > 0` apenas se alguma peça da cauda faltar no `bitfield`.
+  - `ssAlignPiecewise` refina o corte comercial para `hi - lo > 60` com passo `Math.max(15, Math.floor((hi - lo) / 5))`.
+- **Fase 6 — Testes Comportamentais `[186]`–`[190]` & Validação (`tests/run.js`):**
+  - `tests/run.js`: **`190/190`** (`0` falhas), `tests/suite50.js`: **`50/50`**, `tests/extra.js`: **`58/58`**, invariantes intactos (`0 !important`, `0 blur`, `0 animate-ping/pulse`, `0` Tailwind hardcoded em JS/HTML).
+
 ## MacStream v6.6 — Re-tag HEVC `hvc1` para Cache Existente, `silencedetect` Multi-Janela Rápido & Harness `qa:real:torrent` Isolado
 - **Fase 1 — Re-tag Lossless `hev1 → hvc1` em `.mp4` Já em Cache (`engine/remux-helpers.js`):**
   - `planRemuxStrategy` deteta `.mp4`/`.m4v` HEVC com `videoTag === 'hev1'` já existentes na cache (`mp4ExistsValid: true`, `remuxReady: true`) quando `!entry.remuxing` e `entry.remuxVideoTag !== 'hvc1'`, aplicando a guarda de disco `1.25×` e agendando `{ action: 'retag-hvc1', forceReRemux: true }` lossless para ativar descodificação HW no Intel UHD 617.
