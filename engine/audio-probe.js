@@ -358,7 +358,16 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       try { if (activeFf) activeFf.kill('SIGKILL'); } catch (e) {}
     });
   }
-  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache, goodWindowStartCache };
+  function clearAudioProbeCache(hashPrefix = '') {
+    const raw = String(hashPrefix || '').trim().toLowerCase();
+    const prefix = raw ? (raw.endsWith(':') ? raw : `${raw}:`) : '';
+    for (const store of [envelopeCache, silenceCache, goodWindowStartCache]) {
+      for (const k of Object.keys(store)) {
+        if (!prefix || k.toLowerCase().startsWith(prefix)) delete store[k];
+      }
+    }
+  }
+  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache, goodWindowStartCache, clearAudioProbeCache };
 }
 
 module.exports = { createAudioProbeHelpers, buildSilenceFilterChain };

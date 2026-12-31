@@ -98,7 +98,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     return p;
   };
   const killGroup = (group) => {
-    for (const p of group) { try { p.kill('SIGKILL'); } catch (e) {} activeProcs.delete(p); }
+    for (const p of group) { try { p.kill('SIGKILL'); } catch (e) { console.warn('[evict] kill processo remux falhou:', e && e.message ? e.message : e); } activeProcs.delete(p); }
     group.clear();
   };
   const killPlaybackProcs = () => {
@@ -111,9 +111,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     iptvProxyReqs.clear();
   };
   const killAllProcs = () => {
-    for (const p of activeProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
-    for (const [, p] of remuxProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
-    for (const [, p] of iptvProcs) { try { p.kill('SIGKILL'); } catch (e) {} }
+    for (const p of activeProcs) { try { p.kill('SIGKILL'); } catch (e) { console.warn('[evict] kill processo remux falhou:', e && e.message ? e.message : e); } }
+    for (const [, p] of remuxProcs) { try { p.kill('SIGKILL'); } catch (e) { console.warn('[evict] kill processo remux falhou:', e && e.message ? e.message : e); } }
+    for (const [, p] of iptvProcs) { try { p.kill('SIGKILL'); } catch (e) { console.warn('[evict] kill processo remux falhou:', e && e.message ? e.message : e); } }
     for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }
     activeProcs.clear();
     transcodeProcs.clear();
@@ -309,8 +309,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   }
   const manifestLoadStatus = loadCacheManifest() || { ok: true, corrupted: false };
 
+  let engineStopped = false;
+  let clearAudioProbeCache = () => {};
   function pruneOrphanCacheFiles() {
-    if (isAnyTestDir || manifestLoadStatus.corrupted) return;
+    if (engineStopped || isAnyTestDir || manifestLoadStatus.corrupted || !fs.existsSync(DL_DIR)) return;
     try {
       const activeHashes = new Set(Object.values(cacheManifest.items).map(x => String(x.infoHash || '').toLowerCase()).filter(Boolean));
       const now = Date.now();
@@ -337,7 +339,12 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       console.warn('[cache] erro em pruneOrphanCacheFiles:', e && e.message ? e.message : e);
     }
   }
-  setTimeout(() => { try { pruneOrphanCacheFiles(); } catch (e) { console.warn('[cache] erro diferido em pruneOrphanCacheFiles:', e && e.message ? e.message : e); } }, 3500).unref();
+  let pruneOrphanTimer = setTimeout(() => {
+    pruneOrphanTimer = null;
+    if (engineStopped || !fs.existsSync(DL_DIR)) return;
+    try { pruneOrphanCacheFiles(); } catch (e) { console.warn('[cache] erro diferido em pruneOrphanCacheFiles:', e && e.message ? e.message : e); }
+  }, 3500);
+  if (typeof pruneOrphanTimer.unref === 'function') pruneOrphanTimer.unref();
 
   let startupRemuxTimer = null;
   if (!isAnyTestDir && ffmpegPath) {
@@ -478,16 +485,16 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
             if (!t._msZeroPeerSince) t._msZeroPeerSince = now;
             if (now - t._msZeroPeerSince >= 8000 && (!t._msLastZeroKick || now - t._msLastZeroKick >= 15000)) {
               t._msLastZeroKick = now;
-              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (_) {}
-              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (_) {}
+              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (e) { console.warn('[stall] tracker.update falhou:', e && e.message ? e.message : e); }
+              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (e) { console.warn('[stall] dht.announce falhou:', e && e.message ? e.message : e); }
             }
           } else if ((t.downloadSpeed || 0) < 1024) {
             t._msZeroPeerSince = 0;
             if (!t._msStallSince) t._msStallSince = now;
             if (now - t._msStallSince >= 12000 && (!t._msLastStallKick || now - t._msLastStallKick >= 20000)) {
               t._msLastStallKick = now;
-              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (_) {}
-              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (_) {}
+              try { if (t.discovery && t.discovery.tracker && typeof t.discovery.tracker.update === 'function') t.discovery.tracker.update(); } catch (e) { console.warn('[stall] tracker.update falhou:', e && e.message ? e.message : e); }
+              try { if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function') t.discovery.dht.announce(t.infoHash); } catch (e) { console.warn('[stall] dht.announce falhou:', e && e.message ? e.message : e); }
               kickTorrentWires(t);
             }
           } else {
@@ -545,7 +552,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     for (const k of keysToDelete) {
       deferredRemuxQueue.delete(k);
       if (remuxProcs.has(k)) {
-        try { remuxProcs.get(k).kill('SIGKILL'); } catch (e) {}
+        try { remuxProcs.get(k).kill('SIGKILL'); } catch (e) { console.warn('[evict] kill remux falhou:', e && e.message ? e.message : e); }
         remuxProcs.delete(k);
       }
       const entry = cacheManifest.items[k];
@@ -553,7 +560,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (client && Number.isInteger(entry.fileIdx)) {
           const t = client.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === h);
           if (t && t.files && t.files[entry.fileIdx] && typeof t.files[entry.fileIdx].deselect === 'function') {
-            try { t.files[entry.fileIdx].deselect(); } catch (e) {}
+            try { t.files[entry.fileIdx].deselect(); } catch (e) { console.warn('[evict] deselect falhou:', e && e.message ? e.message : e); }
           }
         }
         if (entry.remuxMp4Path && entry.remuxMp4Path !== entry.localPath) {
@@ -575,14 +582,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (!stillHasOtherFiles) {
       for (const [k, p] of remuxProcs) {
         if (k.startsWith(h + ':')) {
-          try { p.kill('SIGKILL'); } catch (e) {}
+          try { p.kill('SIGKILL'); } catch (e) { console.warn('[evict] kill processo remux falhou:', e && e.message ? e.message : e); }
           remuxProcs.delete(k);
         }
       }
       if (client) {
         const t = client.torrents.find(x => x.infoHash && x.infoHash.toLowerCase() === h);
         if (t) {
-          try { t.destroy({ destroyStore: true }); } catch (e) {}
+          try { t.destroy({ destroyStore: true }); } catch (e) { console.warn('[evict] torrent.destroy falhou:', e && e.message ? e.message : e); }
         }
       }
       try {
@@ -601,12 +608,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         cacheManifest.primaryKey = null;
       }
       if (cacheManifest.preloadHash === h) cacheManifest.preloadHash = null;
+      clearAudioProbeCache(h);
     } else {
       // Limpa também o .remux.mp4 específico deste fileIdx e remove pasta DL_DIR/<hash> se ficou vazia
       try {
         if (Number.isInteger(targetIdx)) {
           const rPath = getRemuxMp4Path(h, targetIdx);
           if (fs.existsSync(rPath)) removePath(rPath, false);
+          clearAudioProbeCache(`${h}:${targetIdx}:`);
         }
         const tDir = path.join(DL_DIR, h);
         if (fs.existsSync(tDir) && fs.readdirSync(tDir).length === 0) {
@@ -901,7 +910,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         const th = t.infoHash ? t.infoHash.toLowerCase() : '';
         if (!th) continue;
         if (!keepHashes.has(th)) {
-          try { t.destroy({ destroyStore: true }); } catch (e) {}
+          try { t.destroy({ destroyStore: true }); } catch (e) { console.warn('[evict] torrent.destroy falhou:', e && e.message ? e.message : e); }
         } else if (th !== act && th !== pre) {
           // Mantém os ficheiros em disco intactos (destroyStore: false), libertando apenas as ligações de rede P2P!
           const entry = getCacheEntry(th);
@@ -1116,7 +1125,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     probeProcs
   });
 
-  const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode } = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef, releaseStreamRef, resolveAacEncoder, shouldFallbackFromAacAt });
+  const _audioProbeHelpers = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef, releaseStreamRef, resolveAacEncoder, shouldFallbackFromAacAt });
+  const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode } = _audioProbeHelpers;
+  clearAudioProbeCache = _audioProbeHelpers.clearAudioProbeCache;
   const { serveVad } = createVadProbeHelpers({ fs, path, https, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
   const { serveWhisperAnchor } = createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR, envelopeProcs, runFF, killGroup, tracksCache, makeCacheKey, probeTracks, json, findFile, isFileRangeOnDisk });
 
@@ -1172,7 +1183,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     });
   }
 
-  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getReportTelemetry: () => { const mem = process.memoryUsage(); const skipped = Object.values(cacheManifest.items).filter(it => it && it.remuxSkippedReason).map(it => ({ name: it.name || it.infoHash, reason: it.remuxSkippedReason })); return { memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed }, streams: { activeStreamRefs: activeStreamRefs.size, activePumps: activePumps.size, deferredRemux: deferredRemuxQueue.size }, ffmpegProcs: { remux: remuxProcs.size, transcode: transcodeProcs.size, iptv: iptvProcs.size, intro: introProcs.size, envelope: envelopeProcs.size, probe: probeProcs.size }, cache: { diskFreeBytes: getDiskFreeBytes(DL_DIR), remuxSkippedLowDisk: skipped.filter(s => s.reason === 'low-disk').length, remuxSkippedItems: skipped } }; }, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
+  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getReportTelemetry: () => { const mem = process.memoryUsage(); const skipped = Object.values(cacheManifest.items).filter(it => it && it.remuxSkippedReason).map(it => ({ name: it.name || it.infoHash, reason: it.remuxSkippedReason })); return { memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed }, streams: { activeStreamRefs: activeStreamRefs.size, activePumps: activePumps.size, deferredRemux: deferredRemuxQueue.size }, ffmpegProcs: { remux: remuxProcs.size, transcode: transcodeProcs.size, iptv: iptvProcs.size, intro: introProcs.size, envelope: envelopeProcs.size, probe: probeProcs.size }, cache: { diskFreeBytes: getDiskFreeBytes(DL_DIR), remuxSkippedLowDisk: skipped.filter(s => s.reason === 'low-disk').length, remuxSkippedItems: skipped } }; }, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, clearAudioProbeCache, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
 
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');
@@ -1204,12 +1215,14 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       return { resumed };
     },
     stop() {
+      engineStopped = true;
       console.error = origErr;
+      if (pruneOrphanTimer) { clearTimeout(pruneOrphanTimer); pruneOrphanTimer = null; }
       if (startupRemuxTimer) { clearTimeout(startupRemuxTimer); startupRemuxTimer = null; }
       if (enforceCachePolicy._pruneTimer) { clearTimeout(enforceCachePolicy._pruneTimer); enforceCachePolicy._pruneTimer = null; }
       clearDeferredRemuxQueue();
       killAllProcs();
-      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) {} }
+      for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) { console.warn('[stop] falha ao limpar pump:', e && e.message ? e.message : e); } }
       activePumps.clear();
       flushCacheManifestSync();
       try { server.close(); } catch (e) {}
@@ -1218,7 +1231,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           clearInterval(client._msStallTimer);
           client._msStallTimer = null;
         }
-        try { client.destroy(); } catch (e) {}
+        try { client.destroy(); } catch (e) { console.warn('[stop] client.destroy falhou:', e && e.message ? e.message : e); }
         client = null;
       }
       if (isTempTestDir) {

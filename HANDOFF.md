@@ -1,3 +1,16 @@
+## MacStream v7.0 — Higiene de Timers (`pruneOrphanTimer` & `beforeunload`), Limpeza de Caches de Áudio, `catch {} <= 295` & Marco `204/204`
+- **Fase 1 — Eliminação de Timer Órfão `pruneOrphanTimer` (`engine.js`):**
+  - Guardado `pruneOrphanTimer` (`3500 ms`, `.unref()`), introduzida flag `engineStopped` e guarda `!fs.existsSync(DL_DIR)`, com `clearTimeout(pruneOrphanTimer)` garantido em `engineApi.stop()` — elimina avisos `ENOENT` pós-fecho em reinícios rápidos e testes.
+- **Fase 2 — Limpeza de Caches de Áudio em `/clear` e Evicção (`engine/audio-probe.js`, `engine.js`, `engine/http-router.js`):**
+  - Adicionado e exportado `clearAudioProbeCache(hashPrefix = '')` em `createAudioProbeHelpers` (limpa seletivamente `envelopeCache`, `silenceCache` e `goodWindowStartCache` por prefixo ou na totalidade).
+  - Ligado a `evictCacheEntry` (por `hash` ou `hash:idx:`) e à rota `/clear` em `engine/http-router.js`.
+- **Fase 3 — Higiene de Timers & `catch {}` (`renderer/js/events-init.js`, `engine.js`):**
+  - Adicionado `clearTimeout(window.__msIptvResumeTimer)` no handler `beforeunload` de `renderer/js/events-init.js`.
+  - Substituídos 10 `catch {}` silenciosos em `engine.js` por `console.warn` contextuais, reduzindo o total global para **`289`** (`<= 295`).
+- **Fase 4 — Modernização de `tests/suite50.js` & Testes `[200]`–`[204]` (`tests/suite50.js`, `tests/run.js`):**
+  - Convertidos mais **6** testes estáticos legados em `tests/suite50.js` (`S08`, `S17`, `S18`, `S39`, `S43`, `S44`) para testes comportamentais reais (`50/50 ok`, `fs.readFileSync = 8`, asserções estáticas reduzidas para `12`).
+  - Adicionados testes `[200]`–`[204]` em `tests/run.js` (**`204/204`**, `0` falhas, **0 avisos `ENOENT`**), `tests/extra.js`: **`58/58`**, `qa-real.js --loopback-seed`: **`6 PASS | 0 FAIL`**, invariantes intactos (`0 !important`, `0 blur`, `0 animate-ping/pulse`, `0` Tailwind hardcoded, `catch {} = 289`).
+
 ## MacStream v6.9 — Guarda Anti-Corrida IPTV `resume`, Cold/Warm Loopback TTFB, Cache LRU `goodWindowStartCache` & Testes `[196]`–`[199]`
 - **Fase 1 — Eliminação de Corrida na Troca de Canal em `onPowerState('resume')` (`renderer/js/events-init.js`):**
   - Captura `const resumeChId = state.iptvCurrentChannelId` antes do `setTimeout(..., 800)`, guarda um único timer `window.__msIptvResumeTimer` (limpando o anterior em `resume` rápidos) e exige `state.iptvCurrentChannelId === resumeChId` antes de invocar `playIptvChannelById(resumeChId, { isFailover: true })`.

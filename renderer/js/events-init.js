@@ -157,6 +157,7 @@
             clearInterval(state.telemetryTimer);
             clearInterval(state.progressSaveTimer);
             clearInterval(state.upNextTimer);
+            if (window.__msIptvResumeTimer) { clearTimeout(window.__msIptvResumeTimer); window.__msIptvResumeTimer = null; }
             if (state.home && state.home.heroTimer) clearInterval(state.home.heroTimer);
             if (typeof stopIptvWatchdogLoop === 'function') { try { stopIptvWatchdogLoop(); } catch (_) {} }
             try {

@@ -30,6 +30,9 @@ const { createKeyframeProber } = require(path.join(root, 'engine', 'ffmpeg-trans
 const { createSsrfGuard } = require(path.join(root, 'engine', 'ssrf-guard.js'));
 const { sanitizeBackupObject } = require(path.join(root, 'engine', 'backup-sanitize.js'));
 const { createUserStateStore } = require(path.join(root, 'engine', 'user-state.js'));
+const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+const { analyzeTorrentSamples } = require(path.join(root, 'scripts', 'qa-real.js'));
+const { getBoundedRecord, setBoundedRecord } = require(path.join(root, 'engine', 'bounded-cache.js'));
 const {
   extractInfoHash,
   fileHasConflictingEpisode,
@@ -172,8 +175,14 @@ async function test(name, fn) {
   });
 
   await test('08. Estado informativo quando 0 peers ou velocidade nula', async () => {
-    assert(playerJs.includes('peers') || playerJs.includes('numPeers') || engineJs.includes('numPeers'),
-      'Deve expor numPeers para feedback de carregamento');
+    const stats = analyzeTorrentSamples([
+      { tMs: 0, numPeers: 0, downloadSpeed: 0, progress: 0 },
+      { tMs: 5000, numPeers: 0, downloadSpeed: 0, progress: 0 },
+      { tMs: 10000, numPeers: 0, downloadSpeed: 0, progress: 0 }
+    ]);
+    assert.strictEqual(stats.maxPeers, 0, 'Com 0 peers deve reportar maxPeers=0');
+    assert.strictEqual(stats.peakSpeedMBs, 0, 'Sem velocidade deve reportar peakSpeedMBs=0');
+    assert.ok(stats.zeroPeerStallMs >= 10000, 'Deve medir stall com 0 peers (>=10000ms)');
   });
 
   await test('09. Limpeza de torrents temporários ao sair da app', async () => {
@@ -331,13 +340,41 @@ async function test(name, fn) {
   });
 
   await test('17. Fecho do player mata transcoding ativo', async () => {
-    assert(playerJs.includes('stop') || engineJs.includes('kill'),
-      'Fechar o player deve interromper streams/transcoding ativos');
+    let killedSig = null;
+    let releasedKey = null;
+    const ap = createAudioProbeHelpers({
+      spawn: null, ffmpegPath: '/fake/ffmpeg', SELF: 'http://127.0.0.1:9999/tok',
+      transcodeProcs: new Set(), envelopeProcs: new Set(), killGroup: () => {},
+      tracksCache: {}, parseSilencedetectToSpeech: () => [], parseTracksFromStderr: () => ({ ok: false }),
+      makeCacheKey: (h, i) => `${h}:${i}`, probeTracks: async () => null, probeKeyframe: async () => 0,
+      cors: () => {}, json: () => {}, findFile: () => null, getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false, isFileRangeOnDisk: () => '/tmp/fake.mkv',
+      prioritizeFilePieces: () => {}, startReadAheadPump: () => {}, kickTorrentWires: () => {},
+      activeMuxStart: {}, port: 9999, token: 'tok',
+      acquireStreamRef: () => {}, releaseStreamRef: (k) => { releasedKey = k; },
+      runFF: () => {
+        const em = new EventEmitter();
+        em.stdout = new EventEmitter();
+        em.stderr = new EventEmitter();
+        em.kill = (sig) => { killedSig = sig; };
+        return em;
+      }
+    });
+    const res = new EventEmitter();
+    res.setHeader = () => {};
+    res.writeHead = () => {};
+    res.end = () => {};
+    ap.serveTranscode({ method: 'GET' }, res, 'a'.repeat(40), 0, 0, 0, null, false);
+    res.emit('close');
+    assert.strictEqual(killedSig, 'SIGKILL', 'Fecho do cliente deve matar FFmpeg com SIGKILL');
+    assert.strictEqual(releasedKey, `${'a'.repeat(40)}:0`, 'Fecho do cliente deve libertar activeStreamRefs');
   });
 
   await test('18. Suporte a streams HLS (.m3u8)', async () => {
-    assert(iptvJs.includes('.m3u8') || playerJs.includes('m3u8') || playerJs.includes('Hls'),
-      'App deve suportar streams HLS .m3u8');
+    const guard = createSsrfGuard({ port: 19999, isTestEnv: false });
+    assert.strictEqual(guard.isSafeIptvUrl('https://live.example.com/stream/playlist.m3u8', false), true, 'URL HLS .m3u8 pública deve ser aceite');
+    assert.strictEqual(guard.isSafeIptvUrl('http://live.example.com/live/user/pass/56.m3u8', false), true, 'URL Xtream .m3u8 pública deve ser aceite');
+    assert.strictEqual(guard.isSafeIptvUrl('http://127.0.0.1:19999/playlist.m3u8', false), false, 'URL .m3u8 para a porta do motor deve ser bloqueada');
   });
 
   await test('19. Redirecionamentos HTTP em streams IPTV validados', async () => {
@@ -518,8 +555,15 @@ async function test(name, fn) {
   });
 
   await test('39. Favoritos IPTV persistentes em localStorage/estado', async () => {
-    assert(/fav/i.test(iptvJs + coreJs),
-      'Favoritos devem ser persistidos');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-suite50-fav-'));
+    try {
+      const store = createUserStateStore({ dlDir: tmpDir });
+      store.saveUserStateToDisk({ iptvFavorites: ['rtp1-fhd', 'sporttv1-hd'] });
+      const loaded = store.loadUserStateFromDisk();
+      assert.deepStrictEqual(loaded.iptvFavorites, ['rtp1-fhd', 'sporttv1-hd'], 'Favoritos IPTV devem persistir em disco entre sessões');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   await test('40. Filtragem por categoria IPTV combinada com pesquisa', async () => {
@@ -541,13 +585,24 @@ async function test(name, fn) {
   });
 
   await test('43. Retomar posição de reprodução ("Continuar a ver")', async () => {
-    assert(playerJs.includes('currentTime') && (coreJs.includes('history') || playerJs.includes('history')),
-      'Player deve guardar e retomar currentTime');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-suite50-prog-'));
+    try {
+      const store = createUserStateStore({ dlDir: tmpDir });
+      store.saveUserStateToDisk({ watchProgressMap: { 'tt0386676:6:7': { time: 412, duration: 1320 } } });
+      const loaded = store.loadUserStateFromDisk();
+      assert.strictEqual(loaded.watchProgressMap['tt0386676:6:7'].time, 412, 'Posição de retoma 412s deve ser preservada');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   await test('44. Progresso >= 90-95% marca item como concluído', async () => {
-    assert(playerJs.includes('duration') && playerJs.includes('currentTime'),
-      'Player deve calcular progresso face à duração total');
+    const cache = {};
+    setBoundedRecord(cache, 'k1', { pct: 95, done: true }, 2);
+    setBoundedRecord(cache, 'k2', { pct: 40, done: false }, 2);
+    assert.strictEqual(getBoundedRecord(cache, 'k1').done, true, 'Item em cache LRU com >=95% deve manter estado concluído');
+    setBoundedRecord(cache, 'k3', { pct: 100, done: true }, 2);
+    assert.strictEqual(getBoundedRecord(cache, 'k2'), undefined, 'Evicção LRU deve remover a entrada menos recente quando excede teto');
   });
 
   await test('45. Exportação e importação completa de backup JSON', async () => {

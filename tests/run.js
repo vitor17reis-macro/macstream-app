@@ -7524,6 +7524,141 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 304, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 304`);
   });
 
+  // === GRUPO 27: v7.0 — pruneOrphanTimer Cleanup, clearAudioProbeCache, beforeunload Timer, qa:real Empty Skip & Catch <=295 (Testes 200–204) ===
+  console.log('\n=== GRUPO 27: v7.0 — pruneOrphanTimer Cleanup, clearAudioProbeCache, beforeunload Timer, qa:real Empty Skip & Catch <=295 (Testes 200–204) ===');
+
+  await test('[200] engine.stop() cancela pruneOrphanTimer sem emitir ENOENT após remoção do diretório temporário', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prod-prune-v70-'));
+    const origSetTimeout = global.setTimeout;
+    const origClearTimeout = global.clearTimeout;
+    const origWarn = console.warn;
+    const timers3500 = [];
+    const clearedIds = new Set();
+    const warns = [];
+    global.setTimeout = (fn, ms, ...args) => {
+      const id = origSetTimeout(fn, ms, ...args);
+      if (ms === 3500) timers3500.push({ id, fn });
+      return id;
+    };
+    global.clearTimeout = (id) => {
+      clearedIds.add(id);
+      return origClearTimeout(id);
+    };
+    console.warn = (...a) => warns.push(a.map(String).join(' '));
+    let eng = null;
+    try {
+      const port = 19200 + Math.floor(Math.random() * 400);
+      eng = startEngine({ port, cacheDir: tmpDir, token: 't200tok1234567890', ffmpegPath: '/usr/bin/true' });
+      assert.ok(timers3500.length >= 1, 'startEngine deve agendar pruneOrphanTimer de 3500ms');
+      eng.stop();
+      eng = null;
+      assert.ok(timers3500.some(t => clearedIds.has(t.id)), 'engine.stop() deve cancelar pruneOrphanTimer via clearTimeout');
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      // Mesmo invocando o callback tardiamente após stop() + rmSync, deve sair silenciosamente sem ENOENT
+      timers3500[timers3500.length - 1].fn();
+      assert.strictEqual(warns.some(w => w.includes('ENOENT') || w.includes('pruneOrphanCacheFiles')), false, 'Não deve emitir aviso ENOENT após stop()');
+    } finally {
+      global.setTimeout = origSetTimeout;
+      global.clearTimeout = origClearTimeout;
+      console.warn = origWarn;
+      if (eng) { try { eng.stop(); } catch (_) {} }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[201] clearAudioProbeCache(prefix) limpa seletivamente envelopeCache, silenceCache e goodWindowStartCache; sem prefixo limpa tudo', async () => {
+    const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+    const h1 = 'a'.repeat(40);
+    const h2 = 'b'.repeat(40);
+    const ap = createAudioProbeHelpers({
+      spawn: null, ffmpegPath: null, SELF: 'http://127.0.0.1:9999/tok',
+      transcodeProcs: new Set(), envelopeProcs: new Set(), runFF: () => null, killGroup: () => {},
+      tracksCache: {}, parseSilencedetectToSpeech: () => [], parseTracksFromStderr: () => ({ ok: false }),
+      makeCacheKey: (h, i) => `${h}:${i}`, probeTracks: async () => null, probeKeyframe: async () => 0,
+      cors: () => {}, json: () => {}, findFile: () => null, getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false, isFileRangeOnDisk: () => null,
+      prioritizeFilePieces: () => {}, startReadAheadPump: () => {}, kickTorrentWires: () => {},
+      activeMuxStart: {}, port: 9999, token: 'tok'
+    });
+    ap.envelopeCache[`${h1}:0:0:0:180`] = 'env1';
+    ap.envelopeCache[`${h2}:0:0:0:180`] = 'env2';
+    ap.silenceCache[`${h1}:0:0:90:75`] = { intervals: [[1, 2]] };
+    ap.silenceCache[`${h2}:0:0:90:75`] = { intervals: [[3, 4]] };
+    ap.goodWindowStartCache[`${h1}:0:0`] = 240;
+    ap.goodWindowStartCache[`${h2}:0:0`] = 240;
+
+    // Limpeza seletiva por prefixo h1
+    ap.clearAudioProbeCache(h1);
+    assert.strictEqual(ap.envelopeCache[`${h1}:0:0:0:180`], undefined, 'envelopeCache de h1 deve ser removido');
+    assert.strictEqual(ap.silenceCache[`${h1}:0:0:90:75`], undefined, 'silenceCache de h1 deve ser removido');
+    assert.strictEqual(ap.goodWindowStartCache[`${h1}:0:0`], undefined, 'goodWindowStartCache de h1 deve ser removido');
+    assert.strictEqual(ap.envelopeCache[`${h2}:0:0:0:180`], 'env2', 'envelopeCache de h2 deve permanecer intacto');
+    assert.strictEqual(ap.goodWindowStartCache[`${h2}:0:0`], 240, 'goodWindowStartCache de h2 deve permanecer intacto');
+
+    // Limpeza total sem prefixo (/clear)
+    ap.clearAudioProbeCache();
+    assert.strictEqual(Object.keys(ap.envelopeCache).length, 0);
+    assert.strictEqual(Object.keys(ap.silenceCache).length, 0);
+    assert.strictEqual(Object.keys(ap.goodWindowStartCache).length, 0);
+  });
+
+  await test('[202] beforeunload em events-init.js limpa window.__msIptvResumeTimer ativo para impedir disparos após fecho da janela', async () => {
+    const vm = require('vm');
+    const evSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'events-init.js'), 'utf8');
+    const startIdx = evSrc.indexOf("window.addEventListener('beforeunload'");
+    const endIdx = evSrc.indexOf('        }\n        syncCatalogFromApis(false);', startIdx);
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'Handler beforeunload deve existir em events-init.js');
+    const unloadBlock = evSrc.slice(startIdx, endIdx);
+
+    let beforeUnloadFn = null;
+    const clearedTimeouts = [];
+    const ctx = {
+      window: {
+        addEventListener(ev, fn) { if (ev === 'beforeunload') beforeUnloadFn = fn; },
+        __msEpisodeCacheInterval: 11,
+        __msEpgPrefetchInterval: 12,
+        __msIptvResumeTimer: 999,
+        macstreamApp: {}
+      },
+      navigator: {},
+      state: { telemetryTimer: 13, progressSaveTimer: 14, upNextTimer: 15, home: { heroTimer: 16 }, playingContext: null, privateMode: true },
+      bootTimer: 10,
+      clearInterval() {},
+      clearTimeout(id) { clearedTimeouts.push(id); },
+      stopIptvWatchdogLoop() {}
+    };
+    vm.createContext(ctx);
+    vm.runInContext(unloadBlock, ctx);
+    assert.strictEqual(typeof beforeUnloadFn, 'function');
+    beforeUnloadFn();
+    assert.ok(clearedTimeouts.includes(999), 'beforeunload deve chamar clearTimeout(window.__msIptvResumeTimer)');
+    assert.strictEqual(ctx.window.__msIptvResumeTimer, null, 'window.__msIptvResumeTimer deve ficar null após beforeunload');
+  });
+
+  await test('[203] scripts/qa-real.js sobre MACSTREAM_QA_CACHE_DIR inexistente faz skip limpo (exit 0) sem criar ficheiros nem pastas', async () => {
+    const { execFileSync } = require('child_process');
+    const ghostDir = path.join(os.tmpdir(), `ms-qa-ghost-${Date.now()}-${process.pid}`);
+    assert.strictEqual(fs.existsSync(ghostDir), false);
+    const out = execFileSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js')], {
+      encoding: 'utf8',
+      timeout: 15000,
+      env: Object.assign({}, process.env, { MACSTREAM_QA_CACHE_DIR: ghostDir })
+    });
+    assert.ok(/skip/i.test(out), 'Deve reportar skip limpo quando cache não existe');
+    assert.strictEqual(fs.existsSync(ghostDir), false, 'qa-real.js nunca deve criar pastas nem ficheiros na cache');
+  });
+
+  await test('[204] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 295', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 295, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 295`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
