@@ -7,7 +7,7 @@
               artwork: ctx.item.poster ? [{ src: ctx.item.poster, sizes: '300x450', type: 'image/jpeg' }] : []
             });
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[player-engine] limpar faixas de texto falhou:', e && e.message ? e.message : e); }
         document.getElementById('skipIntroBtn').classList.add('hidden');
         const hadCompat = Boolean(state.compat);
         cleanupActivePlayerSession();
@@ -58,7 +58,7 @@
             if (saved && !saved.completed && Number(saved.currentTime) > 5) {
               effectiveResume = Number(saved.currentTime);
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[player-engine] ler progresso guardado falhou:', e && e.message ? e.message : e); }
         }
         state._mp4SwitchDone = false;
         ctx._targetResume = effectiveResume > 10 ? effectiveResume : 0;
@@ -88,7 +88,7 @@
             const bt = document.getElementById('playerFastSeekText');
             if (b && bt) { bt.textContent = describePlayerWaitStatus(); b.classList.remove('hidden'); }
           }
-          try { const sr = parseFloat(localStorage.getItem('macstream_rate')); if (sr > 0) { v.defaultPlaybackRate = sr; v.playbackRate = sr; } } catch (e) {}
+          try { const sr = parseFloat(localStorage.getItem('macstream_rate')); if (sr > 0) { v.defaultPlaybackRate = sr; v.playbackRate = sr; } } catch (e) { console.warn('[player-engine] restaurar macstream_rate falhou:', e && e.message ? e.message : e); }
           if (resumeSeconds && resumeSeconds > 5) {
             const exact = Boolean(state.seekingExact);
             state.seekingExact = false;
@@ -102,7 +102,7 @@
               try {
                 if (typeof v.fastSeek === 'function' && v.readyState >= 1) v.currentTime = back;
                 else v.currentTime = back;
-              } catch (e) {}
+              } catch (e) { console.warn('[player-engine] seek de retoma falhou:', e && e.message ? e.message : e); }
             };
             tryApplySeek();
             if (Math.abs(v.currentTime - back) > 3) {
@@ -270,7 +270,7 @@
           try {
             const fname = decodeURIComponent(stream.directUrl.split('?')[0].split('/').pop() || '');
             if (/\.(mkv|mp4|avi|m4v)$/i.test(fname)) { if (ctx.subsKey !== stream.directUrl) { ctx.subsKey = stream.directUrl; loadOnlineSubtitles(ctx, { filename: fname }); } else reapplyActiveSubtitle(); }
-          } catch (e) {}
+          } catch (e) { console.warn('[player-engine] preparar legendas directUrl falhou:', e && e.message ? e.message : e); }
           return;
         }
 
@@ -328,7 +328,7 @@
                   remountAllSubtitles();
                   state.seekingExact = true;
                   attachMediaSource(d.mp4Url, at, switchTok);
-                  if (wasPaused) schedulePlaybackTimer(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) {} } }, 300);
+                  if (wasPaused) schedulePlaybackTimer(() => { if (switchTok === state.playToken) { try { el.cineVideoPlayer.pause(); } catch (e) { console.warn('[player-engine] pausa pós-troca mp4 falhou:', e && e.message ? e.message : e); } } }, 300);
                 }
               }
               if (state.compat && d.muxStartResolved && typeof d.muxStartSec === 'number' && isFinite(d.muxStartSec)) {

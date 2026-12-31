@@ -629,7 +629,7 @@
               legendas: (state.subtitleTracks || []).map(t => ({ cod: t.code, off: t.offset, esc: t.scale }))
             }));
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[player-progress] recolher contexto de reprodução falhou:', e && e.message ? e.message : e); }
         L.push('--- consola', (window.__msLog || []).slice(-150).join('\n'));
         let text = L.join('\n');
         try { const tk = String((app && app.engineUrl) || '').split('/').filter(Boolean).pop(); if (tk && tk.length >= 16) text = text.split(tk).join('<TOKEN>'); } catch (e) { console.warn('[diag] redação token falhou:', e && e.message ? e.message : e); }
@@ -668,7 +668,7 @@
           const chromium = await app.cacheSize();
           const total = (r.bytes || 0) + (chromium || 0);
           btn.textContent = `🧹 Libertar espaço (${total > 1073741824 ? (total / 1073741824).toFixed(1) + ' GB' : Math.round(total / 1048576) + ' MB'})`;
-        } catch (e) {}
+        } catch (e) { console.warn('[player-progress] atualizar label de cache falhou:', e && e.message ? e.message : e); }
       }
       async function clearAppCache() {
         const app = window.macstreamApp;
@@ -904,7 +904,7 @@
             const list = el.cineVideoPlayer.textTracks;
             for (let i = 0; i < list.length; i++) list[i].mode = 'disabled';
             requestAnimationFrame(() => { if (typeof enforceSubtitleSelection === 'function') enforceSubtitleSelection(); });
-          } catch (e) {}
+          } catch (e) { console.warn('[player-progress] reaplicar legendas falhou:', e && e.message ? e.message : e); }
         });
         el.cineVideoPlayer.addEventListener('resize', applyVideoFit);
         window.addEventListener('resize', applyVideoFit);
@@ -930,7 +930,7 @@
         document.getElementById('playerAudioSelect').addEventListener('change', (ev) => {
           const selIdx = parseInt(ev.target.value, 10) || 0;
           state.pendingAudio = selIdx;
-          try { const tr = state.tracks && state.engineInfo && state.tracks[state.engineInfo.infoHash + ':' + state.engineInfo.fileIdx]; const a = tr && tr.audio && tr.audio[selIdx]; if (a && a.lang) saveSubPref({ audioLang: a.lang }); } catch (e) {}
+          try { const tr = state.tracks && state.engineInfo && state.tracks[state.engineInfo.infoHash + ':' + state.engineInfo.fileIdx]; const a = tr && tr.audio && tr.audio[selIdx]; if (a && a.lang) saveSubPref({ audioLang: a.lang }); } catch (e) { console.warn('[player-progress] guardar idioma de áudio falhou:', e && e.message ? e.message : e); }
           const matchesMp4 = typeof audioMatchesRemux === 'function' && audioMatchesRemux(state.engineInfo, selIdx);
           state._explicitAudioReq = !matchesMp4;
           showToast(matchesMp4 ? '⚡ A voltar ao MP4 em cache (0ms)…' : '🔊 A alternar faixa de áudio...');
@@ -1022,7 +1022,7 @@
             ms.setActionHandler('previoustrack', () => jumpToEpisode(-1));
             ms.setActionHandler('nexttrack', () => jumpToEpisode(1));
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[player-progress] configurar MediaSession falhou:', e && e.message ? e.message : e); }
         // --- Não deixar o Mac adormecer a ver ---
         const keep = (on) => { try { window.macstreamApp && window.macstreamApp.keepAwake && window.macstreamApp.keepAwake(on); } catch (e) { console.warn('[player] keepAwake falhou:', e && e.message ? e.message : e); } };
         v0.addEventListener('play', () => keep(true));
@@ -1147,7 +1147,7 @@
           try {
             hudResizeObs = new ResizeObserver(syncHudOffset);
             hudResizeObs.observe(bottomHud);
-          } catch (_) {}
+          } catch (e) { console.warn('[player-progress] iniciar ResizeObserver do HUD falhou:', e && e.message ? e.message : e); }
         }
         window.addEventListener('resize', syncHudOffset);
         window.addEventListener('beforeunload', () => {

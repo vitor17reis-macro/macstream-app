@@ -35,7 +35,7 @@
               c.position = 'auto';
               c.size = 86;
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[subtitles] ajuste de cue falhou:', e && e.message ? e.message : e); }
         };
         trackEl.addEventListener('load', () => {
           fixCues();
@@ -98,7 +98,7 @@
               try { trEl.remove(); } catch (e) { console.warn('[legendas] remover trEl falhou:', e && e.message ? e.message : e); }
             }
           });
-        } catch (e) {}
+        } catch (e) { console.warn('[subtitles] limpeza de tracks DOM falhou:', e && e.message ? e.message : e); }
         const list = el.cineVideoPlayer.textTracks;
         let shownCount = 0;
         for (let i = 0; i < list.length; i++) {
@@ -176,14 +176,14 @@
           mountSubtitleTrack(en, true);
           el.subtitleTrackSelect.value = code;
           enforceSubtitleSelection(code);
-        } catch (e) {}
+        } catch (e) { console.warn('[subtitles] aplicar faixa selecionada falhou:', e && e.message ? e.message : e); }
       }
 
       function getSubtitleScale() {
         try {
           const v = parseFloat(localStorage.getItem('ms_sub_font_scale'));
           if (isFinite(v) && v >= 0.7 && v <= 1.6) return v;
-        } catch (e) {}
+        } catch (e) { console.warn('[subtitles] ler ms_sub_font_scale falhou:', e && e.message ? e.message : e); }
         return 1.0;
       }
       function applySubtitleScale(scale) {
@@ -296,7 +296,7 @@
               setSubCalibBadge('✓ Embutida Nativa', 'ok');
               showToast(`💬 ${label} ativada!`);
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[subtitles] ativação de legenda falhou:', e && e.message ? e.message : e); }
         }
       }
 
@@ -438,7 +438,7 @@
                   return dv.intervals;
                 }
               }
-            } catch (e) {}
+            } catch (e) { console.warn('[subtitles] fallback VAD->silencedetect:', e && e.message ? e.message : e); }
             const r = await fetch(`${E}/silencedetect/${info.infoHash}/${info.fileIdx}?start=${s}&dur=${winDur}&audio=${audioIdx}`);
             if (!r.ok) return null;
             const d = await r.json();
@@ -506,7 +506,7 @@
                   }
                 }
               }
-            } catch (e) {}
+            } catch (e) { console.warn('[subtitles] reset de faixa falhou:', e && e.message ? e.message : e); }
             entry.offset = 0;
             state.activeSubOffset = 0;
             setSubCalibBadge('⚠ Confiança baixa (0.0s)', 'warn');

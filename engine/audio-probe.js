@@ -58,10 +58,10 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', af, '-ac', '1', '-ar', '8000', '-f', 's16le', 'pipe:1');
         const ff = runFF(args, { stdio: ['ignore', 'pipe', 'pipe'] }, envelopeProcs);
         const chunks = []; let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 35000);
+        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[audio-probe] timeout kill envelope falhou:', e && e.message ? e.message : e); } }, 35000);
         ff.stdout.on('data', d => chunks.push(d));
         ff.stderr.on('data', d => { err += String(d); });
-        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) {} };
+        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[audio-probe] close kill envelope falhou:', e && e.message ? e.message : e); } };
         ff.on('error', () => { clearTimeout(to); res.removeListener('close', onClose); resolve({ buf: Buffer.alloc(0), err: 'spawn' }); });
         ff.on('close', () => { clearTimeout(to); res.removeListener('close', onClose); resolve({ buf: Buffer.concat(chunks), err }); });
         res.on('close', onClose);
@@ -142,7 +142,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, envelopeProcs);
         let err = '';
         let done = false;
-        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) {} };
+        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[audio-probe] close kill silencedetect falhou:', e && e.message ? e.message : e); } };
         const finish = (val) => {
           if (done) return;
           done = true;
@@ -336,7 +336,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         if (!sentHeaders && !res.headersSent && !clientClosed) {
           json(res, 502, { ok: false, error: 'Falha no transcode.' });
         } else if (!res.writableEnded) {
-          try { res.end(); } catch (_) {}
+          try { res.end(); } catch (e) { console.warn('[audio-probe] res.end transcode falhou:', e && e.message ? e.message : e); }
         }
       });
       ff.on('error', (e) => {
@@ -346,7 +346,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         if (!res.headersSent) {
           try { json(res, 502, { ok: false, error: 'Falha no transcode.' }); } catch (x) { console.warn('[audio-probe] falha ao responder 502:', x && x.message ? x.message : x); }
         } else {
-          try { res.destroy(); } catch (x) {}
+          try { res.destroy(); } catch (x) { console.warn('[audio-probe] res.destroy transcode falhou:', x && x.message ? x.message : x); }
         }
       });
     };
@@ -355,7 +355,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     res.on('close', () => {
       clientClosed = true;
       release();
-      try { if (activeFf) activeFf.kill('SIGKILL'); } catch (e) {}
+      try { if (activeFf) activeFf.kill('SIGKILL'); } catch (e) { console.warn('[audio-probe] close kill transcode falhou:', e && e.message ? e.message : e); }
     });
   }
   function clearAudioProbeCache(hashPrefix = '') {

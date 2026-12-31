@@ -8335,6 +8335,100 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 150, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 150`);
   });
 
+  console.log('\n=== GRUPO 34: v7.7 — clearProbeMetaCaches, /clear & /report metaCache Telemetry & Catch <=120 (Testes 229–232) ===');
+
+  await test('[229] clearProbeMetaCaches(prefix) remove seletivamente apenas o prefixo indicado de tracksCache e videoHashCache sem afetar outros torrents/episódios', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t229-'));
+    const port = 20020 + Math.floor(Math.random() * 120);
+    const eng = startEngine({ port, cacheDir: tmpDir, token: 't229tok1234567890', ffmpegPath: '/usr/bin/true' });
+    try {
+      const h1 = 'e'.repeat(40);
+      const h2 = 'f'.repeat(40);
+      const { tracksCache, videoHashCache, clearProbeMetaCaches } = eng._testHooks;
+      tracksCache[`${h1}:0`] = { ok: true, duration: 1200 };
+      tracksCache[`${h1}:1`] = { ok: true, duration: 1300 };
+      tracksCache[`${h2}:0`] = { ok: true, duration: 1400 };
+      videoHashCache[`${h1}:0`] = '0123456789abcdef';
+      videoHashCache[`${h1}:1`] = 'fedcba9876543210';
+      videoHashCache[`${h2}:0`] = 'abcdef0123456789';
+
+      clearProbeMetaCaches(`${h1}:0`);
+      assert.strictEqual(Object.keys(tracksCache).length, 2, 'clearProbeMetaCaches(hash:0) remove apenas o episódio 0 de tracksCache');
+      assert.strictEqual(Object.keys(videoHashCache).length, 2, 'clearProbeMetaCaches(hash:0) remove apenas o episódio 0 de videoHashCache');
+      assert.strictEqual(`${h1}:0` in tracksCache, false);
+      assert.strictEqual(`${h1}:1` in tracksCache, true);
+      assert.strictEqual(`${h2}:0` in videoHashCache, true);
+
+      clearProbeMetaCaches(h1);
+      assert.deepStrictEqual(Object.keys(tracksCache), [`${h2}:0`], 'clearProbeMetaCaches(hash) limpa o restante de h1 mantendo h2 em tracksCache');
+      assert.deepStrictEqual(Object.keys(videoHashCache), [`${h2}:0`], 'clearProbeMetaCaches(hash) limpa o restante de h1 mantendo h2 em videoHashCache');
+
+      clearProbeMetaCaches();
+      assert.strictEqual(Object.keys(tracksCache).length, 0, 'clearProbeMetaCaches() zera tracksCache');
+      assert.strictEqual(Object.keys(videoHashCache).length, 0, 'clearProbeMetaCaches() zera videoHashCache');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[230] Rota /clear limpa metaCache.tracks === 0 e metaCache.videoHash === 0 em GET /report', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t230-'));
+    const port = 20220 + Math.floor(Math.random() * 120);
+    const tok = 't230tok1234567890';
+    const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
+    try {
+      const h1 = '1'.repeat(40);
+      eng._testHooks.tracksCache[`${h1}:0`] = { ok: true, duration: 1000 };
+      eng._testHooks.tracksCache[`${h1}:1`] = { ok: true, duration: 1100 };
+      eng._testHooks.videoHashCache[`${h1}:0`] = '0011223344556677';
+
+      const before = JSON.parse((await get(port, `/${tok}/report`, { Origin: 'null' })).body);
+      assert.strictEqual(before.metaCache.tracks, 2, 'Antes de /clear metaCache.tracks deve refletir 2 entradas');
+      assert.strictEqual(before.metaCache.videoHash, 1, 'Antes de /clear metaCache.videoHash deve refletir 1 entrada');
+
+      const clr = await get(port, `/${tok}/clear`, { Origin: 'null' });
+      assert.strictEqual(clr.status, 200, '/clear deve responder 200');
+
+      const after = JSON.parse((await get(port, `/${tok}/report`, { Origin: 'null' })).body);
+      assert.strictEqual(after.metaCache.tracks, 0, 'Após /clear metaCache.tracks deve ser 0');
+      assert.strictEqual(after.metaCache.videoHash, 0, 'Após /clear metaCache.videoHash deve ser 0');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[231] GET /report devolve metaCache com contadores inteiros >= 0 para tracks e videoHash', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t231-'));
+    const port = 20420 + Math.floor(Math.random() * 120);
+    const tok = 't231tok1234567890';
+    const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
+    try {
+      const r = await get(port, `/${tok}/report`, { Origin: 'null' });
+      assert.strictEqual(r.status, 200, '/report deve responder 200');
+      const body = JSON.parse(r.body);
+      const mc = body.metaCache;
+      assert.ok(mc && typeof mc === 'object', '/report deve expor metaCache');
+      assert.ok(Number.isInteger(mc.tracks) && mc.tracks >= 0, 'metaCache.tracks deve ser inteiro >= 0');
+      assert.ok(Number.isInteger(mc.videoHash) && mc.videoHash >= 0, 'metaCache.videoHash deve ser inteiro >= 0');
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[232] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 120', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 120, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 120`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
