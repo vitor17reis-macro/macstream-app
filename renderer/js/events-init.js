@@ -51,7 +51,7 @@
             }
           }
           localStorage.removeItem('ms_lastpos');
-        } catch (e) {}
+        } catch (e) { console.warn('[events-init] migração ms_lastpos falhou:', e && e.message ? e.message : e); }
 
         savedLibrary.forEach(item => {
           if (item && item.imdbId) state.libraryMap[item.imdbId] = item;
@@ -159,12 +159,12 @@
             clearInterval(state.upNextTimer);
             if (window.__msIptvResumeTimer) { clearTimeout(window.__msIptvResumeTimer); window.__msIptvResumeTimer = null; }
             if (state.home && state.home.heroTimer) clearInterval(state.home.heroTimer);
-            if (typeof stopIptvWatchdogLoop === 'function') { try { stopIptvWatchdogLoop(); } catch (_) {} }
+            if (typeof stopIptvWatchdogLoop === 'function') { try { stopIptvWatchdogLoop(); } catch (e) { console.warn('[events-init] stopIptvWatchdogLoop em beforeunload falhou:', e && e.message ? e.message : e); } }
             try {
               if (state.playingContext && typeof saveCurrentPlaybackProgress === 'function') saveCurrentPlaybackProgress();
               const E = window.macstreamApp && window.macstreamApp.engineUrl;
               if (!state.privateMode && window.macstreamApp && typeof window.macstreamApp.saveUserStateSync === 'function' && typeof buildLocalUserStatePayload === 'function') {
-                try { window.macstreamApp.saveUserStateSync(JSON.stringify(buildLocalUserStatePayload(false))); } catch (_) {}
+                try { window.macstreamApp.saveUserStateSync(JSON.stringify(buildLocalUserStatePayload(false))); } catch (e) { console.warn('[events-init] saveUserStateSync em beforeunload falhou:', e && e.message ? e.message : e); }
               }
               if (E && navigator.sendBeacon) {
                 if (!state.privateMode && state.watchProgressMap) {
@@ -173,7 +173,7 @@
                 navigator.sendBeacon(`${E}/iptv-close?screen=1`);
                 navigator.sendBeacon(`${E}/iptv-close?screen=2`);
               }
-            } catch (e) {}
+            } catch (e) { console.warn('[events-init] cleanup beforeunload falhou:', e && e.message ? e.message : e); }
           });
         }
         syncCatalogFromApis(false);

@@ -8429,6 +8429,168 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 120, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 120`);
   });
 
+  console.log('\n=== GRUPO 35: v8.0 — Release Consolidada: Cache Invalidation, MetaCache Diagnostics & Catch <=80 (Testes 233–237) ===');
+
+  await test('[233] clearExtractedSubCache(prefix) e clearKeyframeCache(prefix) limpam seletivamente apenas o prefixo indicado e devolvem contagens exatas', async () => {
+    const { createMediaProbeHelpers } = require(path.join(root, 'engine', 'media-probe.js'));
+    const { createKeyframeProber } = require(path.join(root, 'engine', 'ffmpeg-transcode.js'));
+    const h1 = '2'.repeat(40);
+    const h2 = '3'.repeat(40);
+    const mp = createMediaProbeHelpers({
+      fs, spawn: null, ffmpegPath: null, SELF: 'http://127.0.0.1:0', videoHashCache: {},
+      probeProcs: new Set(), runFF: () => null, findFile: () => null, resolveLocalFilePath: () => null,
+      isFileRangeOnDisk: () => null, tracksCache: {}, tracksInFlight: {}, makeCacheKey: (h, i) => `${h}:${i}`,
+      parseTracksFromStderr: () => ({ ok: false }), cors: () => {}, json: () => {}, getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => false, computeOsdbHashFromDiskFile: () => null, computeOsdbHashFromBuffers: () => null,
+      prioritizeFilePieces: () => {}, kickTorrentWires: () => {}
+    });
+    const kp = createKeyframeProber({
+      ffmpegPath: null, SELF: 'http://127.0.0.1:0', findFile: () => null, tracksCache: {},
+      makeCacheKey: (h, i) => `${h}:${i}`, isFileRangeOnDisk: () => null, runFF: () => null, probeProcs: new Set()
+    });
+
+    assert.strictEqual(mp.getExtractedSubCacheSize(), 0);
+    assert.strictEqual(kp.getKeyframeCacheSize(), 0);
+
+    mp.extractedSubCache[`${h1}:0:s:0`] = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOlá';
+    mp.extractedSubCache[`${h1}:1:s:0`] = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nEp2';
+    mp.extractedSubCache[`${h2}:0:s:0`] = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOutro';
+    kp.keyframeCache[`${h1}:0:1200`] = 59.8;
+    kp.keyframeCache[`${h1}:1:1200`] = 60.0;
+    kp.keyframeCache[`${h2}:0:1200`] = 58.5;
+
+    assert.strictEqual(mp.getExtractedSubCacheSize(), 3);
+    assert.strictEqual(kp.getKeyframeCacheSize(), 3);
+
+    mp.clearExtractedSubCache(`${h1}:0`);
+    kp.clearKeyframeCache(`${h1}:0`);
+    assert.strictEqual(mp.getExtractedSubCacheSize(), 2, 'clearExtractedSubCache(h1:0) remove apenas episódio 0');
+    assert.strictEqual(kp.getKeyframeCacheSize(), 2, 'clearKeyframeCache(h1:0) remove apenas episódio 0');
+    assert.strictEqual(`${h1}:1:s:0` in mp.extractedSubCache, true);
+    assert.strictEqual(`${h1}:1:1200` in kp.keyframeCache, true);
+
+    mp.clearExtractedSubCache(h1);
+    kp.clearKeyframeCache(h1);
+    assert.strictEqual(mp.getExtractedSubCacheSize(), 1, 'clearExtractedSubCache(h1) limpa h1 mantendo h2');
+    assert.strictEqual(kp.getKeyframeCacheSize(), 1, 'clearKeyframeCache(h1) limpa h1 mantendo h2');
+    assert.strictEqual(`${h2}:0:s:0` in mp.extractedSubCache, true);
+    assert.strictEqual(`${h2}:0:1200` in kp.keyframeCache, true);
+
+    mp.clearExtractedSubCache();
+    kp.clearKeyframeCache();
+    assert.strictEqual(mp.getExtractedSubCacheSize(), 0);
+    assert.strictEqual(kp.getKeyframeCacheSize(), 0);
+  });
+
+  await test('[234] clearTorrentBufCache(hash) remove apenas o hash especificado (ou limpa tudo sem argumento)', async () => {
+    const { torrentBufCache, clearTorrentBufCache, getTorrentBufCacheSize } = require(path.join(root, 'engine', 'media-utils.js'));
+    clearTorrentBufCache();
+    const h1 = '4'.repeat(40);
+    const h2 = '5'.repeat(40);
+    torrentBufCache.set(h1, Buffer.from('d4:infod1:a1:bee'));
+    torrentBufCache.set(h2, Buffer.from('d4:infod1:b1:cee'));
+    assert.strictEqual(getTorrentBufCacheSize(), 2);
+
+    clearTorrentBufCache(h1.toUpperCase());
+    assert.strictEqual(getTorrentBufCacheSize(), 1, 'clearTorrentBufCache(hash) remove apenas o hash alvo');
+    assert.strictEqual(torrentBufCache.has(h1), false);
+    assert.strictEqual(torrentBufCache.has(h2), true);
+
+    clearTorrentBufCache();
+    assert.strictEqual(getTorrentBufCacheSize(), 0, 'clearTorrentBufCache() sem argumento limpa toda a cache');
+  });
+
+  await test('[235] GET /report expõe metaCache com os 5 inteiros >= 0 (tracks, videoHash, extractedSub, keyframe, torrentBuf) e /clear zera todos', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t235-'));
+    const port = 20620 + Math.floor(Math.random() * 120);
+    const tok = 't235tok1234567890';
+    const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
+    try {
+      const h1 = '6'.repeat(40);
+      const hooks = eng._testHooks;
+      hooks.clearProbeMetaCaches();
+      hooks.tracksCache[`${h1}:0`] = { ok: true, duration: 1200 };
+      hooks.videoHashCache[`${h1}:0`] = '0123456789abcdef';
+      hooks.extractedSubCache[`${h1}:0:s:0`] = 'WEBVTT';
+      hooks.keyframeCache[`${h1}:0:600`] = 30.0;
+      hooks.torrentBufCache.set(h1, Buffer.from('d4:infod1:a1:bee'));
+
+      const before = JSON.parse((await get(port, `/${tok}/report`, { Origin: 'null' })).body);
+      const mc = before.metaCache;
+      assert.ok(mc && typeof mc === 'object', '/report deve expor metaCache');
+      for (const k of ['tracks', 'videoHash', 'extractedSub', 'keyframe', 'torrentBuf']) {
+        assert.ok(Number.isInteger(mc[k]) && mc[k] >= 1, `metaCache.${k} deve ser inteiro >= 1 antes de /clear (atual=${mc[k]})`);
+      }
+
+      const clr = await get(port, `/${tok}/clear`, { Origin: 'null' });
+      assert.strictEqual(clr.status, 200, '/clear deve responder 200');
+
+      const after = JSON.parse((await get(port, `/${tok}/report`, { Origin: 'null' })).body);
+      for (const k of ['tracks', 'videoHash', 'extractedSub', 'keyframe', 'torrentBuf']) {
+        assert.strictEqual(after.metaCache[k], 0, `Após /clear metaCache.${k} deve ser 0`);
+      }
+    } finally {
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[236] copyDiagnosticReport() inclui MetaCache: tr=... vh=... sub=... kf=... tb=... mantendo redação total de segredos/caminhos', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    const endIdx = ppSrc.indexOf('\n      function ', startIdx + 20);
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+    let copied = '';
+    const mockWin = {
+      macstreamApp: { version: '8.0.0', engineUrl: 'http://127.0.0.1:41999/secretToken1234567890' },
+      __msLog: ['[info] ok']
+    };
+    const mockNav = {
+      userAgent: 'MacStreamTest/8.0',
+      onLine: true,
+      clipboard: { writeText: async (t) => { copied = t; } }
+    };
+    const mockFetch = async () => ({
+      json: async () => ({
+        memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 42 * 1024 * 1024 },
+        battery: false,
+        streams: { activeStreamRefs: 1, activePumps: 0, deferredRemux: 0 },
+        ffmpegProcs: { active: 0 },
+        cache: { diskFreeBytes: 25 * 1024 * 1024 * 1024, remuxSkippedLowDisk: 0 },
+        audioProbeCache: { envelope: 3, silence: 2, goodWindowStart: 1, vad: 4 },
+        metaCache: { tracks: 5, videoHash: 4, extractedSub: 2, keyframe: 7, torrentBuf: 1 },
+        cacheDir: '/Users/vitorreis/Library/Application Support/MacStream/episode-cache'
+      })
+    });
+    const mockState = {
+      isOffline: false,
+      tmdbApiKey: 'TMDB_SECRET_KEY_999',
+      subdlApiKey: 'SUBDL_SECRET_KEY_888',
+      xtreamConfig: { password: 'XTREAM_PASS_777' }
+    };
+    const copyDiagnosticReport = new Function(
+      'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast',
+      `${fnSrc}\nreturn copyDiagnosticReport;`
+    )(mockWin, mockNav, mockFetch, mockState, {}, () => 0, () => 0, () => {});
+    await copyDiagnosticReport();
+    assert.ok(copied.includes('MetaCache: tr=5 vh=4 sub=2 kf=7 tb=1'), 'Resumo de telemetria deve incluir MetaCache: tr=5 vh=4 sub=2 kf=7 tb=1');
+    assert.ok(copied.includes('AudioCache: env=3 sil=2 win=1 vad=4'), 'Deve manter AudioCache intacto');
+    assert.ok(copied.includes('~/Library/Application Support/MacStream/episode-cache'), 'Deve redigir /Users/<nome>/ para ~/');
+    assert.ok(!copied.includes('/Users/vitorreis/'), 'Não deve vazar nome de utilizador macOS');
+    assert.ok(!copied.includes('TMDB_SECRET_KEY_999') && !copied.includes('SUBDL_SECRET_KEY_888') && !copied.includes('XTREAM_PASS_777'), 'Chaves TMDB/SubDL/Xtream não podem vazar');
+  });
+
+  await test('[237] Guarda final de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 80', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 80, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 80`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

@@ -46,7 +46,7 @@
             for (let i = 0; i < v.buffered.length; i++) {
               if (t >= v.buffered.start(i) - 0.15 && t <= v.buffered.end(i) - 0.15) { inBuffer = true; break; }
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[events] verificar intervalo buffered falhou:', e && e.message ? e.message : e); }
         }
         if (inBuffer) {
           state.seekAcc = null;
@@ -214,7 +214,7 @@
               v.volume = savedVol;
               if (volSlider) volSlider.value = String(savedVol);
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[events] restaurar volume IPTV falhou:', e && e.message ? e.message : e); }
 
           const syncHud = () => {
             if (ppBtn) ppBtn.textContent = v.paused ? '▶' : '⏸';
@@ -268,7 +268,7 @@
             if (isFinite(val)) {
               v.muted = val === 0;
               v.volume = val;
-              try { localStorage.setItem('ms_iptv_vol', String(val)); } catch (_) {}
+              try { localStorage.setItem('ms_iptv_vol', String(val)); } catch (e) { console.warn('[events] gravar ms_iptv_vol falhou:', e && e.message ? e.message : e); }
             }
           });
           if (fsBtn) fsBtn.addEventListener('click', (e) => {
@@ -343,7 +343,7 @@
             });
             btn.className = 'iptv-portal-pill px-2 py-1 rounded-lg text-[10px] font-semibold ms-btn-primary shrink-0';
             state.iptvActivePortal = btn.getAttribute('data-portal') || 'ALL';
-            try { localStorage.setItem('ms_iptv_portal', state.iptvActivePortal); } catch (e) {}
+            try { localStorage.setItem('ms_iptv_portal', state.iptvActivePortal); } catch (e) { console.warn('[events] gravar ms_iptv_portal falhou:', e && e.message ? e.message : e); }
             state.iptvSelectedCategory = 'ALL';
             state.iptvRenderLimit = 300;
             populateIptvCategories();
@@ -384,7 +384,7 @@
           updateGrpBtnUi();
           grpVarBtn.addEventListener('click', () => {
             state.iptvGroupVariants = !state.iptvGroupVariants;
-            try { localStorage.setItem('ms_iptv_group_variants', state.iptvGroupVariants ? '1' : '0'); } catch (e) {}
+            try { localStorage.setItem('ms_iptv_group_variants', state.iptvGroupVariants ? '1' : '0'); } catch (e) { console.warn('[events] gravar ms_iptv_group_variants falhou:', e && e.message ? e.message : e); }
             updateGrpBtnUi();
             renderIptvChannelList();
             showToast(state.iptvGroupVariants ? 'Variantes (FHD/HD/LOW) agrupadas num único canal!' : 'Todos os sinais listados individualmente.');
@@ -535,7 +535,7 @@
           el.iptvAutoPipToggle.checked = state.iptvAutoPip !== false;
           el.iptvAutoPipToggle.addEventListener('change', () => {
             state.iptvAutoPip = Boolean(el.iptvAutoPipToggle.checked);
-            try { localStorage.setItem('ms_iptv_auto_pip', state.iptvAutoPip ? '1' : '0'); } catch (e) {}
+            try { localStorage.setItem('ms_iptv_auto_pip', state.iptvAutoPip ? '1' : '0'); } catch (e) { console.warn('[events] gravar ms_iptv_auto_pip falhou:', e && e.message ? e.message : e); }
             showToast(state.iptvAutoPip ? 'Mini-Player PiP automático ativado' : 'Mini-Player PiP desativado');
           });
         }
@@ -606,7 +606,7 @@
           try {
             if (document.pictureInPictureElement) await document.exitPictureInPicture();
             else if (el.iptvPrimaryVideo.requestPictureInPicture) await el.iptvPrimaryVideo.requestPictureInPicture();
-          } catch (e) {}
+          } catch (e) { console.warn('[events] alternar Picture-in-Picture IPTV falhou:', e && e.message ? e.message : e); }
         });
 
         el.iptvFullscreenBtn.addEventListener('click', () => {

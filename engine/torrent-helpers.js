@@ -165,7 +165,7 @@ function createTorrentHelpers(deps = {}) {
       try {
         if (prev && typeof prev._msCleanup === 'function') prev._msCleanup();
         else if (prev) prev.destroy();
-      } catch (e) {}
+      } catch (e) { console.warn('[torrent-helpers] limpar read-ahead pump anterior falhou:', e && e.message ? e.message : e); }
       activePumps.delete(pumpKey);
     }
     try {
@@ -180,7 +180,7 @@ function createTorrentHelpers(deps = {}) {
         cleaned = true;
         if (to) { clearTimeout(to); to = null; }
         if (activePumps.get(pumpKey) === sHead) activePumps.delete(pumpKey);
-        try { sHead.destroy(); } catch (e) {}
+        try { sHead.destroy(); } catch (e) { console.warn('[torrent-helpers] destroy sHead falhou:', e && e.message ? e.message : e); }
       };
       sHead._msCleanup = clean;
       activePumps.set(pumpKey, sHead);
@@ -215,7 +215,7 @@ function createTorrentHelpers(deps = {}) {
     try {
       if (t.paused && typeof t.resume === 'function') t.resume();
       (t.wires || []).forEach(w => {
-        try { w.interested(); } catch (e) {}
+        try { w.interested(); } catch (e) { console.warn('[torrent-helpers] wire.interested falhou:', e && e.message ? e.message : e); }
       });
       if (typeof t._update === 'function') t._update();
     } catch (e) {
@@ -255,10 +255,10 @@ function createTorrentHelpers(deps = {}) {
       try {
         const cur = findExistingTorrent(c, hash);
         if (cur && !cur.ready) {
-          try { cur.destroy({ destroyStore: false }); } catch (e) {}
+          try { cur.destroy({ destroyStore: false }); } catch (e) { console.warn('[torrent-helpers] destroy torrent pré-injeção falhou:', e && e.message ? e.message : e); }
           const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
           attachWireMetadataHelper(nt, c, hash);
-          savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) {} });
+          savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) { console.warn('[torrent-helpers] restaurar peer após injeção falhou:', e && e.message ? e.message : e); } });
           nt.once('ready', () => kickTorrentWires(nt));
         }
       } catch (e) {

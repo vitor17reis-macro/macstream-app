@@ -19,7 +19,7 @@
     const idx = BOOST_LEVELS.indexOf(savedBoost);
     if (idx >= 0) boostIndex = idx;
     nightMode = localStorage.getItem(LS_NIGHT_KEY) === '1';
-  } catch (e) {}
+  } catch (e) { console.warn('[player-audio] ler preferências de áudio falhou:', e && e.message ? e.message : e); }
 
   function applyNodes() {
     if (!compressorNode || !gainNode || !audioCtx) return;
@@ -40,7 +40,7 @@
         compressorNode.knee.setTargetAtTime(0, now, 0.02);
         compressorNode.ratio.setTargetAtTime(1, now, 0.02);
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[player-audio] aplicar parâmetros WebAudio falhou:', e && e.message ? e.message : e); }
   }
 
   function applyUI() {
@@ -113,7 +113,7 @@
   function cycleBoost(videoEl) {
     if (videoEl) init(videoEl);
     boostIndex = (boostIndex + 1) % BOOST_LEVELS.length;
-    try { localStorage.setItem(LS_BOOST_KEY, String(BOOST_LEVELS[boostIndex])); } catch (e) {}
+    try { localStorage.setItem(LS_BOOST_KEY, String(BOOST_LEVELS[boostIndex])); } catch (e) { console.warn('[player-audio] gravar boost falhou:', e && e.message ? e.message : e); }
     applyNodes();
     applyUI();
     return Math.round(BOOST_LEVELS[boostIndex] * 100);
@@ -122,7 +122,7 @@
   function toggleNightMode(videoEl) {
     if (videoEl) init(videoEl);
     nightMode = !nightMode;
-    try { localStorage.setItem(LS_NIGHT_KEY, nightMode ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(LS_NIGHT_KEY, nightMode ? '1' : '0'); } catch (e) { console.warn('[player-audio] gravar modo noite falhou:', e && e.message ? e.message : e); }
     applyNodes();
     applyUI();
     return nightMode;

@@ -111,7 +111,7 @@
         state.lastSubCands = [];
         setSubCalibBadge('');
         Array.from(el.cineVideoPlayer.querySelectorAll('track')).forEach(t => t.remove());
-        state.subtitleUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+        state.subtitleUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) { console.warn('[player] revokeObjectURL legenda falhou:', e && e.message ? e.message : e); } });
         state.subtitleUrls = [];
         state.subtitleTracks = [];
         el.subtitleTrackSelect.innerHTML = '<option value="off">Sem legendas</option>';
@@ -239,7 +239,7 @@
             streams = await fetchStreamsFor(ctx.item, ctx.season, ctx.episode);
             state.scrapedStreams = streams;
             state.scrapedStreamsKey = wantKey;
-          } catch (e) {}
+          } catch (e) { console.warn('[player] pré-carregar fontes alternativas falhou:', e && e.message ? e.message : e); }
         }
         const tops = pickTopStreams(streams);
         const allPool = [...tops, ...streams.filter(s => !s.isTest && !tops.includes(s))];
@@ -284,7 +284,7 @@
 
       function remountAllSubtitles() {
         reapplyActiveSubtitle();
-        try { (state.subtitleTracks || []).forEach(en => { if (en.trackEl && en.code !== state.activeSubCode) mountSubtitleTrack(en, false); }); } catch (e) {}
+        try { (state.subtitleTracks || []).forEach(en => { if (en.trackEl && en.code !== state.activeSubCode) mountSubtitleTrack(en, false); }); } catch (e) { console.warn('[player] remontar legendas inativas falhou:', e && e.message ? e.message : e); }
       }
 
       async function syncCompatKeyframeOffset(info, reqAt, token, seekEp, seekTok) {
@@ -305,7 +305,7 @@
               remountAllSubtitles();
             }
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[player] sincronizar modo de legendas falhou:', e && e.message ? e.message : e); }
       }
 
       function fastCompatSeek(targetSec) {
@@ -366,7 +366,7 @@
             badgeTxt.textContent = describePlayerWaitStatus();
             badge.classList.remove('hidden');
           }
-          try { const sr = parseFloat(localStorage.getItem('macstream_rate')); if (sr > 0) { v.defaultPlaybackRate = sr; v.playbackRate = sr; } } catch (e) {}
+          try { const sr = parseFloat(localStorage.getItem('macstream_rate')); if (sr > 0) { v.defaultPlaybackRate = sr; v.playbackRate = sr; } } catch (e) { console.warn('[player] restaurar macstream_rate falhou:', e && e.message ? e.message : e); }
           v.play().catch(() => {});
         };
         clearTimeout(state._fastSeekFallbackTimer);
@@ -419,7 +419,7 @@
                 return;
               }
             }
-          } catch (e) {}
+          } catch (e) { console.warn('[player] verificar buffered em seek falhou:', e && e.message ? e.message : e); }
           fastCompatSeek(t);
         } else {
           try { v.currentTime = t; } catch (e) { console.warn('[player] seek currentTime falhou:', e && e.message ? e.message : e); }
@@ -534,7 +534,7 @@
           if (det && det.ok && isFinite(det.startSec) && isFinite(det.endSec) && det.endSec > det.startSec) {
             ctx.detectedIntro = det;
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[player] deteção de introdução falhou:', e && e.message ? e.message : e); }
       }
 
       async function probeStremioServer() {

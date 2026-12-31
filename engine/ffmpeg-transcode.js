@@ -56,7 +56,7 @@ function createKeyframeProber({ ffmpegPath, SELF, findFile, tracksCache, makeCac
         if (done) return;
         done = true;
         clearTimeout(to);
-        try { ff.kill('SIGKILL'); } catch (e) {}
+        try { ff.kill('SIGKILL'); } catch (e) { console.warn('[keyframe] kill ff falhou:', e && e.message ? e.message : e); }
         resolve(calc());
       };
       const to = setTimeout(fin, 6000);
@@ -77,7 +77,20 @@ function createKeyframeProber({ ffmpegPath, SELF, findFile, tracksCache, makeCac
     return prom;
   }
 
-  return { probeKeyframe, keyframeCache };
+  function clearKeyframeCache(hashPrefix = '') {
+    const raw = String(hashPrefix || '').trim().toLowerCase();
+    const rawNoColon = raw.endsWith(':') ? raw.slice(0, -1) : raw;
+    const prefix = raw ? `${rawNoColon}:` : '';
+    for (const k of Object.keys(keyframeCache)) {
+      const kl = k.toLowerCase();
+      if (!prefix || kl === rawNoColon || kl.startsWith(prefix)) delete keyframeCache[k];
+    }
+  }
+  function getKeyframeCacheSize() {
+    return Object.keys(keyframeCache).length;
+  }
+
+  return { probeKeyframe, keyframeCache, clearKeyframeCache, getKeyframeCacheSize };
 }
 
 module.exports = { createKeyframeProber };

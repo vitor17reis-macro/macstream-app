@@ -300,14 +300,14 @@ app.whenReady().then(() => {
       }
       return false;
     });
-  } catch (e) {}
+  } catch (e) { console.warn('[main] configurar permissionCheckHandler falhou:', e && e.message ? e.message : e); }
   try {
     app.configureHostResolver({
       enableBuiltInResolver: true,
       secureDnsMode: 'automatic',
       secureDnsServers: ['https://dns.quad9.net/dns-query', 'https://cloudflare-dns.com/dns-query']
     });
-  } catch (e) {}
+  } catch (e) { console.warn('[main] configurar DoH automático falhou:', e && e.message ? e.message : e); }
   const engineToken = crypto.randomBytes(16).toString('hex');
   const episodeCacheDir = path.join(app.getPath('userData'), 'episode-cache');
   const backupsDir = path.join(app.getPath('userData'), 'backups');
@@ -619,7 +619,7 @@ app.whenReady().then(() => {
   try {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png'));
     if (!icon.isEmpty() && app.dock) app.dock.setIcon(icon);
-  } catch (e) {}
+  } catch (e) { console.warn('[main] definir ícone da Dock falhou:', e && e.message ? e.message : e); }
 
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

@@ -390,6 +390,19 @@ const TORRENT_BUF_CACHE_MAX = 16;
 const torrentBufCache = new Map();
 const pendingBufWaiters = new Map();
 
+function clearTorrentBufCache(hash = '') {
+  const raw = String(hash || '').trim().toLowerCase();
+  if (!raw) {
+    torrentBufCache.clear();
+    return;
+  }
+  torrentBufCache.delete(raw);
+}
+
+function getTorrentBufCacheSize() {
+  return torrentBufCache.size;
+}
+
 function notifyTorrentBufWaiters(hash, buf) {
   if (!hash || !isValidTorrentBuffer(buf)) return;
   const key = hash.toLowerCase();
@@ -527,6 +540,8 @@ module.exports = {
   isValidTorrentBuffer,
   httpGetFollowRedirects,
   torrentBufCache,
+  clearTorrentBufCache,
+  getTorrentBufCacheSize,
   pendingBufWaiters,
   notifyTorrentBufWaiters,
   fetchCachedTorrentBuffer,

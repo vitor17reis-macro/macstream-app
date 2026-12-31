@@ -605,7 +605,9 @@
               const lowDiskCnt = Number.isFinite(cInf.remuxSkippedLowDisk) ? cInf.remuxSkippedLowDisk : 0;
               const apc = rep.audioProbeCache && typeof rep.audioProbeCache === 'object' ? rep.audioProbeCache : null;
               const apcStr = apc ? ` | AudioCache: env=${apc.envelope ?? 0} sil=${apc.silence ?? 0} win=${apc.goodWindowStart ?? 0}${apc.vad !== undefined ? ` vad=${apc.vad}` : ''}` : '';
-              L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal} | Rede: ${netState} | Disco livre: ${diskFreeGb}${lowDiskCnt ? ` (remux adiado: ${lowDiskCnt})` : ''}${apcStr}`);
+              const mc = rep.metaCache && typeof rep.metaCache === 'object' ? rep.metaCache : null;
+              const mcStr = mc ? ` | MetaCache: tr=${mc.tracks ?? 0} vh=${mc.videoHash ?? 0} sub=${mc.extractedSub ?? 0} kf=${mc.keyframe ?? 0} tb=${mc.torrentBuf ?? 0}` : '';
+              L.push(`--- telemetria: RAM ${rssMb}/${heapMb} MB (RSS/Heap) | Bateria ${bat} | Streams refs=${st.activeStreamRefs ?? 0} pumps=${st.activePumps ?? 0} deferred=${st.deferredRemux ?? 0} | FFmpeg ativos=${ffTotal} | Rede: ${netState} | Disco livre: ${diskFreeGb}${lowDiskCnt ? ` (remux adiado: ${lowDiskCnt})` : ''}${apcStr}${mcStr}`);
               if (typeof rep.cacheDir === 'string') {
                 rep.cacheDir = rep.cacheDir.replace(/\/Users\/[^/\s"'`]+\//g, '~/');
               }

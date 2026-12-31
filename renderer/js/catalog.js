@@ -21,7 +21,7 @@
                   renderAllSections();
                 }
               }
-            } catch (e) {}
+            } catch (e) { console.warn('[catalog] ler cache SWR do catálogo falhou:', e && e.message ? e.message : e); }
             const cached = await CineDB.get('catalog_cache', 'main_feed');
             if (cached && cached.items && (Date.now() - cached.timestamp < 1000 * 60 * 30)) {
               mergeCatalogItems(cached.items);
@@ -103,7 +103,7 @@
 
           if (fetchedItems.length > 0) {
             mergeCatalogItems(fetchedItems);
-            try { localStorage.setItem('ms_catalog_swr_v1', JSON.stringify(state.catalog.slice(0, 120))); } catch (e) {}
+            try { localStorage.setItem('ms_catalog_swr_v1', JSON.stringify(state.catalog.slice(0, 120))); } catch (e) { console.warn('[catalog] gravar cache SWR do catálogo falhou:', e && e.message ? e.message : e); }
             await CineDB.put('catalog_cache', {
               cacheKey: 'main_feed',
               timestamp: Date.now(),
@@ -166,7 +166,7 @@
             item.imdbId = data.imdb_id;
             el.detailImdbIdTag.textContent = item.imdbId;
           }
-        } catch (e) {}
+        } catch (e) { console.warn('[catalog] preencher metadados IMDb falhou:', e && e.message ? e.message : e); }
       }
 
       // Live Search via Stremio Cinemeta API when user types in Spotlight Search
@@ -477,7 +477,7 @@
             state.scrapedStreams = streams;
             state.scrapedStreamsKey = getContextStreamsKey(item, sNum, eNum);
             stream = pickBestStream(streams, prog.streamResolution, Boolean(prog.streamDirect));
-          } catch (e) {}
+          } catch (e) { console.warn('[catalog] selecionar stream de retoma falhou:', e && e.message ? e.message : e); }
         }
 
         if (!stream && (prog.magnetUri || prog.infoHash)) {

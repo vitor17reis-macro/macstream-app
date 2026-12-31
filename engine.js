@@ -43,6 +43,8 @@ const {
   isValidTorrentBuffer,
   httpGetFollowRedirects,
   torrentBufCache,
+  clearTorrentBufCache,
+  getTorrentBufCacheSize,
   pendingBufWaiters,
   notifyTorrentBufWaiters,
   fetchCachedTorrentBuffer,
@@ -448,6 +450,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   let lastResumeAt = 0;
   const tracksCache = {};
   const videoHashCache = {};
+  let clearExtractedSubCache = () => {};
+  let getExtractedSubCacheSize = () => 0;
+  let clearKeyframeCache = () => {};
+  let getKeyframeCacheSize = () => 0;
   function clearProbeMetaCaches(hashPrefix = '') {
     const raw = String(hashPrefix || '').trim().toLowerCase();
     const rawNoColon = raw.endsWith(':') ? raw.slice(0, -1) : raw;
@@ -458,6 +464,10 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         if (!prefix || kl === rawNoColon || kl.startsWith(prefix)) delete store[k];
       }
     }
+    clearExtractedSubCache(hashPrefix);
+    clearKeyframeCache(hashPrefix);
+    if (!raw) clearTorrentBufCache();
+    else if (!rawNoColon.includes(':')) clearTorrentBufCache(rawNoColon);
   }
   const {
     deferredRemuxQueue,
@@ -1129,8 +1139,11 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   const activeMuxStart = {};
 
   const tracksInFlight = {};
-  const { probeTracks, serveEmbeddedSub, computeFileVideoHash } = createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, probeProcs, runFF, findFile, resolveLocalFilePath, isFileRangeOnDisk, tracksCache, tracksInFlight, makeCacheKey, parseTracksFromStderr, cors, json, getCacheEntry, isDiskFileTrulyComplete, computeOsdbHashFromDiskFile, computeOsdbHashFromBuffers, prioritizeFilePieces, kickTorrentWires });
-  const { probeKeyframe } = createKeyframeProber({
+  const _mediaProbeHelpers = createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, probeProcs, runFF, findFile, resolveLocalFilePath, isFileRangeOnDisk, tracksCache, tracksInFlight, makeCacheKey, parseTracksFromStderr, cors, json, getCacheEntry, isDiskFileTrulyComplete, computeOsdbHashFromDiskFile, computeOsdbHashFromBuffers, prioritizeFilePieces, kickTorrentWires });
+  const { probeTracks, serveEmbeddedSub, computeFileVideoHash, extractedSubCache } = _mediaProbeHelpers;
+  clearExtractedSubCache = _mediaProbeHelpers.clearExtractedSubCache;
+  getExtractedSubCacheSize = _mediaProbeHelpers.getExtractedSubCacheSize;
+  const _keyframeProber = createKeyframeProber({
     ffmpegPath,
     SELF,
     findFile,
@@ -1140,6 +1153,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     runFF,
     probeProcs
   });
+  const { probeKeyframe, keyframeCache } = _keyframeProber;
+  clearKeyframeCache = _keyframeProber.clearKeyframeCache;
+  getKeyframeCacheSize = _keyframeProber.getKeyframeCacheSize;
 
   const _audioProbeHelpers = createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef, releaseStreamRef, resolveAacEncoder, shouldFallbackFromAacAt });
   const { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, getAudioProbeCacheStats } = _audioProbeHelpers;
@@ -1201,7 +1217,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     });
   }
 
-  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getReportTelemetry: () => { const mem = process.memoryUsage(); const skipped = Object.values(cacheManifest.items).filter(it => it && it.remuxSkippedReason).map(it => ({ name: it.name || it.infoHash, reason: it.remuxSkippedReason })); return { memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed }, streams: { activeStreamRefs: activeStreamRefs.size, activePumps: activePumps.size, deferredRemux: deferredRemuxQueue.size }, ffmpegProcs: { remux: remuxProcs.size, transcode: transcodeProcs.size, iptv: iptvProcs.size, intro: introProcs.size, envelope: envelopeProcs.size, probe: probeProcs.size }, audioProbeCache: { ...getAudioProbeCacheStats(), vad: getVadCacheSize() }, metaCache: { tracks: Object.keys(tracksCache).length, videoHash: Object.keys(videoHashCache).length }, cache: { diskFreeBytes: getDiskFreeBytes(DL_DIR), remuxSkippedLowDisk: skipped.filter(s => s.reason === 'low-disk').length, remuxSkippedItems: skipped } }; }, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, clearAudioProbeCache, clearVadCache, clearProbeMetaCaches, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
+  const server = http.createServer(createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGroup, killPlaybackProcs, BACKUP_DIR, MIN_FREE_DISK_BYTES, activeAltMap, extractInfoHash, fileHasConflictingEpisode, httpsJsonGet, isValidTorrentBuffer, BACKUP_NAME_RE, listAutoBackups, sanitizeUserStateObject, writeUserStateAtomically, getDiskFreeBytes, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, token, DL_DIR, SELF, port, ffmpegPath, cors, json, readBodyWithLimit, iptvHandler, loadUserStateFromDisk, saveUserStateToDisk, startTorrent, preloadTorrent, findFile, getClient, getClientIfAny: () => client, getBatteryMode: () => batteryMode, getReportTelemetry: () => { const mem = process.memoryUsage(); const skipped = Object.values(cacheManifest.items).filter(it => it && it.remuxSkippedReason).map(it => ({ name: it.name || it.infoHash, reason: it.remuxSkippedReason })); return { memory: { rssBytes: mem.rss, heapUsedBytes: mem.heapUsed }, streams: { activeStreamRefs: activeStreamRefs.size, activePumps: activePumps.size, deferredRemux: deferredRemuxQueue.size }, ffmpegProcs: { remux: remuxProcs.size, transcode: transcodeProcs.size, iptv: iptvProcs.size, intro: introProcs.size, envelope: envelopeProcs.size, probe: probeProcs.size }, audioProbeCache: { ...getAudioProbeCacheStats(), vad: getVadCacheSize() }, metaCache: { tracks: Object.keys(tracksCache).length, videoHash: Object.keys(videoHashCache).length, extractedSub: getExtractedSubCacheSize(), keyframe: getKeyframeCacheSize(), torrentBuf: getTorrentBufCacheSize() }, cache: { diskFreeBytes: getDiskFreeBytes(DL_DIR), remuxSkippedLowDisk: skipped.filter(s => s.reason === 'low-disk').length, remuxSkippedItems: skipped } }; }, getCacheEntry, makeCacheKey, cacheManifest, saveCacheManifest, flushCacheManifestSync, evictCacheEntry, evictCacheBySeries, pruneOrphanPackFiles, dirSize, invalidateDirSizeCache, getRemuxMp4Path, serveDiskFileRange, serveFile, serveTranscode, serveEmbeddedSub, serveEnvelope, serveSilencedetect, serveVad, serveWhisperAnchor, probeTracks, probeKeyframe, computeFileVideoHash, computePieceMap, isFileRangeOnDisk, isDiskFileTrulyComplete, triggerAutoRemuxIfNeeded, clearDeferredRemuxQueue, clearAudioProbeCache, clearVadCache, clearProbeMetaCaches, releaseDownloadThrottle, injectMetadataIntoTorrent, collectMatchingExternalSubs, detectIntroFromSilenceLog, runFF, activeMuxStart, isSafeIptvUrl, createSafeDnsLookup, isPrivateOrLoopbackIp, killAllProcs, activePumps }));
 
   server.on('error', (e) => console.error('[engine] servidor:', e.message));
   server.listen(port, '127.0.0.1');
@@ -1279,6 +1295,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       triggerAutoRemuxIfNeeded,
       tracksCache,
       videoHashCache,
+      extractedSubCache,
+      keyframeCache,
+      torrentBufCache,
       clearProbeMetaCaches
     };
   }

@@ -189,7 +189,20 @@ function createMediaProbeHelpers({ fs, spawn, ffmpegPath, SELF, videoHashCache, 
     videoHashInFlight[ck] = prom;
     return prom;
   }
-  return { probeTracks, serveEmbeddedSub, computeFileVideoHash, extractedSubCache };
+  function clearExtractedSubCache(hashPrefix = '') {
+    const raw = String(hashPrefix || '').trim().toLowerCase();
+    const rawNoColon = raw.endsWith(':') ? raw.slice(0, -1) : raw;
+    const prefix = raw ? `${rawNoColon}:` : '';
+    for (const k of Object.keys(extractedSubCache)) {
+      const kl = k.toLowerCase();
+      if (!prefix || kl === rawNoColon || kl.startsWith(prefix)) delete extractedSubCache[k];
+    }
+  }
+  function getExtractedSubCacheSize() {
+    return Object.keys(extractedSubCache).length;
+  }
+
+  return { probeTracks, serveEmbeddedSub, computeFileVideoHash, extractedSubCache, clearExtractedSubCache, getExtractedSubCacheSize };
 }
 
 module.exports = { createMediaProbeHelpers };
