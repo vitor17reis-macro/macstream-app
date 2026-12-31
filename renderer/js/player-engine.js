@@ -591,7 +591,7 @@
           }
 
           const torrent = state.webTorrentClient.add(source, { announce: WSS_TRACKERS }, (t) => {
-            if (token !== state.playToken) { try { t.destroy(); } catch (e) {} return; }
+            if (token !== state.playToken) { try { t.destroy(); } catch (e) { console.warn('[player-engine] destroy torrent obsoleto falhou:', e && e.message ? e.message : e); } return; }
             clearTimeout(state.p2pWatchdogTimer);
 
             const vidRe = /\.(mp4|m4v|webm|mov|mkv|avi|ogv)$/i;
@@ -607,7 +607,7 @@
             }
             if (!file) { showEngineHelp('O torrent não contém ficheiros de vídeo.'); return; }
 
-            t.files.forEach(f => { if (f !== file) { try { f.deselect(); } catch (e) {} } });
+            t.files.forEach(f => { if (f !== file) { try { f.deselect(); } catch (e) { console.warn('[player-engine] deselect ficheiro secundário falhou:', e && e.message ? e.message : e); } } });
             if (/\.(mkv|avi)$/i.test(file.name)) showToast('Ficheiro MKV/AVI: o browser pode não o conseguir reproduzir.');
 
             el.p2pStatusDot.className = 'w-2 h-2 rounded-full ms-dot-ok';
@@ -620,7 +620,7 @@
               el.playerLoadingOverlay.classList.add('hidden');
               if (resumeSeconds && resumeSeconds > 5) {
                 const v = el.cineVideoPlayer;
-                const seek = () => { try { v.currentTime = resumeSeconds; } catch (e) {} };
+                const seek = () => { try { v.currentTime = resumeSeconds; } catch (e) { console.warn('[player-engine] seek de retoma falhou:', e && e.message ? e.message : e); } };
                 if (v.readyState >= 1) seek(); else v.addEventListener('loadedmetadata', seek, { once: true });
                 showPlayerOsd(`▶ Retomado aos ${formatTime(resumeSeconds)}`);
               }

@@ -69,13 +69,13 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const sid = String(screenId || '1');
     if (iptvProcs.has(sid)) {
       const oldP = iptvProcs.get(sid);
-      try { oldP.kill('SIGKILL'); } catch (x) {}
+      try { oldP.kill('SIGKILL'); } catch (x) { console.warn('[engine] kill oldP falhou:', x && x.message ? x.message : x); }
       activeProcs.delete(oldP);
       iptvProcs.delete(sid);
     }
     if (iptvProxyReqs.has(sid)) {
       const oldReq = iptvProxyReqs.get(sid);
-      try { oldReq.destroy(); } catch (x) {}
+      try { oldReq.destroy(); } catch (x) { console.warn('[engine] destroy oldReq falhou:', x && x.message ? x.message : x); }
       iptvProxyReqs.delete(sid);
     }
   };
@@ -84,7 +84,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (group === probeProcs && probeProcs.size >= 4) {
       const oldest = probeProcs.values().next().value;
       if (oldest) {
-        try { oldest.kill('SIGKILL'); } catch (e) {}
+        try { oldest.kill('SIGKILL'); } catch (e) { console.warn('[engine] kill oldest proc falhou:', e && e.message ? e.message : e); }
         probeProcs.delete(oldest);
         activeProcs.delete(oldest);
       }
@@ -105,7 +105,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     killGroup(transcodeProcs);
     killGroup(envelopeProcs);
     killGroup(introProcs);
-    for (const [, p] of iptvProcs) { try { p.kill("SIGKILL"); } catch (e) {} activeProcs.delete(p); }
+    for (const [, p] of iptvProcs) { try { p.kill("SIGKILL"); } catch (e) { console.warn('[killAll] kill iptvProc falhou:', e && e.message ? e.message : e); } activeProcs.delete(p); }
     iptvProcs.clear();
     for (const [, r] of iptvProxyReqs) { try { r.destroy(); } catch (e) {} }
     iptvProxyReqs.clear();
@@ -915,9 +915,9 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           // Mantém os ficheiros em disco intactos (destroyStore: false), libertando apenas as ligações de rede P2P!
           const entry = getCacheEntry(th);
           if (entry && entry.completed) {
-            try { t.destroy({ destroyStore: false }); } catch (e) {}
+            try { t.destroy({ destroyStore: false }); } catch (e) { console.warn('[engine] destroy torrent falhou:', e && e.message ? e.message : e); }
           } else {
-            try { if (typeof t.pause === 'function') t.pause(); } catch (e) {}
+            try { if (typeof t.pause === 'function') t.pause(); } catch (e) { console.warn('[engine] pause torrent falhou:', e && e.message ? e.message : e); }
           }
         }
       }
@@ -1168,7 +1168,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
           over = true;
           chunks.length = 0;
           if (total > hardCap) {
-            try { req.destroy(); } catch (e) {}
+            try { req.destroy(); } catch (e) { console.warn('[engine] destroy req falhou:', e && e.message ? e.message : e); }
             done({ tooBig: true, body: '' });
           }
           return;
@@ -1225,7 +1225,7 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       for (const [, s] of activePumps) { try { if (s && typeof s._msCleanup === 'function') s._msCleanup(); else if (s) s.destroy(); } catch (e) { console.warn('[stop] falha ao limpar pump:', e && e.message ? e.message : e); } }
       activePumps.clear();
       flushCacheManifestSync();
-      try { server.close(); } catch (e) {}
+      try { server.close(); } catch (e) { console.warn('[stop] server.close falhou:', e && e.message ? e.message : e); }
       if (client) {
         if (client._msStallTimer) {
           clearInterval(client._msStallTimer);

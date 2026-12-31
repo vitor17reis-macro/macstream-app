@@ -592,6 +592,7 @@ async function runTorrentRealQa(cliOpts, results, push) {
       }
     }
   }
+  return detectedIssues;
 }
 
 async function runLoopbackSeekBenchmark(results, push) {
@@ -722,8 +723,8 @@ async function main() {
   }
 
   if (cliOpts.torrent) {
-    await runTorrentRealQa(cliOpts, results, push);
-    printSummary(results, cliOpts.json);
+    const torrentIssues = await runTorrentRealQa(cliOpts, results, push);
+    printSummary(results, cliOpts.json, torrentIssues);
     process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
   }
 
@@ -888,12 +889,20 @@ async function main() {
   process.exit(fails > 0 ? 1 : 0);
 }
 
-function printSummary(results, asJson = false) {
+function printSummary(results, asJson = false, issues = []) {
   const c = (s) => results.filter(r => r.status === s).length;
   if (asJson) {
     const summary = { pass: c('PASS'), warn: c('WARN'), fail: c('FAIL'), info: c('INFO') };
-    console.log(JSON.stringify({ summary, results }));
-    return;
+    const cleanIssues = Array.isArray(issues)
+      ? issues.map(iss => ({
+          severity: iss && iss.severity ? String(iss.severity) : 'INFO',
+          code: iss && iss.code ? String(iss.code) : 'UNKNOWN',
+          message: redactPath(iss && iss.message ? String(iss.message) : '')
+        }))
+      : [];
+    const payload = { summary, results, ...(cleanIssues.length ? { issues: cleanIssues } : {}) };
+    console.log(JSON.stringify(payload));
+    return payload;
   }
   console.log('\n=== MacStream QA Real (Read-Only) ===');
   for (const r of results) {
@@ -915,5 +924,6 @@ module.exports = {
   parseCliArgs,
   analyzeTorrentSamples,
   analyzeStopReport,
-  runLoopbackSeekBenchmark
+  runLoopbackSeekBenchmark,
+  printSummary
 };

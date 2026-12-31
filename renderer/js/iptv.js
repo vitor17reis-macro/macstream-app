@@ -20,7 +20,7 @@
       // Normalização e agrupamento de canais extraídos para iptv-channels.js
       function saveChannels(list) {
         CineDB.put('kv', { key: 'channels', value: list });
-        try { localStorage.removeItem('macstream_channels'); } catch (e) {}
+        try { localStorage.removeItem('macstream_channels'); } catch (e) { console.warn('[iptv] removeItem macstream_channels falhou:', e && e.message ? e.message : e); }
       }
 
       function buildIptvStreamUrl(ch, extOverride) {
@@ -348,13 +348,13 @@
       window.__msZapIptvChannel = zapIptvChannel;
 
       function destroyPrimaryIptvEngines() {
-        if (primaryIptvHls) { try { primaryIptvHls.destroy(); } catch (e) {} primaryIptvHls = null; }
-        if (primaryIptvMpegts) { try { primaryIptvMpegts.destroy(); } catch (e) {} primaryIptvMpegts = null; }
+        if (primaryIptvHls) { try { primaryIptvHls.destroy(); } catch (e) { console.warn('[iptv] primaryIptvHls.destroy falhou:', e && e.message ? e.message : e); } primaryIptvHls = null; }
+        if (primaryIptvMpegts) { try { primaryIptvMpegts.destroy(); } catch (e) { console.warn('[iptv] primaryIptvMpegts.destroy falhou:', e && e.message ? e.message : e); } primaryIptvMpegts = null; }
       }
 
       function destroySecondaryIptvEngines() {
-        if (secondaryIptvHls) { try { secondaryIptvHls.destroy(); } catch (e) {} secondaryIptvHls = null; }
-        if (secondaryIptvMpegts) { try { secondaryIptvMpegts.destroy(); } catch (e) {} secondaryIptvMpegts = null; }
+        if (secondaryIptvHls) { try { secondaryIptvHls.destroy(); } catch (e) { console.warn('[iptv] secondaryIptvHls.destroy falhou:', e && e.message ? e.message : e); } secondaryIptvHls = null; }
+        if (secondaryIptvMpegts) { try { secondaryIptvMpegts.destroy(); } catch (e) { console.warn('[iptv] secondaryIptvMpegts.destroy falhou:', e && e.message ? e.message : e); } secondaryIptvMpegts = null; }
       }
 
       function resetIptvScreenMonitor(key) {
@@ -404,7 +404,7 @@
 
         state.iptvCurrentChannelId = ch.id;
         if (!state.privateMode) {
-          try { localStorage.setItem('ms_iptv_last_ch', String(ch.id)); } catch (_) {}
+          try { localStorage.setItem('ms_iptv_last_ch', String(ch.id)); } catch (e) { console.warn('[iptv] gravar ms_iptv_last_ch falhou:', e && e.message ? e.message : e); }
         }
         resetIptvScreenMonitor('screen1');
         pushIptvHistory(ch.id);

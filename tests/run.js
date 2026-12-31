@@ -8031,6 +8031,87 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 220, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 220`);
   });
 
+  console.log('\n=== GRUPO 31: v7.4 — qa:real --json Skip & Issues, Cleanup Resilience & Catch <=195 (Testes 217–220) ===');
+
+  await test('[217] node scripts/qa-real.js --json com MACSTREAM_QA_CACHE_DIR inexistente faz skip limpo em JSON puro (exit 0, fail===0)', async () => {
+    const { spawnSync } = require('child_process');
+    const missingDir = path.join(os.tmpdir(), `ms-qa-missing-${Date.now()}-${process.pid}`);
+    const res = spawnSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js'), '--json'], {
+      encoding: 'utf8',
+      env: Object.assign({}, process.env, { MACSTREAM_QA_CACHE_DIR: missingDir }),
+      timeout: 15000
+    });
+    assert.strictEqual(res.status, 0, `qa-real --json com cache inexistente deve terminar com exit 0 (stderr=${res.stderr})`);
+    assert.strictEqual(fs.existsSync(missingDir), false, 'Não pode criar o diretório de cache inexistente');
+    const rawOut = res.stdout.trim();
+    const parsed = JSON.parse(rawOut);
+    assert.strictEqual(parsed.summary.fail, 0, 'summary.fail deve ser 0');
+    assert.ok(Array.isArray(parsed.results) && parsed.results.some(r => r.status === 'INFO' && r.check === 'Cache Real' && r.detail.includes('skip:')), 'Deve incluir resultado INFO de skip limpo');
+    assert.strictEqual('issues' in parsed, false, 'Sem issues não deve incluir campo issues');
+  });
+
+  await test('[218] printSummary(results, true, issues) inclui issues sanitizados com redactPath quando não-vazio e omite quando vazio', async () => {
+    const { printSummary } = require(path.join(root, 'scripts', 'qa-real.js'));
+    const origLog = console.log;
+    const lines = [];
+    console.log = (...a) => lines.push(a.join(' '));
+    try {
+      const baseResults = [{ status: 'PASS', check: 'Teste', detail: 'ok' }];
+      printSummary(baseResults, true, []);
+      const pEmpty = JSON.parse(lines[0]);
+      assert.strictEqual('issues' in pEmpty, false, 'Com issues=[] o campo issues deve ser omitido');
+      assert.strictEqual(pEmpty.summary.pass, 1);
+
+      lines.length = 0;
+      printSummary(baseResults, true, [
+        { severity: 'P1', code: 'STALL_0_PEERS', message: 'Sem peers em /Users/vitorreis/Movies/ep01.mkv' }
+      ]);
+      const pWith = JSON.parse(lines[0]);
+      assert.ok(Array.isArray(pWith.issues) && pWith.issues.length === 1, 'Deve incluir array issues com 1 entrada');
+      assert.strictEqual(pWith.issues[0].severity, 'P1');
+      assert.strictEqual(pWith.issues[0].code, 'STALL_0_PEERS');
+      assert.ok(pWith.issues[0].message.includes('~/Movies/ep01.mkv') && !pWith.issues[0].message.includes('/Users/vitorreis/'), 'Mensagem em issues deve redigir /Users/<nome>/');
+    } finally {
+      console.log = origLog;
+    }
+  });
+
+  await test('[219] engine.js trata falha de kill/destroy em cleanup sem lançar exceção nem corromper activeStreamRefs', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-t219-'));
+    const port = 19620 + Math.floor(Math.random() * 120);
+    const eng = startEngine({ port, cacheDir: tmpDir, token: 't219tok1234567890', ffmpegPath: '/usr/bin/true' });
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (...a) => warns.push(a.map(String).join(' '));
+    try {
+      const refs = eng._testHooks.activeStreamRefs;
+      assert.strictEqual(refs.size, 0, 'activeStreamRefs deve começar vazio');
+      const k = `${'d'.repeat(40)}:0`;
+      refs.set(k, 1);
+      eng._testHooks.iptvProcs.set('1', { kill() { throw new Error('ESRCH-iptv-219'); } });
+      eng._testHooks.activeProcs.add({ kill() { throw new Error('ESRCH-active-219'); } });
+      assert.doesNotThrow(() => eng._testHooks.killAllProcs(), 'killAllProcs não pode lançar exceção em falha de kill');
+      assert.strictEqual(refs.get(k), 1, 'Falha de kill em processos não pode corromper activeStreamRefs');
+      refs.delete(k);
+      assert.strictEqual(refs.size, 0, 'activeStreamRefs volta a 0 após libertação limpa');
+      assert.ok(warns.some(w => w.includes('ESRCH-active-219')), 'Falha de kill deve ficar registada em console.warn');
+    } finally {
+      console.warn = origWarn;
+      eng.stop();
+    }
+  });
+
+  await test('[220] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 195', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 195, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 195`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

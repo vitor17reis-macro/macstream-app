@@ -22,7 +22,7 @@
 
       function teardownMedia() {
         if (state._mediaAbortController) {
-          try { state._mediaAbortController.abort(); } catch (e) {}
+          try { state._mediaAbortController.abort(); } catch (e) { console.warn('[player] abort _mediaAbortController falhou:', e && e.message ? e.message : e); }
           state._mediaAbortController = null;
         }
         if (Array.isArray(state._playbackTimers)) {
@@ -43,11 +43,11 @@
         const fBadge = document.getElementById('playerFastSeekBadge');
         if (fBadge) fBadge.classList.add('hidden');
         if (state.activeHls) {
-          try { state.activeHls.destroy(); } catch (e) {}
+          try { state.activeHls.destroy(); } catch (e) { console.warn('[player] activeHls.destroy falhou:', e && e.message ? e.message : e); }
           state.activeHls = null;
         }
         if (state.activeTorrent) {
-          try { state.activeTorrent.destroy(); } catch (e) {}
+          try { state.activeTorrent.destroy(); } catch (e) { console.warn('[player] activeTorrent.destroy falhou:', e && e.message ? e.message : e); }
           state.activeTorrent = null;
         }
         const v = el.cineVideoPlayer;
@@ -105,7 +105,7 @@
 
       function clearSubtitleTracks() {
         if (state.subLateHashTimer) { clearTimeout(state.subLateHashTimer); state.subLateHashTimer = null; }
-        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (e) { console.warn('[player] abort _calibAbortCtrl falhou:', e && e.message ? e.message : e); } state._calibAbortCtrl = null; }
         state.subToken++; state.calibRunId = (state.calibRunId || 0) + 1;
         state.activeSubCode = null; state.activeSubOffset = null; state.activeSubManual = false; state.actOneFollowUpDone = false;
         state.lastSubCands = [];
@@ -125,8 +125,8 @@
         clearTimeout(state.startTimer);
         clearTimeout(state.postSeekCalibTimer);
         clearTimeout(state.actOneCalibTimer);
-        if (state._playerAbortCtrl) { try { state._playerAbortCtrl.abort(); } catch (_) {} state._playerAbortCtrl = null; }
-        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
+        if (state._playerAbortCtrl) { try { state._playerAbortCtrl.abort(); } catch (e) { console.warn('[player] abort _playerAbortCtrl falhou:', e && e.message ? e.message : e); } state._playerAbortCtrl = null; }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (e) { console.warn('[player] abort _calibAbortCtrl falhou:', e && e.message ? e.message : e); } state._calibAbortCtrl = null; }
         state.playToken++;
         state.seekEpoch = (state.seekEpoch || 0) + 1;
         state.engineTrackDuration = 0;
@@ -422,7 +422,7 @@
           } catch (e) {}
           fastCompatSeek(t);
         } else {
-          try { v.currentTime = t; } catch (e) {}
+          try { v.currentTime = t; } catch (e) { console.warn('[player] seek currentTime falhou:', e && e.message ? e.message : e); }
           if (window.macstreamApp && state.activePlayMode === 'engine' && t > 20) {
             clearTimeout(state.nativeSeekCheckTimer);
             state.nativeSeekCheckTimer = setTimeout(() => {
