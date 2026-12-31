@@ -11,18 +11,12 @@ const root = path.join(__dirname, '..');
 const readDirExt = (dir, ext, prefix) => fs.readdirSync(dir).filter(f => f.endsWith(ext) && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const rJsDir = path.join(root, 'renderer', 'js');
 const mainJs = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + readDirExt(path.join(root, 'engine'), '.js');
-const coreJs = readDirExt(rJsDir, '.js', 'core');
 const iptvChannelsSrc = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8');
-const iptvJs = readDirExt(rJsDir, '.js', 'iptv');
-const catalogJs = readDirExt(rJsDir, '.js', 'catalog');
 const subtitlesParseSrc = fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8');
 const subtitlesSyncSrc = fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8');
-const subtitlesJs = readDirExt(rJsDir, '.js', 'subtitles');
-const playerJs = readDirExt(rJsDir, '.js', 'player') + '\n' + subtitlesJs;
+const playerJs = readDirExt(rJsDir, '.js', 'player');
 const eventsJs = readDirExt(rJsDir, '.js', 'events');
-const indexHtml = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8') + '\n' + readDirExt(path.join(root, 'renderer', 'styles'), '.css');
+const { createIptvHandler } = require(path.join(root, 'engine', 'iptv-proxy.js'));
 
 const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
 const { createDiskServeHelpers } = require(path.join(root, 'engine', 'disk-serve.js'));
@@ -595,8 +589,28 @@ async function test(name, fn) {
   });
 
   await test('38. Multi-View IPTV gere múltiplos slots independentes', async () => {
-    assert(/multi[-_]?view/i.test(iptvJs + indexHtml),
-      'Multi-View IPTV deve estar implementado');
+    const closed = [];
+    const responses = [];
+    const handler = createIptvHandler({
+      SELF: 'http://127.0.0.1:0',
+      ffmpegPath: '/usr/bin/true',
+      runFF: () => null,
+      iptvProcs: new Map(),
+      iptvProxyReqs: new Map(),
+      closeIptvScreen: (id) => closed.push(id),
+      isSafeIptvUrl: () => true,
+      createSafeDnsLookup: () => () => {},
+      isTestEnv: true,
+      cors: () => {},
+      json: (res, code, body) => responses.push({ code, body }),
+      log: () => {}
+    });
+    handler.handleIptvClose(new URL('http://127.0.0.1/iptv-close?screen=2'), {});
+    assert.deepStrictEqual(closed, ['2'], 'Fechar slot 2 deve libertar apenas screen=2 sem afetar screen=1');
+    closed.length = 0;
+    handler.handleIptvClose(new URL('http://127.0.0.1/iptv-close?screen=all'), {});
+    assert.deepStrictEqual(closed, ['1', '2'], 'Fechar all deve libertar ambos os slots independentes (1 e 2)');
+    assert.strictEqual(responses[0].code, 200);
   });
 
   await test('39. Favoritos IPTV persistentes em localStorage/estado', async () => {
@@ -620,13 +634,94 @@ async function test(name, fn) {
   });
 
   // === 5. UI, Acessibilidade, Atalhos & Estado (41–50) ===
+  function mountGlobalKeydownHandler(mocks) {
+    const start = eventsJs.indexOf("window.addEventListener('keydown',");
+    const end = eventsJs.indexOf('function renderCuratedAddonsStore()', start);
+    const slice = eventsJs.slice(start, end).replace(/\}\s*$/, '');
+    let keydownCb = null;
+    const win = { addEventListener: (ev, cb) => { if (ev === 'keydown') keydownCb = cb; } };
+    const doc = mocks.document || { activeElement: null, getElementById: () => null };
+    const fn = new Function(
+      'window', 'document', 'el', 'state',
+      'togglePlayPause', 'togglePlayerFullscreen', 'seekRelative', 'showPlayerOsd',
+      'calibrateActiveSubtitleNow', 'adjustSubtitleOffset', 'applySelectedSubtitleTrack',
+      'cycleVideoFit', 'toggleShortcutsModal',
+      slice
+    );
+    fn(
+      win, doc, mocks.el, mocks.state,
+      mocks.togglePlayPause || (() => {}),
+      mocks.togglePlayerFullscreen || (() => {}),
+      mocks.seekRelative || (() => {}),
+      mocks.showPlayerOsd || (() => {}),
+      mocks.calibrateActiveSubtitleNow || (() => {}),
+      mocks.adjustSubtitleOffset || (() => {}),
+      mocks.applySelectedSubtitleTrack || (() => {}),
+      mocks.cycleVideoFit || (() => {}),
+      mocks.toggleShortcutsModal || (() => {})
+    );
+    return keydownCb;
+  }
+
   await test('41. Atalhos de teclado do player (Espaço, F, M, Setas)', async () => {
-    assert(eventsJs.includes('keydown') && (eventsJs.includes('Space') || eventsJs.includes("' '") || eventsJs.includes('ArrowRight')),
-      'events.js deve implementar atalhos de teclado do player');
+    let playPause = 0, fsToggle = 0, muteClicks = 0;
+    const seeks = [];
+    const hiddenSet = new Set();
+    const mkModal = (isHidden) => ({ classList: { contains: (c) => isHidden && c === 'hidden', add: () => {} } });
+    const cb = mountGlobalKeydownHandler({
+      el: {
+        playerModal: mkModal(false),
+        cineVideoPlayer: { volume: 0.5 },
+        playerVolumeSlider: { value: '0.5' },
+        playerMuteBtn: { click: () => { muteClicks++; } },
+        subtitleTrackSelect: { value: 'off' },
+        playerPipBtn: { click: () => {} }
+      },
+      state: { appMode: 'cine', subtitleTracks: [] },
+      togglePlayPause: () => { playPause++; },
+      togglePlayerFullscreen: () => { fsToggle++; },
+      seekRelative: (d) => seeks.push(d)
+    });
+    const fire = (opts) => { let pd = false; cb(Object.assign({ key: '', code: '', target: { tagName: 'DIV' }, preventDefault: () => { pd = true; } }, opts)); return pd; };
+    assert.strictEqual(fire({ code: 'Space', key: ' ' }), true);
+    assert.strictEqual(fire({ key: 'f' }), true);
+    assert.strictEqual(fire({ key: 'm' }), true);
+    assert.strictEqual(fire({ key: 'ArrowRight' }), true);
+    assert.strictEqual(fire({ key: 'ArrowLeft' }), true);
+    assert.strictEqual(playPause, 1, 'Espaço deve alternar play/pause');
+    assert.strictEqual(fsToggle, 1, 'Tecla F deve alternar ecrã inteiro');
+    assert.strictEqual(muteClicks, 1, 'Tecla M deve acionar mute');
+    assert.deepStrictEqual(seeks, [10, -10], 'Setas devem avançar/recuar 10s');
   });
 
   await test('42. Tecla Escape fecha modais abertos', async () => {
-    assert(eventsJs.includes('Escape'), 'events.js deve fechar modais com Escape');
+    const mkModal = (open) => {
+      const classes = new Set(open ? [] : ['hidden']);
+      return { classList: { contains: (c) => classes.has(c), add: (c) => classes.add(c) } };
+    };
+    let closePlayerClicks = 0;
+    const detailModal = mkModal(true);
+    const settingsModal = mkModal(true);
+    const playerModal = mkModal(true);
+    const cb = mountGlobalKeydownHandler({
+      el: {
+        shortcutsModal: mkModal(false),
+        playerModal,
+        closePlayerBtn: { click: () => { closePlayerClicks++; playerModal.classList.add('hidden'); } },
+        detailModal,
+        magnetModal: mkModal(false),
+        xtreamModal: mkModal(false),
+        settingsModal
+      },
+      state: { appMode: 'cine' }
+    });
+    const fireEsc = () => cb({ key: 'Escape', target: { tagName: 'DIV' }, preventDefault: () => {} });
+    fireEsc();
+    assert.strictEqual(closePlayerClicks, 1, '1º Escape deve fechar playerModal ativo');
+    fireEsc();
+    assert.strictEqual(detailModal.classList.contains('hidden'), true, '2º Escape deve fechar detailModal');
+    fireEsc();
+    assert.strictEqual(settingsModal.classList.contains('hidden'), true, '3º Escape deve fechar settingsModal');
   });
 
   await test('43. Retomar posição de reprodução ("Continuar a ver")', async () => {
@@ -691,8 +786,19 @@ async function test(name, fn) {
   });
 
   await test('47. Layout responsivo com media queries / flex / grid', async () => {
-    assert(styleCss.includes('@media') || (styleCss.includes('display: grid') && styleCss.includes('display: flex')),
-      'style.css deve usar layout responsivo');
+    const start = playerJs.indexOf('function updateHudSubtitleOffset(');
+    const end = playerJs.indexOf('\n      function ', start + 10);
+    const fnSrc = playerJs.slice(start, end);
+    const props = {};
+    const modal = { style: { setProperty: (k, v) => { props[k] = v; } } };
+    let hudH = 88;
+    const doc = { getElementById: (id) => (id === 'playerBottomHud' ? { offsetHeight: hudH } : id === 'playerModal' ? modal : null) };
+    const updateHudSubtitleOffset = new Function('document', 'el', `${fnSrc}\nreturn updateHudSubtitleOffset;`)(doc, { playerModal: modal });
+    updateHudSubtitleOffset();
+    assert.strictEqual(props['--ms-hud-offset'], '120px', 'HUD compacto (88px) deve respeitar piso responsivo de 120px');
+    hudH = 164;
+    updateHudSubtitleOffset();
+    assert.strictEqual(props['--ms-hud-offset'], '182px', 'HUD alto (164px) deve ajustar dinamicamente para 182px (h+18)');
   });
 
   await test('48. Persistência do volume do player entre sessões', async () => {
@@ -709,13 +815,50 @@ async function test(name, fn) {
   });
 
   await test('49. Prevenção de suspensão do ecrã (powerSaveBlocker)', async () => {
-    assert(mainJs.includes('powerSaveBlocker'),
-      'main.js deve usar powerSaveBlocker durante reprodução');
+    const start = mainJs.indexOf('let awakeId = null;');
+    const end = mainJs.indexOf("ipcMain.handle('cache-size'", start);
+    const slice = mainJs.slice(start, end);
+    let keepAwakeHandler = null;
+    const started = [];
+    const stopped = [];
+    const ipcMain = { on: (ch, cb) => { if (ch === 'keep-awake') keepAwakeHandler = cb; } };
+    const powerSaveBlocker = {
+      start: (mode) => { started.push(mode); return 42; },
+      stop: (id) => { stopped.push(id); }
+    };
+    const isTrustedIpcSender = (e) => Boolean(e && e.trusted);
+    new Function('ipcMain', 'powerSaveBlocker', 'isTrustedIpcSender', slice)(ipcMain, powerSaveBlocker, isTrustedIpcSender);
+    assert.strictEqual(typeof keepAwakeHandler, 'function', 'Handler IPC keep-awake deve ser registado');
+    keepAwakeHandler({ trusted: false }, true);
+    assert.strictEqual(started.length, 0, 'Sender não confiável não pode ativar powerSaveBlocker');
+    keepAwakeHandler({ trusted: true }, true);
+    keepAwakeHandler({ trusted: true }, true);
+    assert.deepStrictEqual(started, ['prevent-display-sleep'], 'Deve iniciar prevent-display-sleep de forma idempotente');
+    keepAwakeHandler({ trusted: true }, false);
+    assert.deepStrictEqual(stopped, [42], 'Desativar keep-awake deve parar exatamente o blockerId ativo');
   });
 
   await test('50. Suporte a Drag & Drop de ficheiros na janela', async () => {
-    assert(eventsJs.includes('drop') && eventsJs.includes('dragover'),
-      'events.js deve suportar drag & drop de ficheiros');
+    const start = eventsJs.indexOf("el.videoDropZone.addEventListener('dragover'");
+    const end = eventsJs.indexOf("el.playerPipBtn.addEventListener('click'", start);
+    const slice = eventsJs.slice(start, end);
+    const listeners = {};
+    const subsLoaded = [];
+    const torrentsLaunched = [];
+    const el = { videoDropZone: { addEventListener: (ev, cb) => { listeners[ev] = cb; } } };
+    const win = { macstreamApp: {} };
+    new Function('el', 'window', 'loadCustomSubtitleFile', 'launchTorrentFile', 'startPureBrowserWebTorrent', slice)(
+      el, win, (f) => subsLoaded.push(f.name), (f) => torrentsLaunched.push(f.name), () => {}
+    );
+    let dragPrevented = false;
+    listeners.dragover({ preventDefault: () => { dragPrevented = true; } });
+    assert.strictEqual(dragPrevented, true, 'dragover deve chamar preventDefault()');
+    let dropPrevented = false;
+    listeners.drop({ preventDefault: () => { dropPrevented = true; }, dataTransfer: { files: [{ name: 'ep01.pt.srt' }] } });
+    listeners.drop({ preventDefault: () => {}, dataTransfer: { files: [{ name: 'season1.torrent' }] } });
+    assert.strictEqual(dropPrevented, true, 'drop deve chamar preventDefault()');
+    assert.deepStrictEqual(subsLoaded, ['ep01.pt.srt'], 'Ficheiro .srt largado deve carregar legenda personalizada');
+    assert.deepStrictEqual(torrentsLaunched, ['season1.torrent'], 'Ficheiro .torrent largado deve iniciar reprodução');
   });
 
   console.log(`\nResumo Suite 50: ${passed} ok, ${failed} falhas\n`);

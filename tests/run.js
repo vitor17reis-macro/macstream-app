@@ -7752,6 +7752,121 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 275, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 275`);
   });
 
+  console.log('\n=== GRUPO 29: v7.2 — AudioCache Diagnostics, IPTV Proxy Reset, Zero Static Suite50 & Catch <=250 (Testes 209–212) ===');
+
+  await test('[209] copyDiagnosticReport() inclui AudioCache: env/sil/win quando /report expõe audioProbeCache e preserva redação de segredos', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const startIdx = ppSrc.indexOf('async function copyDiagnosticReport(');
+    const endIdx = ppSrc.indexOf('\n      function ', startIdx + 20);
+    const fnSrc = ppSrc.slice(startIdx, endIdx);
+    let copied = '';
+    const mockWin = {
+      macstreamApp: { version: '7.2.0', engineUrl: 'http://127.0.0.1:41999/secretToken1234567890' },
+      __msLog: ['[info] ok']
+    };
+    const mockNav = {
+      userAgent: 'MacStreamTest/7.2',
+      onLine: true,
+      clipboard: { writeText: async (t) => { copied = t; } }
+    };
+    const mockFetch = async () => ({
+      json: async () => ({
+        memory: { rssBytes: 120 * 1024 * 1024, heapUsedBytes: 42 * 1024 * 1024 },
+        battery: false,
+        streams: { activeStreamRefs: 1, activePumps: 0, deferredRemux: 0 },
+        ffmpegProcs: { active: 0 },
+        cache: { diskFreeBytes: 25 * 1024 * 1024 * 1024, remuxSkippedLowDisk: 0 },
+        audioProbeCache: { envelope: 3, silence: 2, goodWindowStart: 1 },
+        cacheDir: '/Users/vitorreis/Library/Application Support/MacStream/episode-cache'
+      })
+    });
+    const mockState = {
+      isOffline: false,
+      tmdbApiKey: 'TMDB_SECRET_KEY_999',
+      subdlApiKey: 'SUBDL_SECRET_KEY_888',
+      xtreamConfig: { password: 'XTREAM_PASS_777' }
+    };
+    const copyDiagnosticReport = new Function(
+      'window', 'navigator', 'fetch', 'state', 'el', 'pbCur', 'pbDur', 'showToast',
+      `${fnSrc}\nreturn copyDiagnosticReport;`
+    )(mockWin, mockNav, mockFetch, mockState, {}, () => 0, () => 0, () => {});
+    await copyDiagnosticReport();
+    assert.ok(copied.includes('AudioCache: env=3 sil=2 win=1'), 'Resumo de telemetria deve incluir AudioCache: env=3 sil=2 win=1');
+    assert.ok(copied.includes('~/Library/Application Support/MacStream/episode-cache'), 'Caminho /Users/<nome>/ deve ser redigido para ~/');
+    assert.ok(!copied.includes('/Users/vitorreis/'), 'Não deve vazar nome de utilizador macOS');
+    assert.ok(!copied.includes('TMDB_SECRET_KEY_999') && !copied.includes('SUBDL_SECRET_KEY_888'), 'Chaves TMDB/SubDL não podem vazar no diagnóstico');
+  });
+
+  await test('[210] engine/iptv-proxy.js trata reset abrupto (ECONNRESET) do upstream sem unhandledRejection e limpa iptvProxyReqs', async () => {
+    const { EventEmitter } = require('events');
+    const { createIptvHandler } = require(path.join(root, 'engine', 'iptv-proxy.js'));
+    const srv = http.createServer((req, res) => {
+      req.socket.destroy();
+    });
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const port = srv.address().port;
+    const iptvProxyReqs = new Map();
+    let unhandled = 0;
+    const onUnhandled = () => { unhandled++; };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const handler = createIptvHandler({
+        SELF: 'http://127.0.0.1:0',
+        ffmpegPath: '/usr/bin/true',
+        runFF: () => null,
+        iptvProcs: new Map(),
+        iptvProxyReqs,
+        closeIptvScreen: (id) => { const r = iptvProxyReqs.get(id); if (r) { try { r.destroy(); } catch (_) {} iptvProxyReqs.delete(id); } },
+        isSafeIptvUrl: () => true,
+        createSafeDnsLookup: () => (h, opts, cb) => {
+          if (typeof opts === 'function') return opts(null, '127.0.0.1', 4);
+          return cb(null, '127.0.0.1', 4);
+        },
+        isTestEnv: true,
+        cors: () => {},
+        json: (res, code, body) => { res._status = code; res._body = body; res.writableEnded = true; if (res._done) res._done(); },
+        log: () => {}
+      });
+      const fakeReq = new EventEmitter();
+      fakeReq.headers = {};
+      let resolveDone;
+      const donePromise = new Promise(r => { resolveDone = r; });
+      const fakeRes = new EventEmitter();
+      fakeRes.headersSent = false;
+      fakeRes.writableEnded = false;
+      fakeRes.destroyed = false;
+      fakeRes._done = resolveDone;
+      fakeRes.destroy = () => { fakeRes.destroyed = true; resolveDone(); };
+      const u = new URL(`http://127.0.0.1/iptv-proxy?screen=1&url=${encodeURIComponent(`http://127.0.0.1:${port}/live/ch.ts`)}`);
+      handler.handleIptvProxy(fakeReq, fakeRes, u);
+      await donePromise;
+      assert.strictEqual(fakeRes._status, 502, 'Reset abrupto do upstream deve responder 502');
+      assert.strictEqual(iptvProxyReqs.has('1'), false, 'iptvProxyReqs deve ficar limpo após erro do upstream');
+      assert.strictEqual(unhandled, 0, 'Não pode ocorrer unhandledRejection');
+    } finally {
+      process.removeListener('unhandledRejection', onUnhandled);
+      await new Promise(r => srv.close(r));
+    }
+  });
+
+  await test('[211] Guarda de regressão: tests/suite50.js tem 0 asserções textuais assert(...(includes|match|test)...) sobre código-fonte', async () => {
+    const s50 = fs.readFileSync(path.join(root, 'tests', 'suite50.js'), 'utf8');
+    const bad = s50.match(/assert\s*\([^\n;]*\b(?:mainJs|engineJs|coreJs|iptvJs|catalogJs|subtitlesJs|playerJs|eventsJs|indexHtml|styleCss)\b[^\n;]*\.(?:includes|match|test)\s*\(/g) || [];
+    const badRe = s50.match(/assert\s*\(\s*\/[^\n;]*\.test\s*\([^\n;]*\b(?:mainJs|engineJs|coreJs|iptvJs|catalogJs|subtitlesJs|playerJs|eventsJs|indexHtml|styleCss)\b/g) || [];
+    assert.strictEqual(bad.length + badRe.length, 0, `Encontradas ${bad.length + badRe.length} asserções textuais residuais em suite50.js`);
+  });
+
+  await test('[212] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 250', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 250, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 250`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

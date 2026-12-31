@@ -49,8 +49,8 @@ function createIptvHandler({
     const cleanupClient = () => {
       clientClosed = true;
       if (currentUpReq && iptvProxyReqs.get(screenId) === currentUpReq) iptvProxyReqs.delete(screenId);
-      try { if (currentUpReq) currentUpReq.destroy(); } catch (err) {}
-      try { if (currentUpRes) currentUpRes.destroy(); } catch (err) {}
+      try { if (currentUpReq) currentUpReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy currentUpReq falhou:', err && err.message ? err.message : err); }
+      try { if (currentUpRes) currentUpRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy currentUpRes falhou:', err && err.message ? err.message : err); }
     };
     res.on('close', cleanupClient);
     res.on('error', cleanupClient);
@@ -68,7 +68,7 @@ function createIptvHandler({
       if (req.headers.range) headers['Range'] = req.headers.range;
       const upReq = mod.get(urlStr, { headers, timeout: 12000, lookup: createSafeDnsLookup(isTestEnv && !isRedirect) }, (upRes) => {
         if (clientClosed || res.writableEnded) {
-          try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+          try { upReq.destroy(); upRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq/upRes falhou:', err && err.message ? err.message : err); }
           return;
         }
         currentUpRes = upRes;
@@ -97,14 +97,14 @@ function createIptvHandler({
           let len = 0;
           upRes.on('error', () => {
             if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-            try { upReq.destroy(); } catch (_) {}
+            try { upReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq falhou:', err && err.message ? err.message : err); }
             if (!res.headersSent && !res.writableEnded) json(res, 502, { ok: false });
             else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
           });
           upRes.on('data', d => {
             len += d.length;
             if (len > 4 * 1024 * 1024) {
-              try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+              try { upReq.destroy(); upRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq/upRes falhou:', err && err.message ? err.message : err); }
               if (!res.headersSent) json(res, 502, { ok: false });
               return;
             }
@@ -168,9 +168,9 @@ function createIptvHandler({
           if (typeof log === 'function' && err && err.code !== 'ECONNRESET') {
             log('iptv-proxy', `erro upstream passthrough: ${err.message || err}`);
           }
-          try { upReq.destroy(); } catch (_) {}
+          try { upReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq falhou:', err && err.message ? err.message : err); }
           if (!res.headersSent) {
-            try { json(res, 502, { ok: false }); } catch (_) {}
+            try { json(res, 502, { ok: false }); } catch (err) { console.warn('[iptv-proxy] resposta 502 proxy falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed) {
             try { res.destroy(); } catch (_) {}
           }
@@ -197,7 +197,7 @@ function createIptvHandler({
       });
       upReq.on('timeout', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        try { upReq.destroy(); } catch (_) {}
+        try { upReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq falhou:', err && err.message ? err.message : err); }
         if (!res.headersSent && !res.writableEnded) json(res, 504, { ok: false });
         else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });
@@ -229,10 +229,10 @@ function createIptvHandler({
       clientClosed = true;
       if (currentRemuxReq) {
         if (iptvProxyReqs.get(screenId) === currentRemuxReq) iptvProxyReqs.delete(screenId);
-        try { currentRemuxReq.destroy(); } catch (_) {}
+        try { currentRemuxReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy currentRemuxReq falhou:', err && err.message ? err.message : err); }
       }
       if (currentRemuxRes) {
-        try { currentRemuxRes.destroy(); } catch (_) {}
+        try { currentRemuxRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy currentRemuxRes falhou:', err && err.message ? err.message : err); }
       }
     };
     res.on('close', cleanupRemuxClient);
@@ -240,7 +240,7 @@ function createIptvHandler({
 
     const startFfmpegRemux = (sourceArg, pipeFromStream, activeUpReq, activeUpRes) => {
       if (clientClosed || res.writableEnded) {
-        try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (_) {}
+        try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy activeUp falhou:', err && err.message ? err.message : err); }
         return;
       }
       const safeSourceArg = pipeFromStream
@@ -280,8 +280,8 @@ function createIptvHandler({
         cleaned = true;
         if (iptvProcs.get(screenId) === ff) iptvProcs.delete(screenId);
         if (activeUpReq && iptvProxyReqs.get(screenId) === activeUpReq) iptvProxyReqs.delete(screenId);
-        try { ff.kill('SIGKILL'); } catch (err) {}
-        try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (err) {}
+        try { ff.kill('SIGKILL'); } catch (err) { console.warn('[iptv-proxy] kill ff remux falhou:', err && err.message ? err.message : err); }
+        try { if (activeUpReq) activeUpReq.destroy(); if (activeUpRes) activeUpRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy activeUp cleanup falhou:', err && err.message ? err.message : err); }
       };
       if (pipeFromStream) {
         ff.stdin.on('error', () => {});
@@ -291,7 +291,7 @@ function createIptvHandler({
           }
           cleanIptv();
           if (!started && !res.headersSent && !res.writableEnded && !clientClosed) {
-            try { json(res, 502, { ok: false, error: 'Falha no remux IPTV.' }); } catch (_) {}
+            try { json(res, 502, { ok: false, error: 'Falha no remux IPTV.' }); } catch (err) { console.warn('[iptv-proxy] resposta 502 remux falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed && !res.writableEnded) {
             try { res.destroy(); } catch (_) {}
           }
@@ -349,16 +349,16 @@ function createIptvHandler({
         upRes.on('error', () => {
           if (handedOff) return;
           if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); } catch (_) {}
+          try { upReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq falhou:', err && err.message ? err.message : err); }
           if (!res.headersSent && !res.writableEnded && !clientClosed) {
-            try { json(res, 502, { ok: false }); } catch (_) {}
+            try { json(res, 502, { ok: false }); } catch (err) { console.warn('[iptv-proxy] resposta 502 proxy falhou:', err && err.message ? err.message : err); }
           } else if (!res.destroyed && !res.writableEnded) {
             try { res.destroy(); } catch (_) {}
           }
         });
         if (clientClosed || res.writableEnded) {
           if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+          try { upReq.destroy(); upRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq/upRes falhou:', err && err.message ? err.message : err); }
           return;
         }
         if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
@@ -379,7 +379,7 @@ function createIptvHandler({
         const ct = String(upRes.headers['content-type'] || '').toLowerCase();
         if (/mpegurl|m3u8/i.test(ct)) {
           if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-          try { upReq.destroy(); upRes.destroy(); } catch (_) {}
+          try { upReq.destroy(); upRes.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq/upRes falhou:', err && err.message ? err.message : err); }
           return startFfmpegRemux(urlStr, null, null, null);
         }
         handedOff = true;
@@ -394,7 +394,7 @@ function createIptvHandler({
       });
       upReq.on('timeout', () => {
         if (iptvProxyReqs.get(screenId) === upReq) iptvProxyReqs.delete(screenId);
-        try { upReq.destroy(); } catch (_) {}
+        try { upReq.destroy(); } catch (err) { console.warn('[iptv-proxy] destroy upReq falhou:', err && err.message ? err.message : err); }
         if (!res.headersSent && !res.writableEnded && !clientClosed) json(res, 504, { ok: false });
         else if (!res.destroyed && !res.writableEnded) { try { res.destroy(); } catch (_) {} }
       });

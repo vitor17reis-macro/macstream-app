@@ -68,7 +68,7 @@ let awakeId = null;
 ipcMain.on('keep-awake', (e, on) => {
   if (!isTrustedIpcSender(e)) return;
   if (on && awakeId === null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
-  else if (!on && awakeId !== null) { try { powerSaveBlocker.stop(awakeId); } catch (x) {} awakeId = null; }
+  else if (!on && awakeId !== null) { try { powerSaveBlocker.stop(awakeId); } catch (x) { console.warn('[main] powerSaveBlocker.stop falhou:', x && x.message ? x.message : x); } awakeId = null; }
 });
 ipcMain.handle('cache-size', (e) => isTrustedIpcSender(e) ? session.defaultSession.getCacheSize().catch(() => 0) : 0);
 ipcMain.handle('cache-clear', (e) => isTrustedIpcSender(e) ? session.defaultSession.clearCache().then(() => true).catch(() => false) : false);
@@ -160,7 +160,7 @@ async function fetchTorrentViaChromiumNet(infoHash) {
         if (r && r.ok) {
           let buf = Buffer.from(await r.arrayBuffer());
           if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
-            try { buf = zlib.gunzipSync(buf, { maxOutputLength: 10 * 1024 * 1024 }); } catch (e) {}
+            try { buf = zlib.gunzipSync(buf, { maxOutputLength: 10 * 1024 * 1024 }); } catch (e) { console.warn('[main] gunzipSync falhou (a manter buffer bruto):', e && e.message ? e.message : e); }
           }
           if (buf.length > 40 && buf[0] === 0x64 && buf.includes(Buffer.from('4:infod'))) {
             if (!settled) {
@@ -196,7 +196,7 @@ function triggerNetTorrentInject(hash) {
   if (!hash || !/^[a-f0-9]{40}$/i.test(hash)) return;
   fetchTorrentViaChromiumNet(hash).then((buf) => {
     if (buf && engine) {
-      try { engine.postMessage({ type: 'torrent-buf', hash: hash.toLowerCase(), b64: buf.toString('base64') }); } catch (e) {}
+      try { engine.postMessage({ type: 'torrent-buf', hash: hash.toLowerCase(), b64: buf.toString('base64') }); } catch (e) { console.warn('[main] engine.postMessage torrent-buf falhou:', e && e.message ? e.message : e); }
     }
   }).catch(() => {});
 }
@@ -242,7 +242,7 @@ function createWindow() {
     }
   });
 
-  try { win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); } catch (e) {}
+  try { win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); } catch (e) { console.warn('[main] setWebRTCIPHandlingPolicy falhou:', e && e.message ? e.message : e); }
 
   win.webContents.on('did-finish-load', () => {
     // Escala 1.0 nativa Retina para MacBook Air 13" (evita cartões e fontes artificialmente ampliados)
@@ -311,7 +311,7 @@ app.whenReady().then(() => {
   const engineToken = crypto.randomBytes(16).toString('hex');
   const episodeCacheDir = path.join(app.getPath('userData'), 'episode-cache');
   const backupsDir = path.join(app.getPath('userData'), 'backups');
-  try { fs.mkdirSync(episodeCacheDir, { recursive: true }); } catch (e) {}
+  try { fs.mkdirSync(episodeCacheDir, { recursive: true }); } catch (e) { console.warn('[main] mkdirSync episodeCacheDir falhou:', e && e.message ? e.message : e); }
 
   ipcMain.on('engine-url', (e) => { e.returnValue = isTrustedIpcSender(e) ? `http://127.0.0.1:${ENGINE_PORT}/${engineToken}` : ''; });
   ipcMain.on('app-version', (e) => { e.returnValue = isTrustedIpcSender(e) ? app.getVersion() : ''; });
@@ -461,7 +461,7 @@ app.whenReady().then(() => {
         fs.renameSync(tmp, target);
       }
       const dated = fs.readdirSync(info.dir).filter(n => /^macstream-backup-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse();
-      dated.slice(10).forEach(old => { try { fs.rmSync(path.join(info.dir, old), { force: true }); } catch (e) {} });
+      dated.slice(10).forEach(old => { try { fs.rmSync(path.join(info.dir, old), { force: true }); } catch (e) { console.warn('[main] rmSync backup antigo falhou:', e && e.message ? e.message : e); } });
       return { ok: true, dir: info.dir, fileName: dayName };
     } catch (e) {
       return { ok: false, error: e && e.message ? e.message : 'Falha ao guardar no iCloud.' };
@@ -634,6 +634,6 @@ app.on('before-quit', (ev) => {
     const finish = () => app.quit();
     e.once('exit', finish);
     try { e.postMessage('stop'); } catch (x) { finish(); }
-    setTimeout(() => { try { e.kill(); } catch (x) {} finish(); }, 2500);
+    setTimeout(() => { try { e.kill(); } catch (x) { console.warn('[main] kill do motor no quit falhou:', x && x.message ? x.message : x); } finish(); }, 2500);
   }
 });
