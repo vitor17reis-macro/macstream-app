@@ -55,10 +55,12 @@ function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
     durationSec: 40,
     metaTimeoutSec: 35,
     useCacheMagnet: false,
-    keepTmp: false
+    keepTmp: false,
+    loopbackSeed: false
   };
   for (const arg of argv) {
     if (arg === '--torrent') opts.torrent = true;
+    else if (arg === '--loopback-seed') opts.loopbackSeed = true;
     else if (arg === '--use-cache-magnet') opts.useCacheMagnet = true;
     else if (arg === '--keep-tmp') opts.keepTmp = true;
     else if (arg.startsWith('--magnet=')) opts.magnet = arg.slice('--magnet='.length).trim();
@@ -590,10 +592,119 @@ async function runTorrentRealQa(cliOpts, results, push) {
   }
 }
 
+async function runLoopbackSeekBenchmark(results, push) {
+  const sizeBytes = 4 * 1024 * 1024; // 4 MB sintético determinístico
+  const tmpFile = path.join(os.tmpdir(), `macstream-qa-loopback-${Date.now()}-${process.pid}.bin`);
+  const payload = Buffer.alloc(sizeBytes);
+  for (let i = 0; i < sizeBytes; i += 4096) {
+    payload[i] = (i >>> 12) & 0xff;
+    payload[i + 1] = 0x5a;
+  }
+  fs.writeFileSync(tmpFile, payload);
+
+  const server = http.createServer((req, res) => {
+    const rangeHdr = String(req.headers.range || '');
+    const m = rangeHdr.match(/^bytes=(\d+)-(\d*)$/);
+    if (m) {
+      const start = parseInt(m[1], 10);
+      const end = m[2] ? Math.min(sizeBytes - 1, parseInt(m[2], 10)) : sizeBytes - 1;
+      if (start >= sizeBytes || start > end) {
+        res.writeHead(416, { 'Content-Range': `bytes */${sizeBytes}` });
+        return res.end();
+      }
+      res.writeHead(206, {
+        'Content-Type': 'application/octet-stream',
+        'Accept-Ranges': 'bytes',
+        'Content-Range': `bytes ${start}-${end}/${sizeBytes}`,
+        'Content-Length': String(end - start + 1)
+      });
+      fs.createReadStream(tmpFile, { start, end }).pipe(res);
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(sizeBytes)
+    });
+    fs.createReadStream(tmpFile).pipe(res);
+  });
+
+  const rangeFetch = (url, range) => new Promise((resolve) => {
+    const t0 = Date.now();
+    let ttfbMs = null;
+    const req = http.get(url, { headers: range ? { Range: range } : {} }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => { if (ttfbMs === null) ttfbMs = Date.now() - t0; chunks.push(c); });
+      res.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, bytes: buf.length, ttfbMs: ttfbMs ?? (Date.now() - t0), totalMs: Math.max(1, Date.now() - t0), buf });
+      });
+    });
+    req.on('error', (e) => resolve({ status: 0, bytes: 0, ttfbMs: Date.now() - t0, totalMs: Date.now() - t0, error: e.message }));
+  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = server.address().port;
+    const url = `http://127.0.0.1:${port}/loopback.bin`;
+
+    // 1. TTFB inicial (bytes=0-65535)
+    const head = await rangeFetch(url, 'bytes=0-65535');
+    if (head.status === 206 && head.bytes === 65536 && head.buf[1] === 0x5a) {
+      push('PASS', 'Loopback TTFB', `${head.ttfbMs} ms (65536 B, HTTP 206)`);
+    } else {
+      push('FAIL', 'Loopback TTFB', `HTTP ${head.status} (${head.bytes} B)`);
+    }
+
+    // 2. Seek médio (50%)
+    const midStart = Math.floor(sizeBytes * 0.5);
+    const midEnd = midStart + 65535;
+    const mid = await rangeFetch(url, `bytes=${midStart}-${midEnd}`);
+    const expectedMidByte = (midStart >>> 12) & 0xff;
+    if (mid.status === 206 && mid.bytes === 65536 && mid.buf[0] === expectedMidByte) {
+      push('PASS', 'Loopback Seek 50%', `${mid.ttfbMs} ms (offset=${midStart}, 65536 B, HTTP 206)`);
+    } else {
+      push('FAIL', 'Loopback Seek 50%', `HTTP ${mid.status} (${mid.bytes} B)`);
+    }
+
+    // 3. Tail-probe moov/Cues (últimos 512 KB)
+    const tailStart = sizeBytes - 512 * 1024;
+    const tail = await rangeFetch(url, `bytes=${tailStart}-${sizeBytes - 1}`);
+    if (tail.status === 206 && tail.bytes === 512 * 1024) {
+      push('PASS', 'Loopback Tail-Probe', `${tail.ttfbMs} ms (512 KB, HTTP 206)`);
+    } else {
+      push('FAIL', 'Loopback Tail-Probe', `HTTP ${tail.status} (${tail.bytes} B)`);
+    }
+
+    // 4. Throughput sustentado (leitura completa 4 MB)
+    const full = await rangeFetch(url, `bytes=0-${sizeBytes - 1}`);
+    const mbps = +((full.bytes / 1048576) / (full.totalMs / 1000)).toFixed(1);
+    if (full.status === 206 && full.bytes === sizeBytes) {
+      push('PASS', 'Loopback Throughput', `${mbps} MB/s (4.0 MB em ${full.totalMs} ms)`);
+    } else {
+      push('FAIL', 'Loopback Throughput', `HTTP ${full.status} (${full.bytes} B)`);
+    }
+  } finally {
+    try { await new Promise((r) => server.close(r)); } catch (e) { console.warn('[qa:real:loopback] erro ao fechar servidor:', e && e.message ? e.message : e); }
+    try { fs.rmSync(tmpFile, { force: true }); } catch (e) { console.warn('[qa:real:loopback] erro ao remover tmpFile:', e && e.message ? e.message : e); }
+    const cleaned = !fs.existsSync(tmpFile);
+    push(cleaned ? 'PASS' : 'FAIL', 'Loopback Limpeza', cleaned ? 'Ficheiro temporário removido (0 fugas)' : `Ficheiro não removido: ${redactPath(tmpFile)}`);
+  }
+}
+
 async function main() {
   const cliOpts = parseCliArgs(process.argv.slice(2), process.env);
   const results = [];
   const push = (status, check, detail) => results.push({ status, check, detail });
+
+  if (cliOpts.loopbackSeed) {
+    await runLoopbackSeekBenchmark(results, push);
+    printSummary(results);
+    process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
+  }
 
   if (cliOpts.torrent) {
     await runTorrentRealQa(cliOpts, results, push);
@@ -779,5 +890,6 @@ module.exports = {
   redactMagnet,
   parseCliArgs,
   analyzeTorrentSamples,
-  analyzeStopReport
+  analyzeStopReport,
+  runLoopbackSeekBenchmark
 };

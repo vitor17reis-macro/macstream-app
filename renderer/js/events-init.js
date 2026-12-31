@@ -206,7 +206,19 @@
           const offlineNow = (typeof navigator !== 'undefined' && navigator.onLine === false);
           state.isOffline = offlineNow;
           if (!offlineNow && !document.hidden && (state.appMode !== 'iptv' || state.playingContext) && typeof pollEpisodeCache === 'function') {
-            try { pollEpisodeCache(); } catch (_) {}
+            try { pollEpisodeCache(); } catch (e) { console.warn('[power] erro ao sincronizar cache após resume:', e && e.message ? e.message : e); }
+          }
+          if (!offlineNow && !document.hidden && state.appMode === 'iptv' && state.iptvCurrentChannelId && typeof playIptvChannelById === 'function') {
+            const iptvVid = el && (el.iptvPrimaryVideo || el.iptvVideoPlayer);
+            if (iptvVid && iptvVid.paused === false && iptvVid.readyState < 3) {
+              setTimeout(() => {
+                try {
+                  if (!state.isOffline && state.appMode === 'iptv' && state.iptvCurrentChannelId && iptvVid.paused === false && iptvVid.readyState < 3) {
+                    playIptvChannelById(state.iptvCurrentChannelId, { isFailover: true });
+                  }
+                } catch (e) { console.warn('[power] erro ao revalidar IPTV após resume:', e && e.message ? e.message : e); }
+              }, 800);
+            }
           }
         });
       }

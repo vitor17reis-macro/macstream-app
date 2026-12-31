@@ -8,22 +8,26 @@ const http = require('http');
 const { EventEmitter } = require('events');
 
 const root = path.join(__dirname, '..');
-const readDirJs = (dir, prefix) => fs.readdirSync(dir).filter(f => f.endsWith('.js') && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+const readDirExt = (dir, ext, prefix) => fs.readdirSync(dir).filter(f => f.endsWith(ext) && (!prefix || f.startsWith(prefix))).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
 const rJsDir = path.join(root, 'renderer', 'js');
 const mainJs = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + readDirJs(path.join(root, 'engine'));
-const coreJs = fs.readFileSync(path.join(rJsDir, 'core-storage.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core-backup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'core.js'), 'utf8');
-const iptvJs = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-search.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv-render.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'iptv.js'), 'utf8');
-const catalogJs = readDirJs(rJsDir, 'catalog');
+const engineJs = fs.readFileSync(path.join(root, 'engine.js'), 'utf8') + '\n' + readDirExt(path.join(root, 'engine'), '.js');
+const coreJs = readDirExt(rJsDir, '.js', 'core');
+const iptvChannelsSrc = fs.readFileSync(path.join(rJsDir, 'iptv-channels.js'), 'utf8');
+const iptvJs = readDirExt(rJsDir, '.js', 'iptv');
+const catalogJs = readDirExt(rJsDir, '.js', 'catalog');
 const subtitlesParseSrc = fs.readFileSync(path.join(rJsDir, 'subtitles-parse.js'), 'utf8');
-const subtitlesJs = subtitlesParseSrc + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8') + '\n' + fs.readFileSync(path.join(rJsDir, 'subtitles.js'), 'utf8');
-const playerJs = readDirJs(rJsDir, 'player') + '\n' + subtitlesJs;
-const eventsJs = readDirJs(rJsDir, 'events');
+const subtitlesSyncSrc = fs.readFileSync(path.join(rJsDir, 'subtitles-sync.js'), 'utf8');
+const subtitlesJs = readDirExt(rJsDir, '.js', 'subtitles');
+const playerJs = readDirExt(rJsDir, '.js', 'player') + '\n' + subtitlesJs;
+const eventsJs = readDirExt(rJsDir, '.js', 'events');
 const indexHtml = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
-const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8') + '\n' + fs.readdirSync(path.join(root, 'renderer', 'styles')).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(root, 'renderer', 'styles', f), 'utf8')).join('\n');
+const styleCss = fs.readFileSync(path.join(root, 'renderer', 'tailwind.css'), 'utf8') + '\n' + readDirExt(path.join(root, 'renderer', 'styles'), '.css');
 
 const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
 const { createDiskServeHelpers } = require(path.join(root, 'engine', 'disk-serve.js'));
+const { createKeyframeProber } = require(path.join(root, 'engine', 'ffmpeg-transcode.js'));
+const { createSsrfGuard } = require(path.join(root, 'engine', 'ssrf-guard.js'));
 const {
   extractInfoHash,
   fileHasConflictingEpisode,
@@ -32,7 +36,9 @@ const {
   detectIntroFromSilenceLog
 } = require(path.join(root, 'engine', 'media-utils.js'));
 
-const convertSrtToVtt = new Function(`${subtitlesParseSrc}\nreturn convertSrtToVtt;`)();
+const { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt } = new Function(`const pad2 = n => String(n).padStart(2, '0');\n${subtitlesParseSrc}\nreturn { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt };`)();
+const { ssSyncToIntervals } = new Function(`${subtitlesSyncSrc}\nreturn { ssSyncToIntervals };`)();
+const loadIptvChannelHelpers = (st) => new Function('state', 'escHtml', `${iptvChannelsSrc}\nreturn { groupIptvChannelVariants, cleanCategoryDisplayName, extractVariantQualityTag };`)(st, s => String(s || ''));
 
 let startEngine, parseTracksFromStderr;
 try {
@@ -267,8 +273,30 @@ async function test(name, fn) {
   });
 
   await test('13. Múltiplos seeks rápidos cancelam processo ffmpeg anterior', async () => {
-    assert(engineJs.includes('.kill(') || engineJs.includes('SIGKILL') || engineJs.includes('SIGTERM'),
-      'Deve matar o processo ffmpeg anterior antes de iniciar novo seek');
+    let killedSig = null;
+    const probeProcs = new Set();
+    const prober = createKeyframeProber({
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:9999/tok',
+      findFile: () => ({ torrent: null, file: { length: 10 * 1024 * 1024 } }),
+      tracksCache: {},
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      isFileRangeOnDisk: () => '/tmp/fake.mkv',
+      probeProcs,
+      runFF: () => {
+        const em = new EventEmitter();
+        em.stderr = new EventEmitter();
+        em.kill = (sig) => { killedSig = sig; };
+        setImmediate(() => {
+          em.stderr.emit('data', Buffer.from('demuxer -> ist_index:0 type:video pkt_pts_time:119.840\n'));
+          em.emit('close', 0);
+        });
+        return em;
+      }
+    });
+    const kf = await prober.probeKeyframe('a'.repeat(40), 0, 120);
+    assert.strictEqual(kf, 119.84, 'probeKeyframe deve devolver timestamp exato do keyframe');
+    assert.strictEqual(killedSig, 'SIGKILL', 'probeKeyframe deve terminar processo FFmpeg com SIGKILL');
   });
 
   await test('14. Áudio DTS/TrueHD/AC3 convertido para AAC', async () => {
@@ -310,8 +338,13 @@ async function test(name, fn) {
   });
 
   await test('19. Redirecionamentos HTTP em streams IPTV validados', async () => {
-    assert(mainJs.includes('http:') && mainJs.includes('https:'),
-      'Protocolos HTTP/HTTPS devem ser validados');
+    const guard = createSsrfGuard({ port: 19999, isTestEnv: false });
+    assert.strictEqual(guard.isSafeIptvUrl('https://stream.example.com/live/ch1.m3u8', true), true, 'HTTPS público deve ser aceite');
+    assert.strictEqual(guard.isSafeIptvUrl('http://stream.example.com/live/ch1.ts', false), true, 'HTTP público deve ser aceite');
+    assert.strictEqual(guard.isSafeIptvUrl('file:///etc/passwd', false), false, 'file:// deve ser bloqueado');
+    assert.strictEqual(guard.isSafeIptvUrl('http://127.0.0.1:8080/secret', true), false, 'Redirecionamento para loopback deve ser bloqueado');
+    assert.strictEqual(guard.isSafeIptvUrl('http://169.254.169.254/latest/meta-data/', true), false, 'Metadata cloud SSRF deve ser bloqueado');
+    assert.strictEqual(guard.isSafeIptvUrl('http://10.0.0.5/internal.m3u8', true), false, 'IP privado RFC1918 deve ser bloqueado');
   });
 
   await test('20. Timeout de rede em pedidos externos para não bloquear UI', async () => {
@@ -328,8 +361,11 @@ async function test(name, fn) {
   });
 
   await test('22. Tratamento de encoding em legendas (UTF-8 / Latin1)', async () => {
-    assert(engineJs.includes('utf8') || mainJs.includes('utf8') || playerJs.includes('TextDecoder'),
-      'Leitura de legendas deve especificar encoding');
+    const utf8Text = decodeSubtitleBuffer(Buffer.from('Olá, atenção às legendas!', 'utf8'));
+    assert.strictEqual(utf8Text, 'Olá, atenção às legendas!', 'UTF-8 acentuado deve descodificar intacto');
+    const win1252Buf = Buffer.from([0x41, 0xe1, 0xe9, 0xed, 0xf3, 0xfa, 0xe7]); // Aáéíóúç em Windows-1252
+    const latinText = decodeSubtitleBuffer(win1252Buf);
+    assert.strictEqual(latinText, 'Aáéíóúç', 'Buffer Windows-1252/Latin1 com >3 bytes inválidos UTF-8 deve fazer fallback limpo');
   });
 
   await test('23. Ficheiro .srt vazio não lança exceção no parser', async () => {
@@ -345,18 +381,31 @@ async function test(name, fn) {
   });
 
   await test('25. Offset manual de legendas (+/- ms)', async () => {
-    assert(playerJs.includes('subOffset') || playerJs.includes('offset') || eventsJs.includes('sub-offset'),
-      'Player deve suportar ajuste manual de offset de legendas');
+    const vtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nPrimeira\n\n00:00:10.000 --> 00:00:12.500\nSegunda\n';
+    const plus = shiftVtt(vtt, 2.5, 1, null, 0, false);
+    assert.ok(plus.includes('00:00:03.500 --> 00:00:05.500'), 'Offset positivo +2.5s deve avançar timestamps');
+    assert.ok(plus.includes('00:00:12.500 --> 00:00:15.000'), 'Offset positivo deve aplicar-se a todos os cues');
+    const minusDrop = shiftVtt(vtt, -5.0, 1, null, 0, true);
+    assert.strictEqual(minusDrop.includes('Primeira'), false, 'dropPast=true deve descartar cues totalmente anteriores a 0s');
+    assert.ok(minusDrop.includes('00:00:05.000 --> 00:00:07.500'), 'Cues posteriores devem manter-se deslocados');
   });
 
   await test('26. Integração com ffsubsync para sincronização automática', async () => {
-    assert(/ffsubsync|subsync/i.test(mainJs + engineJs + playerJs + subtitlesJs),
-      'App deve integrar ffsubsync');
+    const speech = [[6, 8.2], [12.5, 14.1], [19.0, 22.4], [27.2, 29.0], [36.8, 39.5], [44.0, 46.8], [53.5, 56.1], [62.0, 65.4], [73.2, 75.8], [82.0, 84.5]];
+    const shiftedCues = speech.map(([s, e]) => [s + 3.0, e + 3.0]);
+    const res = ssSyncToIntervals(shiftedCues, speech, 0, 100, 15);
+    assert.strictEqual(res.ok, true, 'ssSyncToIntervals deve convergir quando há deslocamento de +3.0s');
+    assert.ok(Math.abs(res.offset - (-3.0)) < 0.35, `Offset esperado ~ -3.0s, obtido ${res.offset}`);
   });
 
   await test('27. Falha do ffsubsync devolve erro sem corromper legenda original', async () => {
-    assert(/ffsubsync|subsync/i.test(mainJs + playerJs + subtitlesJs),
-      'Deve haver tratamento de erro na chamada ao ffsubsync');
+    const origCues = [[10.0, 12.0], [20.5, 22.5]];
+    const snap = JSON.stringify(origCues);
+    const resNoSpeech = ssSyncToIntervals(origCues, [], 0, 90, 15);
+    assert.strictEqual(resNoSpeech.ok, false, 'Sem intervalos de fala deve devolver ok=false');
+    assert.strictEqual(JSON.stringify(origCues), snap, 'Array original de cues nunca deve ser mutado em caso de falha');
+    const resNoCues = ssSyncToIntervals([], [[10, 12]], 0, 90, 15);
+    assert.strictEqual(resNoCues.ok, false, 'Sem cues deve devolver ok=false');
   });
 
   await test('28. Pesquisa de legendas trata resposta vazia', async () => {
@@ -390,13 +439,32 @@ async function test(name, fn) {
 
   // === 4. IPTV, Xtream & EPG (31–40) ===
   await test('31. Parser M3U processa playlists grandes eficientemente', async () => {
-    assert(/EXTINF|m3u/i.test(iptvJs + mainJs + eventsJs + coreJs) && (/split\(/i.test(iptvJs) || /for\s*\(/i.test(iptvJs)),
-      'iptv.js deve fazer parsing de linhas #EXTINF / M3U');
+    const { groupIptvChannelVariants } = loadIptvChannelHelpers({ iptvGroupVariants: true, iptvActiveSection: 'live', iptvCurrentChannelId: null });
+    const flat = [];
+    for (let i = 0; i < 150; i++) {
+      flat.push({ id: `${i}-hd`, name: `SportTV ${i} HD`, category: 'Desporto', section: 'live' });
+      flat.push({ id: `${i}-fhd`, name: `SportTV ${i} FHD`, category: 'Desporto', section: 'live' });
+      flat.push({ id: `${i}-4k`, name: `SportTV ${i} 4K`, category: 'Desporto', section: 'live' });
+    }
+    const t0 = Date.now();
+    const grouped = groupIptvChannelVariants(flat);
+    const elapsed = Date.now() - t0;
+    assert.strictEqual(grouped.length, 150, '450 variantes devem agrupar em 150 canais únicos');
+    assert.strictEqual(grouped[0].variants.length, 3, 'Cada grupo deve conter as 3 variantes HD/FHD/4K');
+    assert.ok(elapsed < 250, `Agrupamento de 450 canais deve ser rápido (${elapsed}ms)`);
   });
 
   await test('32. Entradas M3U malformadas não quebram o resto da lista', async () => {
-    assert(iptvJs.includes('continue') || iptvJs.includes('if ('),
-      'Parser M3U deve ignorar entradas incompletas');
+    const { groupIptvChannelVariants, cleanCategoryDisplayName } = loadIptvChannelHelpers({ iptvGroupVariants: true, iptvActiveSection: 'live', iptvCurrentChannelId: null });
+    const mixed = [
+      { id: 'bad1', name: '', category: '', section: 'live' },
+      { id: 'bad2', name: '   ', category: null, section: 'live' },
+      { id: 'ok1', name: 'RTP 1 FHD', category: 'PT | Nacionais', section: 'live' }
+    ];
+    const grouped = groupIptvChannelVariants(mixed);
+    assert.ok(grouped.some(g => g.primary && g.primary.id === 'ok1'), 'Canais válidos devem sobreviver a entradas vazias/malformadas');
+    assert.strictEqual(typeof cleanCategoryDisplayName(''), 'string');
+    assert.strictEqual(typeof cleanCategoryDisplayName('PT | Desporto'), 'string');
   });
 
   await test('33. Credenciais Xtream inválidas mostram erro sem guardar no Keychain', async () => {

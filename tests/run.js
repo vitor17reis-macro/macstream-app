@@ -7148,6 +7148,216 @@ return loadIptvStreamOnVideo;`
     assert.ok(Math.abs(detectedCut - cutAt) <= 15, `Ponto de corte refinado (${detectedCut}s) deve estar a <=15s do corte real (${cutAt}s)`);
   });
 
+  // === GRUPO 25: v6.8 — Season Pack Throttle, Resume Resilience, Loopback Seek QA & Subtitle Batteries (Testes 191–195) ===
+  console.log('\n=== GRUPO 25: v6.8 — Season Pack Throttle, Resume Resilience, Loopback Seek QA & Subtitle Batteries (Testes 191–195) ===');
+
+  await test('[191] preloadTorrent em Season Pack partilhado (primaryHash===h) NÃO estrangula o torrent ativo; torrent separado leva 1.5MB/s ou thermal throttle', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const hPack = '7'.repeat(40);
+    const hOther = '8'.repeat(40);
+
+    const runCase = async ({ samePack, primaryProgress, nativeActive, batteryOn }) => {
+      const throttleCalls = [];
+      const ep1 = { name: 'Show.S01E01.mkv', length: 500e6, progress: primaryProgress, _startPiece: 0, _endPiece: 4, select() {} };
+      const ep2 = { name: 'Show.S01E02.mkv', length: 500e6, progress: 0, _startPiece: 5, _endPiece: 9, select() {} };
+      const primTorrent = {
+        infoHash: hPack, ready: true, progress: primaryProgress, pieces: new Array(10),
+        _selections: [], _critical: new Array(10).fill(false),
+        files: [ep1, ep2], _selectedFileIdx: 0,
+        throttleDownload(bps) { throttleCalls.push(bps); },
+        select() {}, deselect() {}, once() {}, removeListener() {}
+      };
+      const fakeClient = {
+        torrents: [primTorrent],
+        add() {
+          const t = {
+            infoHash: hOther, ready: true, progress: 0, pieces: new Array(10),
+            _selections: [], _critical: new Array(10).fill(false),
+            files: [ep2],
+            throttleDownload(bps) { throttleCalls.push(bps); },
+            select() {}, deselect() {}, once() {}, removeListener() {}
+          };
+          this.torrents.push(t);
+          return t;
+        }
+      };
+      const lc = createTorrentLifecycle({
+        fs, path, ffmpegPath: null, videoHashCache: new Map(), MAX_CACHED_EPISODES: 5, MAX_VIDEO_FILE_BYTES: 35e9,
+        activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+        computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+        extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+        hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+        buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+        getClient: () => fakeClient, getExistingClient: () => fakeClient,
+        findExistingTorrent: (c, m) => c.torrents.find(t => String(m).includes(t.infoHash)) || null,
+        kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: () => {},
+        cacheManifest: { primaryHash: hPack, items: {} }, makeCacheKey: (h, i) => `${h}:${i}`,
+        getCacheEntry: () => null, saveCacheManifest: () => {}, isDiskFileTrulyComplete: () => false,
+        pickFile: (t, idx) => t.files[idx] || t.files[0], prioritizeFilePieces: () => {}, registerCacheWatchers: () => {},
+        enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [], triggerAutoRemuxIfNeeded: () => {},
+        hasActiveNativeStream: () => nativeActive, getBatteryMode: () => batteryOn
+      });
+      const targetHash = samePack ? hPack : hOther;
+      await lc.preloadTorrent(`magnet:?xt=urn:btih:${targetHash}`, samePack ? 1 : 0, 1, 2, { imdbId: 'tt9' });
+      return throttleCalls;
+    };
+
+    // 1. Season Pack partilhado com primário incompleto: NÃO chama throttleDownload(1500*1024), liberta (-1)
+    const packIncomplete = await runCase({ samePack: true, primaryProgress: 0.4, nativeActive: true, batteryOn: true });
+    assert.strictEqual(packIncomplete.includes(1500 * 1024), false, 'Season Pack partilhado nunca deve levar throttle 1.5MB/s enquanto primário está incompleto');
+    assert.strictEqual(packIncomplete.length, 0, 'Season Pack partilhado com primário incompleto não deve alterar throttleDownload do torrent ativo');
+
+    // 2. Torrent separado com primário incompleto: aplica 1.5MB/s
+    const sepIncomplete = await runCase({ samePack: false, primaryProgress: 0.4, nativeActive: true, batteryOn: false });
+    assert.ok(sepIncomplete.includes(1500 * 1024), 'Torrent separado com primário incompleto deve levar throttle 1.5MB/s');
+
+    // 3. Primário completo (>=99%) + MP4 nativo ativo: aplica thermal throttle (2MB/s bateria, 4.5MB/s AC)
+    const thermalBat = await runCase({ samePack: true, primaryProgress: 1.0, nativeActive: true, batteryOn: true });
+    assert.ok(thermalBat.includes(2000 * 1024), 'Com primário completo e bateria ativa deve aplicar thermal throttle 2MB/s');
+    const thermalAc = await runCase({ samePack: true, primaryProgress: 1.0, nativeActive: true, batteryOn: false });
+    assert.ok(thermalAc.includes(4500 * 1024), 'Com primário completo em AC deve aplicar thermal throttle 4.5MB/s');
+  });
+
+  await test('[192] engine.onResume() com erro num torrent regista console.warn sem abortar e continua a retomar os restantes torrents', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t192-'));
+    const port = 19192 + Math.floor(Math.random() * 400);
+    const eng = startEngine({ port, cacheDir: tmpDir, token: 't192tok1234567890', ffmpegPath: '/usr/bin/true' });
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (...args) => warns.push(args.map(String).join(' '));
+    try {
+      let resumedOk = 0;
+      const badTorrent = {
+        infoHash: 'a'.repeat(40),
+        destroyed: false, paused: false, _msPaused: false, progress: 0.3,
+        wires: [],
+        discovery: { dht: { announce() { throw new Error('Simulated wire error'); } } }
+      };
+      const goodTorrent = {
+        infoHash: 'b'.repeat(40),
+        destroyed: false, paused: false, _msPaused: false, progress: 0.3,
+        wires: [{ interested() { resumedOk++; } }],
+        _update() { resumedOk++; }
+      };
+      eng._testHooks.setTestClient({ torrents: [badTorrent, goodTorrent], destroy() {} });
+      const res = eng.onResume();
+      assert.strictEqual(res.resumed, 2, 'onResume deve continuar o loop e processar todos os torrents elegíveis');
+      assert.ok(resumedOk >= 2, `Torrent saudável seguinte deve ser retomado normalmente (resumedOk=${resumedOk})`);
+      assert.ok(warns.some(w => w.includes('onResume') && w.includes('Simulated wire error')), 'Erro no torrent deve ser registado com console.warn contextual');
+    } finally {
+      console.warn = origWarn;
+      eng.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[193] scripts/qa-real.js --loopback-seed termina com exit 0, mede TTFB/seek 50%/tail-probe/MB/s e não deixa ficheiros temporários', async () => {
+    const { execFileSync } = require('child_process');
+    const beforeFiles = new Set(fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('macstream-qa-loopback-')));
+    const out = execFileSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js'), '--loopback-seed'], {
+      encoding: 'utf8',
+      timeout: 20000
+    });
+    assert.ok(/Loopback TTFB/i.test(out), 'Saída --loopback-seed deve reportar Loopback TTFB');
+    assert.ok(/Seek 50%/i.test(out), 'Saída --loopback-seed deve reportar Seek 50%');
+    assert.ok(/Tail-Probe/i.test(out), 'Saída --loopback-seed deve reportar Tail-Probe');
+    assert.ok(/0 fugas/i.test(out), 'Saída --loopback-seed deve confirmar 0 fugas');
+    assert.ok(/MB\/s/i.test(out), 'Saída --loopback-seed deve reportar débito em MB/s');
+    const afterFiles = fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('macstream-qa-loopback-') && !beforeFiles.has(f));
+    assert.strictEqual(afterFiles.length, 0, `Não devem restar ficheiros temporários loopback em os.tmpdir(): ${afterFiles.join(', ')}`);
+  });
+
+  await test('[194] ssScoreSubtitle: anti-hash-poisoning (Extended/Superfan), penalização de duração (>1.05/<0.55) e preferência de release group (-NTb/-FLUX)', async () => {
+    const vm = require('vm');
+    const syncSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles-sync.js'), 'utf8');
+    const ctx = {};
+    vm.createContext(ctx);
+    vm.runInContext(syncSrc, ctx);
+
+    const mkCues = (endSec, n = 45) => Array.from({ length: n }, (_, i) => {
+      const s = 10 + (i / (n - 1)) * (endSec - 15);
+      return [s, s + 2];
+    });
+    const refVideo = 'The.Office.US.S06E07.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv';
+    const videoDur = 1320; // 22 min
+
+    // 1. Anti-hash-poisoning: legenda Extended/Superfan com fromHashMatch=true perde para release normal correspondente
+    const poisoned = ctx.ssScoreSubtitle(
+      'Dialogue line', 'The.Office.US.S06E07.Superfan.Extended.1080p.PCOK.WEB-DL.srt',
+      refVideo, false, 6, 7, 'The Lover', [], mkCues(1900), videoDur, true, 0
+    );
+    const cleanNtb = ctx.ssScoreSubtitle(
+      'Dialogue line', 'The.Office.US.S06E07.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.srt',
+      refVideo, true, 6, 7, 'The Lover', [], mkCues(1290), videoDur, false, 1
+    );
+    assert.strictEqual(poisoned.hashTrusted, false, 'Hash match em corte Superfan/Extended com duração incompatível deve ter hashTrusted=false');
+    assert.ok(cleanNtb.totalScore > poisoned.totalScore, `Release -NTb limpa (${cleanNtb.totalScore}) deve vencer Superfan envenenada (${poisoned.totalScore})`);
+
+    // 2. Penalização de duração ratio > 1.05 e < 0.55
+    const tooShort = ctx.ssScoreSubtitle(
+      'Dialogue line', 'The.Office.US.S06E07.1080p.WEB-DL.srt',
+      refVideo, false, 6, 7, 'The Lover', [], mkCues(600), videoDur, false, 0
+    );
+    const goodDur = ctx.ssScoreSubtitle(
+      'Dialogue line', 'The.Office.US.S06E07.1080p.WEB-DL.srt',
+      refVideo, false, 6, 7, 'The Lover', [], mkCues(1280), videoDur, false, 0
+    );
+    assert.ok(goodDur.totalScore - tooShort.totalScore >= 150, `Duração boa (${goodDur.totalScore}) deve superar duração truncada <0.55 (${tooShort.totalScore}) por >=150 pts`);
+
+    // 3. Preferência de release group (-NTb vs genérica, -FLUX vs genérica)
+    const fluxVideo = 'Severance.S02E01.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUX.mkv';
+    const fluxSub = ctx.ssScoreSubtitle(
+      'Dialogue line', 'Severance.S02E01.1080p.ATVP.WEB-DL-FLUX.srt',
+      fluxVideo, false, 2, 1, 'Hello Ms Cobel', [], mkCues(2900), 3000, false, 0
+    );
+    const otherSub = ctx.ssScoreSubtitle(
+      'Dialogue line', 'Severance.S02E01.1080p.ATVP.WEB-DL-RANDOM.srt',
+      fluxVideo, false, 2, 1, 'Hello Ms Cobel', [], mkCues(2900), 3000, false, 0
+    );
+    assert.ok(fluxSub.totalScore >= otherSub.totalScore + 40, `Release group -FLUX (${fluxSub.totalScore}) deve ganhar bónus de +40 sobre -RANDOM (${otherSub.totalScore})`);
+  });
+
+  await test('[195] ssAlignPiecewise: deteção automática de drift PAL/NTSC (25/23.976 fps) e cenário combinado com cold open/recap (+45s)', async () => {
+    const vm = require('vm');
+    const syncSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles-sync.js'), 'utf8');
+    const ctx = {};
+    vm.createContext(ctx);
+    vm.runInContext(syncSrc, ctx);
+
+    const buildRef = (endT, seedInit) => {
+      const arr = [];
+      let t = 15, seed = seedInit;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      while (t < endT) {
+        const dur = 1.2 + rnd() * 2.1;
+        arr.push([+t.toFixed(2), +(t + dur).toFixed(2)]);
+        t += dur + 1.2 + rnd() * 4.2;
+      }
+      return arr;
+    };
+
+    // 1. Drift puro PAL/NTSC (scale = 25 / 23.976 ≈ 1.04271)
+    const palScale = 25 / 23.976;
+    const refPal = buildRef(900, 4242);
+    const cuesPal = refPal.map(([s, e]) => [+(s / palScale).toFixed(2), +(e / palScale).toFixed(2)]);
+    const resPal = ctx.ssAlignPiecewise(cuesPal, refPal, 920, { maxOffset: 45 });
+    assert.strictEqual(resPal.ok, true, 'ssAlignPiecewise deve convergir em drift PAL/NTSC');
+    assert.ok(resPal.mode === 'drift' || resPal.mode === 'piecewise', `Modo esperado drift ou piecewise, obtido ${resPal.mode}`);
+    if (resPal.mode === 'drift') {
+      assert.ok(Math.abs(resPal.scale - palScale) < 0.015, `Escala PAL/NTSC esperada ~${palScale.toFixed(4)}, obtida ${resPal.scale}`);
+    }
+
+    // 2. Cenário combinado com cold open / recap (+45s no início + corte intermédio)
+    const refRecap = buildRef(720, 7777);
+    const cuesRecap = refRecap.map(([s, e]) => {
+      const shift = s < 180 ? 45.0 : 52.0; // +45s recap inicial +7s corte comercial em t=180s
+      return [+(s - shift).toFixed(2), +(e - shift).toFixed(2)];
+    }).filter(([s]) => s >= 0);
+    const resRecap = ctx.ssAlignPiecewise(cuesRecap, refRecap, 740, { maxOffset: 60 });
+    assert.strictEqual(resRecap.ok, true, 'ssAlignPiecewise deve convergir com recap +45s e corte intermédio');
+    assert.ok(resRecap.mode === 'piecewise' || resRecap.mode === 'drift', `Modo esperado piecewise ou drift, obtido ${resRecap.mode}`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

@@ -295,7 +295,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
   function releaseDownloadThrottle(t) {
     if (!t) return;
     t._msPaused = false;
-    try { if (typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) {}
+    try { if (typeof t.throttleDownload === 'function') t.throttleDownload(-1); } catch (e) { console.warn('[preload] releaseDownloadThrottle falhou:', e && e.message ? e.message : e); }
   }
 
   function getPrimaryFileProgress(prim) {
@@ -327,7 +327,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     }
     const preloadEntry = getCacheEntry(pHash);
     if (preloadEntry && preloadEntry.completed && !preloadEntry.remuxReady && preloadEntry.localPath) {
-      try { triggerAutoRemuxIfNeeded(pHash, preloadEntry.fileIdx || 0, preloadEntry.localPath, preloadEntry.name); } catch (_) {}
+      try { triggerAutoRemuxIfNeeded(pHash, preloadEntry.fileIdx || 0, preloadEntry.localPath, preloadEntry.name); } catch (e) { console.warn('[preload] triggerAutoRemuxIfNeeded falhou:', e && e.message ? e.message : e); }
     }
     const activeClient = typeof getExistingClient === 'function' ? getExistingClient() : null;
     if (!activeClient || !Array.isArray(activeClient.torrents)) return false;
@@ -423,22 +423,25 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         if (Array.isArray(torrent._selections)) torrent._selections.length = 0;
         if (Array.isArray(torrent._critical)) torrent._critical.fill(false);
       }
+      const isSamePrimaryPack = Boolean(cacheManifest.primaryHash && cacheManifest.primaryHash === h);
       const nativeActive = Boolean(hasActiveNativeStream());
       const onBattery = Boolean(getBatteryMode());
       const prim = cacheManifest.primaryHash
         ? c.torrents.find(t => t.infoHash && t.infoHash.toLowerCase() === cacheManifest.primaryHash)
         : null;
       const primaryIncomplete = Boolean(prim && getPrimaryFileProgress(prim) < 0.99);
-      if (primaryIncomplete && typeof torrent.throttleDownload === 'function') {
-        try { torrent.throttleDownload(1500 * 1024); } catch (_) {}
+      if (primaryIncomplete && !isSamePrimaryPack && typeof torrent.throttleDownload === 'function') {
+        try { torrent.throttleDownload(1500 * 1024); } catch (e) { console.warn('[preload] throttle 1.5MB/s falhou:', e && e.message ? e.message : e); }
+      } else if (primaryIncomplete && isSamePrimaryPack) {
+        // Mesmo Season Pack que o primário (<99%): não estrangula a velocidade do episódio atual
       } else if (!primaryIncomplete && nativeActive && typeof torrent.throttleDownload === 'function') {
-        try { torrent.throttleDownload(onBattery ? 2000 * 1024 : 4500 * 1024); } catch (_) {}
+        try { torrent.throttleDownload(onBattery ? 2000 * 1024 : 4500 * 1024); } catch (e) { console.warn('[preload] throttle térmico falhou:', e && e.message ? e.message : e); }
       } else {
         releaseDownloadThrottle(torrent);
       }
       if (alreadyActive && cacheManifest.primaryHash === h && getPrimaryFileProgress(torrent) < 0.99) {
         if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
-          try { torrent.select(file._startPiece, file._endPiece, 0, false); } catch (e) {}
+          try { torrent.select(file._startPiece, file._endPiece, 0, false); } catch (e) { console.warn('[preload] select de peças falhou:', e && e.message ? e.message : e); }
         } else if (typeof file.select === 'function') {
           try { file.select(0); } catch (e) {}
         }

@@ -25,7 +25,7 @@ if (process.parentPort) {
     } else if (d && d.battery !== undefined) {
       engine.setBattery(Boolean(d.battery));
     } else if (d && d.type === 'power-resume') {
-      try { if (typeof engine.onResume === 'function') engine.onResume(); } catch (x) {}
+      try { if (typeof engine.onResume === 'function') engine.onResume(); } catch (x) { console.warn('[engine-process] erro em onResume:', x && x.message ? x.message : x); }
     }
   });
 }

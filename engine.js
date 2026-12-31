@@ -1193,12 +1193,12 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       for (const t of client.torrents) {
         if (!t || t.destroyed || t.paused || t._msPaused || (Number(t.progress) || 0) >= 0.999) continue;
         t._msStallSince = 0;
-        try { kickTorrentWires(t); } catch (_) {}
+        try { kickTorrentWires(t); } catch (e) { console.warn('[engine] erro em onResume/kickTorrentWires:', e && e.message ? e.message : e); }
         try {
           if (t.discovery && t.discovery.dht && typeof t.discovery.dht.announce === 'function' && t.infoHash) {
             t.discovery.dht.announce(t.infoHash);
           }
-        } catch (_) {}
+        } catch (e) { console.warn('[engine] erro em onResume/dht.announce:', e && e.message ? e.message : e); }
         resumed++;
       }
       return { resumed };

@@ -550,12 +550,12 @@ app.whenReady().then(() => {
       powerMonitor.on('on-battery', () => sendBatteryState(true));
       powerMonitor.on('on-ac', () => sendBatteryState(false));
       powerMonitor.on('suspend', () => {
-        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-suspend' }); } catch (e) {}
-        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'suspend' }); } catch (e) {}
+        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-suspend' }); } catch (e) { console.warn('[powerMonitor] falha ao notificar motor (suspend):', e && e.message ? e.message : e); }
+        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'suspend' }); } catch (e) { console.warn('[powerMonitor] falha ao notificar janela (suspend):', e && e.message ? e.message : e); }
       });
       powerMonitor.on('resume', () => {
-        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-resume' }); } catch (e) {}
-        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'resume' }); } catch (e) {}
+        try { if (engine && typeof engine.postMessage === 'function') engine.postMessage({ type: 'power-resume' }); } catch (e) { console.warn('[powerMonitor] falha ao notificar motor (resume):', e && e.message ? e.message : e); }
+        try { if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) mainWindow.webContents.send('power-state', { event: 'resume' }); } catch (e) { console.warn('[powerMonitor] falha ao notificar janela (resume):', e && e.message ? e.message : e); }
       });
     }
   } catch (e) { console.warn('[powerMonitor] erro ao registar listeners:', e && e.message ? e.message : e); }

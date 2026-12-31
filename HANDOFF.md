@@ -1,3 +1,16 @@
+## MacStream v6.8 — Correção Season Pack Throttle, Observabilidade `catch{}`, IPTV Resume, Loopback Seek QA & Testes Comportamentais
+- **Fase 1 — Correção de Throttle em Season Packs Partilhados (`engine/torrent-lifecycle.js`):**
+  - Adicionado `isSamePrimaryPack = Boolean(cacheManifest.primaryHash && cacheManifest.primaryHash === h)` em `preloadTorrent`: o throttle de `1.5 MB/s` só é aplicado quando `primaryIncomplete && !isSamePrimaryPack` (nunca estrangula o torrent partilhado do episódio atual); mantém o throttle térmico (`2 MB/s` bateria / `4.5 MB/s` AC) quando `!primaryIncomplete && nativeActive`.
+- **Fase 2 — Observabilidade de `catch {}` & Recuperação IPTV em `resume` (`main.js`, `engine-process.js`, `engine.js`, `engine/torrent-lifecycle.js`, `renderer/js/events-init.js`):**
+  - Substituídos os `catch {}` silenciosos introduzidos na v6.7 e no lifecycle de preload por `console.warn` contextuais, reduzindo o total global para `307` (`<= 309`).
+  - Em `events-init.js` (`onPowerState('resume')`), adicionada revalidação única não-recursiva de canal IPTV parado após `wake` (`state.appMode === 'iptv'`, `!offlineNow && !document.hidden`, `paused === false && readyState < 3` → `playIptvChannelById(..., { isFailover: true })`).
+- **Fase 3 — Benchmark Determinístico `--loopback-seed` (`scripts/qa-real.js`):**
+  - Adicionado modo `node scripts/qa-real.js --loopback-seed` (`runLoopbackSeekBenchmark`) com ficheiro temporário de `4 MB` em `os.tmpdir()` servido via HTTP Range 206 local (`127.0.0.1:0`), medindo TTFB (`64 KB`), seek a `50%`, tail-probe (`512 KB`), débito sustentado (`MB/s`) e remoção limpa em `finally` (`0 fugas`).
+- **Fase 4 — Modernização Comportamental de `tests/suite50.js`:**
+  - Convertidos **8** testes estáticos legados (`S13`, `S19`, `S22`, `S25`, `S26`, `S27`, `S31`, `S32`) em testes comportamentais reais (`createKeyframeProber`, `createSsrfGuard`, `decodeSubtitleBuffer`, `shiftVtt`, `ssSyncToIntervals`, `groupIptvChannelVariants`), reduzindo `fs.readFileSync` de `16 → 8` (`<= 10`) mantendo `50/50 ok`.
+- **Fase 5 — Testes Comportamentais `[191]`–`[195]` & Validação (`tests/run.js`):**
+  - `tests/run.js`: **`195/195`** (`0` falhas), `tests/suite50.js`: **`50/50`**, `tests/extra.js`: **`58/58`**, `qa-real.js --loopback-seed`: **`5 PASS | 0 FAIL`** (`0 fugas`), invariantes intactos (`0 !important`, `0 blur`, `0 animate-ping/pulse`, `0` Tailwind hardcoded em JS/HTML, `307` silent `catch {}`).
+
 ## MacStream v6.7 — Proteção MP4 0ms vs Remux, `sleep`/`wake` macOS, Throttle Térmico de Preload, `metaTimeoutMs` & Tail-Probe em Seek
 - **Fase 1 — Proteção da Reprodução MP4 0ms contra Remux/Re-tag Paralelo e Overwrite (`engine/remux-helpers.js`, `engine.js`):**
   - `createRemuxManager` passa a receber `hasActiveNativeStream` (`activeStreamRefs.size > 0`) e `isKeyActiveInStream`.
