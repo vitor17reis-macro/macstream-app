@@ -96,6 +96,8 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
   }
 
   const silenceCache = {};
+  const goodWindowStartCache = {};
+  const GOOD_WINDOW_CACHE_MAX = 60;
   function serveSilencedetect(req, res, hash, idx, startSec, durSec, audioN = 0) {
     if (!ffmpegPath) return json(res, 501, { ok: false, error: 'ffmpeg não disponível.' });
     const dur = Math.min(240, Math.max(20, durSec || 75));
@@ -165,9 +167,12 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         }
       });
 
+      const wKey = `${hash.toLowerCase()}:${idx}:${aIdx}`;
+      const hintStart = startSec <= 120 ? getBoundedRecord(goodWindowStartCache, wKey) : undefined;
+      const hasHintStart = typeof hintStart === 'number' && hintStart > startSec && (!(cached && cached.duration > 0) || (hintStart + Math.min(20, dur) < cached.duration));
       const altStart = startSec + 150;
       const canTryAltWindow = !(cached && cached.duration > 0) || (altStart + Math.min(20, dur) < cached.duration);
-      const plan = isSurround
+      const basePlan = isSurround
         ? [
             { winStart: startSec, useCenterChannel: true, thresholdDb: -30, isAlt: false },
             { winStart: startSec, useCenterChannel: false, thresholdDb: -25, isAlt: false },
@@ -180,6 +185,9 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
             { winStart: startSec, useCenterChannel: false, thresholdDb: -30, isAlt: false },
             ...(canTryAltWindow ? [{ winStart: altStart, useCenterChannel: false, thresholdDb: -30, isAlt: true }] : [])
           ];
+      const plan = hasHintStart
+        ? [{ winStart: hintStart, useCenterChannel: isSurround, thresholdDb: -30, isAlt: false }, ...basePlan]
+        : basePlan;
 
       let bestIntervals = [];
       let bestThresholdDb = -30;
@@ -204,6 +212,9 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
 
       if (bestIntervals.length >= 3) {
         setBoundedRecord(silenceCache, sKey, { intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, usedStart: bestStartSec }, AUDIO_CACHE_MAX);
+        if (bestStartSec > startSec) {
+          setBoundedRecord(goodWindowStartCache, wKey, bestStartSec, GOOD_WINDOW_CACHE_MAX);
+        }
       }
       if (!res.destroyed && !res.headersSent) {
         json(res, 200, { ok: bestIntervals.length >= 2, start: startSec, usedStart: bestStartSec, dur, intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, attempts });
@@ -347,7 +358,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       try { if (activeFf) activeFf.kill('SIGKILL'); } catch (e) {}
     });
   }
-  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache };
+  return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache, goodWindowStartCache };
 }
 
 module.exports = { createAudioProbeHelpers, buildSilenceFilterChain };

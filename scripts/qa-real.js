@@ -618,7 +618,9 @@ async function runLoopbackSeekBenchmark(results, push) {
         'Content-Range': `bytes ${start}-${end}/${sizeBytes}`,
         'Content-Length': String(end - start + 1)
       });
-      fs.createReadStream(tmpFile, { start, end }).pipe(res);
+      const rs = fs.createReadStream(tmpFile, { start, end });
+      rs.on('error', () => { if (!res.destroyed) res.destroy(); });
+      rs.pipe(res);
       return;
     }
     res.writeHead(200, {
@@ -626,21 +628,26 @@ async function runLoopbackSeekBenchmark(results, push) {
       'Accept-Ranges': 'bytes',
       'Content-Length': String(sizeBytes)
     });
-    fs.createReadStream(tmpFile).pipe(res);
+    const rsFull = fs.createReadStream(tmpFile);
+    rsFull.on('error', () => { if (!res.destroyed) res.destroy(); });
+    rsFull.pipe(res);
   });
 
   const rangeFetch = (url, range) => new Promise((resolve) => {
     const t0 = Date.now();
     let ttfbMs = null;
+    let settled = false;
+    const done = (val) => { if (settled) return; settled = true; resolve(val); };
     const req = http.get(url, { headers: range ? { Range: range } : {} }, (res) => {
       const chunks = [];
       res.on('data', (c) => { if (ttfbMs === null) ttfbMs = Date.now() - t0; chunks.push(c); });
       res.on('end', () => {
         const buf = Buffer.concat(chunks);
-        resolve({ status: res.statusCode, bytes: buf.length, ttfbMs: ttfbMs ?? (Date.now() - t0), totalMs: Math.max(1, Date.now() - t0), buf });
+        done({ status: res.statusCode, bytes: buf.length, ttfbMs: ttfbMs ?? (Date.now() - t0), totalMs: Math.max(1, Date.now() - t0), buf });
       });
+      res.on('error', (e) => done({ status: res.statusCode || 0, bytes: 0, ttfbMs: ttfbMs ?? (Date.now() - t0), totalMs: Math.max(1, Date.now() - t0), error: e.message }));
     });
-    req.on('error', (e) => resolve({ status: 0, bytes: 0, ttfbMs: Date.now() - t0, totalMs: Date.now() - t0, error: e.message }));
+    req.on('error', (e) => done({ status: 0, bytes: 0, ttfbMs: Date.now() - t0, totalMs: Math.max(1, Date.now() - t0), error: e.message }));
   });
 
   try {
@@ -651,12 +658,18 @@ async function runLoopbackSeekBenchmark(results, push) {
     const port = server.address().port;
     const url = `http://127.0.0.1:${port}/loopback.bin`;
 
-    // 1. TTFB inicial (bytes=0-65535)
-    const head = await rangeFetch(url, 'bytes=0-65535');
-    if (head.status === 206 && head.bytes === 65536 && head.buf[1] === 0x5a) {
-      push('PASS', 'Loopback TTFB', `${head.ttfbMs} ms (65536 B, HTTP 206)`);
+    // 1. TTFB Cold + Warm (bytes=0-65535)
+    const headCold = await rangeFetch(url, 'bytes=0-65535');
+    if (headCold.status === 206 && headCold.bytes === 65536 && headCold.buf[1] === 0x5a) {
+      push('PASS', 'Loopback TTFB (Cold)', `${headCold.ttfbMs} ms (65536 B, HTTP 206)`);
     } else {
-      push('FAIL', 'Loopback TTFB', `HTTP ${head.status} (${head.bytes} B)`);
+      push('FAIL', 'Loopback TTFB (Cold)', `HTTP ${headCold.status} (${headCold.bytes} B)`);
+    }
+    const headWarm = await rangeFetch(url, 'bytes=0-65535');
+    if (headWarm.status === 206 && headWarm.bytes === 65536 && headWarm.buf[1] === 0x5a) {
+      push('PASS', 'Loopback TTFB (Warm)', `${headWarm.ttfbMs} ms (65536 B, HTTP 206)`);
+    } else {
+      push('FAIL', 'Loopback TTFB (Warm)', `HTTP ${headWarm.status} (${headWarm.bytes} B)`);
     }
 
     // 2. Seek médio (50%)

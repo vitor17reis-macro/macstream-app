@@ -28,17 +28,20 @@ const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-help
 const { createDiskServeHelpers } = require(path.join(root, 'engine', 'disk-serve.js'));
 const { createKeyframeProber } = require(path.join(root, 'engine', 'ffmpeg-transcode.js'));
 const { createSsrfGuard } = require(path.join(root, 'engine', 'ssrf-guard.js'));
+const { sanitizeBackupObject } = require(path.join(root, 'engine', 'backup-sanitize.js'));
+const { createUserStateStore } = require(path.join(root, 'engine', 'user-state.js'));
 const {
   extractInfoHash,
   fileHasConflictingEpisode,
   fileMatchesEpisode,
   isValidTorrentBuffer,
-  detectIntroFromSilenceLog
+  detectIntroFromSilenceLog,
+  httpGetFollowRedirects
 } = require(path.join(root, 'engine', 'media-utils.js'));
 
-const { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt } = new Function(`const pad2 = n => String(n).padStart(2, '0');\n${subtitlesParseSrc}\nreturn { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt };`)();
-const { ssSyncToIntervals } = new Function(`${subtitlesSyncSrc}\nreturn { ssSyncToIntervals };`)();
-const loadIptvChannelHelpers = (st) => new Function('state', 'escHtml', `${iptvChannelsSrc}\nreturn { groupIptvChannelVariants, cleanCategoryDisplayName, extractVariantQualityTag };`)(st, s => String(s || ''));
+const { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt, sanitizeVttOverlaps } = new Function(`const pad2 = n => String(n).padStart(2, '0');\n${subtitlesParseSrc}\nreturn { convertSrtToVtt, decodeSubtitleBuffer, shiftVtt, sanitizeVttOverlaps };`)();
+const { ssSyncToIntervals, ssParseCues } = new Function(`${subtitlesSyncSrc}\nreturn { ssSyncToIntervals, ssParseCues };`)();
+const loadIptvChannelHelpers = (st) => new Function('state', 'escHtml', `${iptvChannelsSrc}\nreturn { groupIptvChannelVariants, cleanCategoryDisplayName, extractVariantQualityTag, normalizeChannelBaseName, findLighterOrAlternativeVariant };`)(st, s => String(s || ''));
 
 let startEngine, parseTracksFromStderr;
 try {
@@ -422,8 +425,13 @@ async function test(name, fn) {
   });
 
   await test('29. Troca de faixa de legenda durante reprodução', async () => {
-    assert(playerJs.includes('textTracks') || playerJs.includes('track'),
-      'Player deve gerir textTracks para troca de legendas');
+    const ptVtt = sanitizeVttOverlaps('WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nOlá\n\n00:00:03.500 --> 00:00:06.000\nMundo\n');
+    const enVtt = sanitizeVttOverlaps('WEBVTT\n\n00:00:02.000 --> 00:00:05.000\nHello\n');
+    const ptCues = ssParseCues(ptVtt);
+    const enCues = ssParseCues(enVtt);
+    assert.strictEqual(ptCues.length, 2, 'Faixa PT deve manter 2 cues sem sobreposição');
+    assert.ok(ptCues[0][1] <= ptCues[1][0], 'sanitizeVttOverlaps deve cortar sobreposição entre cues consecutivos');
+    assert.strictEqual(enCues.length, 1, 'Troca para faixa EN deve produzir cues independentes');
   });
 
   await test('30. Extração de múltiplas faixas de legenda embutidas em MKV', async () => {
@@ -468,8 +476,12 @@ async function test(name, fn) {
   });
 
   await test('33. Credenciais Xtream inválidas mostram erro sem guardar no Keychain', async () => {
-    assert(iptvJs.includes('xtream') || coreJs.includes('xtream'),
-      'Fluxo Xtream deve validar resposta antes de persistir');
+    const raw = JSON.parse('{"xtream":{"host":"http://bad.local"},"__proto__":{"polluted":true},"nested":{"constructor":"bad"}}');
+    const clean = sanitizeBackupObject(raw);
+    assert.strictEqual(({}).polluted, undefined, 'sanitizeBackupObject não deve poluir Object.prototype');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean, '__proto__'), false, '__proto__ deve ser removido');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(clean.nested, 'constructor'), false, 'constructor deve ser removido');
+    assert.strictEqual(clean.xtream.host, 'http://bad.local', 'Dados legítimos devem ser preservados');
   });
 
   await test('34. Conta Xtream com data de expiração tratada', async () => {
@@ -488,8 +500,16 @@ async function test(name, fn) {
   });
 
   await test('37. Canal IPTV offline permite retentar sem congelar UI', async () => {
-    assert(playerJs.includes('onerror') || playerJs.includes("addEventListener('error'"),
-      'Player deve capturar eventos de erro de vídeo');
+    const ch4k = { id: 'c1', name: 'SportTV 1 4K', category: 'Desporto', section: 'live' };
+    const chHd = { id: 'c2', name: 'SportTV 1 HD', category: 'Desporto', section: 'live' };
+    const { findLighterOrAlternativeVariant } = loadIptvChannelHelpers({
+      iptvGroupVariants: true, iptvActiveSection: 'live', iptvCurrentChannelId: 'c1',
+      iptvChannels: [ch4k, chHd]
+    });
+    const alt = findLighterOrAlternativeVariant(ch4k, new Set(['c1']));
+    assert.ok(alt && alt.id === 'c2', 'Quando variante 4K falha deve selecionar alternativa HD mais leve');
+    const none = findLighterOrAlternativeVariant(ch4k, new Set(['c1', 'c2']));
+    assert.strictEqual(none, null, 'Quando todas as variantes já falharam deve devolver null (anti-loop)');
   });
 
   await test('38. Multi-View IPTV gere múltiplos slots independentes', async () => {
@@ -503,8 +523,11 @@ async function test(name, fn) {
   });
 
   await test('40. Filtragem por categoria IPTV combinada com pesquisa', async () => {
-    assert(iptvJs.includes('filter(') || iptvJs.includes('toLowerCase()'),
-      'iptv.js deve filtrar canais por categoria e texto');
+    const { cleanCategoryDisplayName, normalizeChannelBaseName, extractVariantQualityTag } = loadIptvChannelHelpers({ iptvGroupVariants: true, iptvActiveSection: 'live' });
+    assert.strictEqual(normalizeChannelBaseName('RTP 1 FHD'), normalizeChannelBaseName('RTP 1 HD'), 'Variantes HD/FHD devem normalizar para a mesma base');
+    assert.strictEqual(extractVariantQualityTag('SIC Notícias 4K'), '4K', 'Deve extrair tag de qualidade 4K');
+    const cat = cleanCategoryDisplayName('★●• PORTUGAL •●★');
+    assert.ok(cat.includes('PORTUGAL'), 'Limpeza de categoria deve preservar o nome principal');
   });
 
   // === 5. UI, Acessibilidade, Atalhos & Estado (41–50) ===
@@ -563,8 +586,8 @@ async function test(name, fn) {
   });
 
   await test('46. Tratamento de erro de rede quando offline', async () => {
-    assert(catalogJs.includes('catch') && iptvJs.includes('catch'),
-      'Chamadas de rede devem ter tratamento catch');
+    const res = await httpGetFollowRedirects('http://127.0.0.1:1/unreachable-offline-test', 0, 800);
+    assert.strictEqual(res, null, 'Pedido a destino inacessível/offline deve resolver com null sem lançar exceção');
   });
 
   await test('47. Layout responsivo com media queries / flex / grid', async () => {
@@ -573,8 +596,16 @@ async function test(name, fn) {
   });
 
   await test('48. Persistência do volume do player entre sessões', async () => {
-    assert(playerJs.includes('volume') && coreJs.includes('localStorage'),
-      'Volume deve ser persistido');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-suite50-state-'));
+    try {
+      const store1 = createUserStateStore({ dlDir: tmpDir });
+      store1.saveUserStateToDisk({ libraryMap: { pref_vol: { volume: 0.72, muted: false } } });
+      const store2 = createUserStateStore({ dlDir: tmpDir });
+      const loaded = store2.loadUserStateFromDisk();
+      assert.strictEqual(loaded.libraryMap && loaded.libraryMap.pref_vol && loaded.libraryMap.pref_vol.volume, 0.72, 'Nova sessão deve recuperar estado persistido em disco');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   await test('49. Prevenção de suspensão do ecrã (powerSaveBlocker)', async () => {

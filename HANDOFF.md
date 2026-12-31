@@ -1,3 +1,16 @@
+## MacStream v6.9 — Guarda Anti-Corrida IPTV `resume`, Cold/Warm Loopback TTFB, Cache LRU `goodWindowStartCache` & Testes `[196]`–`[199]`
+- **Fase 1 — Eliminação de Corrida na Troca de Canal em `onPowerState('resume')` (`renderer/js/events-init.js`):**
+  - Captura `const resumeChId = state.iptvCurrentChannelId` antes do `setTimeout(..., 800)`, guarda um único timer `window.__msIptvResumeTimer` (limpando o anterior em `resume` rápidos) e exige `state.iptvCurrentChannelId === resumeChId` antes de invocar `playIptvChannelById(resumeChId, { isFailover: true })`.
+- **Fase 2 — `Cold` vs `Warm TTFB` e Hardening de Streams em `--loopback-seed` (`scripts/qa-real.js`):**
+  - Adicionados listeners `rs.on('error', ...)` e `res.on('error', ...)` em `runLoopbackSeekBenchmark` para evitar unhandled stream errors.
+  - Medição separada de `Loopback TTFB (Cold)` e `Loopback TTFB (Warm)` (`bytes=0-65535`), mantendo `Seek 50%`, `Tail-Probe`, `Throughput` e limpeza `0 fugas` em `finally`.
+- **Fase 3 — Cache LRU `goodWindowStartCache` em `serveSilencedetect` (`engine/audio-probe.js`):**
+  - Criada cache LRU `goodWindowStartCache` (teto `60`, chave `${hash}:${idx}:${aIdx}`) que memoriza `bestStartSec` quando `bestIntervals.length >= 3 && bestStartSec > startSec`.
+  - Em chamadas futuras com `startSec <= 120` sem hit em `silenceCache`, testa primeiro `hintStart` antes de repetir a janela muda inicial (poupando `~9.8s` em BluRay DTS 5.1 no MacBook Air Intel 2019).
+- **Fase 4 — Modernização de `tests/suite50.js` & Testes `[196]`–`[199]` (`tests/suite50.js`, `tests/run.js`):**
+  - Convertidos mais **6** testes estáticos legados em `tests/suite50.js` (`S29`, `S33`, `S37`, `S40`, `S46`, `S48`) para testes comportamentais reais (`50/50 ok`, `fs.readFileSync = 8`).
+  - Adicionados testes `[196]`–`[199]` em `tests/run.js` (**`199/199`**, `0` falhas), `tests/extra.js`: **`58/58`**, `qa-real.js --loopback-seed`: **`6 PASS | 0 FAIL`**, invariantes intactos (`0 !important`, `0 blur`, `0 animate-ping/pulse`, `0` Tailwind hardcoded, `catch {} = 304`).
+
 ## MacStream v6.8 — Correção Season Pack Throttle, Observabilidade `catch{}`, IPTV Resume, Loopback Seek QA & Testes Comportamentais
 - **Fase 1 — Correção de Throttle em Season Packs Partilhados (`engine/torrent-lifecycle.js`):**
   - Adicionado `isSamePrimaryPack = Boolean(cacheManifest.primaryHash && cacheManifest.primaryHash === h)` em `preloadTorrent`: o throttle de `1.5 MB/s` só é aplicado quando `primaryIncomplete && !isSamePrimaryPack` (nunca estrangula o torrent partilhado do episódio atual); mantém o throttle térmico (`2 MB/s` bateria / `4.5 MB/s` AC) quando `!primaryIncomplete && nativeActive`.

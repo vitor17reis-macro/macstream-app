@@ -211,10 +211,16 @@
           if (!offlineNow && !document.hidden && state.appMode === 'iptv' && state.iptvCurrentChannelId && typeof playIptvChannelById === 'function') {
             const iptvVid = el && (el.iptvPrimaryVideo || el.iptvVideoPlayer);
             if (iptvVid && iptvVid.paused === false && iptvVid.readyState < 3) {
-              setTimeout(() => {
+              const resumeChId = state.iptvCurrentChannelId;
+              if (window.__msIptvResumeTimer) {
+                clearTimeout(window.__msIptvResumeTimer);
+                window.__msIptvResumeTimer = null;
+              }
+              window.__msIptvResumeTimer = setTimeout(() => {
+                window.__msIptvResumeTimer = null;
                 try {
-                  if (!state.isOffline && state.appMode === 'iptv' && state.iptvCurrentChannelId && iptvVid.paused === false && iptvVid.readyState < 3) {
-                    playIptvChannelById(state.iptvCurrentChannelId, { isFailover: true });
+                  if (!state.isOffline && state.appMode === 'iptv' && state.iptvCurrentChannelId === resumeChId && iptvVid.paused === false && iptvVid.readyState < 3) {
+                    playIptvChannelById(resumeChId, { isFailover: true });
                   }
                 } catch (e) { console.warn('[power] erro ao revalidar IPTV após resume:', e && e.message ? e.message : e); }
               }, 800);

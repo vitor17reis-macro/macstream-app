@@ -7358,6 +7358,172 @@ return loadIptvStreamOnVideo;`
     assert.ok(resRecap.mode === 'piecewise' || resRecap.mode === 'drift', `Modo esperado piecewise ou drift, obtido ${resRecap.mode}`);
   });
 
+  // === GRUPO 26: v6.9 — IPTV Resume Race Guard, GoodWindowStart Cache, Cold/Warm Loopback TTFB & Catch Guard (Testes 196–199) ===
+  console.log('\n=== GRUPO 26: v6.9 — IPTV Resume Race Guard, GoodWindowStart Cache, Cold/Warm Loopback TTFB & Catch Guard (Testes 196–199) ===');
+
+  await test('[196] onPowerState(resume) em events-init.js NÃO chama playIptvChannelById para canal B se mudou A->B antes de 800ms, e chama quando mantém A (readyState<3)', async () => {
+    const vm = require('vm');
+    const evSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'events-init.js'), 'utf8');
+    // Extrai o bloco exato do listener onPowerState para testar o comportamento real em VM controlada
+    const startIdx = evSrc.indexOf("if (window.macstreamApp && typeof window.macstreamApp.onPowerState === 'function')");
+    const endIdx = evSrc.indexOf("if (el && el.cineVideoPlayer && !el.cineVideoPlayer.dataset.progFlushBound)");
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'Bloco onPowerState deve existir em events-init.js');
+    const powerBlock = evSrc.slice(startIdx, endIdx);
+
+    let powerHandler = null;
+    const playedCalls = [];
+    const scheduled = [];
+    const cleared = [];
+    let nextTid = 1;
+    const iptvVid = { paused: false, readyState: 1 };
+    const ctx = {
+      window: {
+        macstreamApp: { onPowerState(fn) { powerHandler = fn; } },
+        __msIptvResumeTimer: null
+      },
+      navigator: { onLine: true },
+      document: { hidden: false },
+      state: { isOffline: false, appMode: 'iptv', iptvCurrentChannelId: 'chA', playingContext: null },
+      el: { iptvPrimaryVideo: iptvVid },
+      playIptvChannelById(id, opts) { playedCalls.push({ id, opts }); },
+      pollEpisodeCache() {},
+      setTimeout(fn, ms) { const id = nextTid++; scheduled.push({ id, fn, ms, cleared: false }); return id; },
+      clearTimeout(id) { cleared.push(id); const t = scheduled.find(x => x.id === id); if (t) t.cleared = true; },
+      console
+    };
+    vm.createContext(ctx);
+    vm.runInContext(powerBlock, ctx);
+    assert.strictEqual(typeof powerHandler, 'function', 'Deve registar callback onPowerState');
+
+    // Caso 1: resume em chA -> utilizador troca para chB antes de 800ms -> callback NÃO deve chamar playIptvChannelById
+    powerHandler({ event: 'resume' });
+    assert.strictEqual(scheduled.length, 1);
+    assert.strictEqual(scheduled[0].ms, 800);
+    ctx.state.iptvCurrentChannelId = 'chB';
+    scheduled[0].fn();
+    assert.strictEqual(playedCalls.length, 0, 'Troca de canal A->B antes de 800ms não pode disparar failover indevido em B');
+
+    // Caso 2: duplo resume rápido em chA limpa timer anterior (anti-dup) e executa 1x quando mantém chA com readyState<3
+    ctx.state.iptvCurrentChannelId = 'chA';
+    powerHandler({ event: 'resume' });
+    powerHandler({ event: 'resume' });
+    assert.ok(cleared.includes(scheduled[1].id), 'Segundo resume deve cancelar o timer anterior');
+    scheduled[2].fn();
+    assert.strictEqual(playedCalls.length, 1, 'Canal A inalterado com readyState<3 deve disparar exatamente 1 revalidação');
+    assert.strictEqual(playedCalls[0].id, 'chA');
+    assert.strictEqual(Boolean(playedCalls[0].opts && playedCalls[0].opts.isFailover), true, 'Deve passar { isFailover: true }');
+  });
+
+  await test('[197] serveSilencedetect reutiliza goodWindowStartCache (hintStart) na 2ª chamada para o mesmo episódio/faixa (attempts===1, usedStart===hintStart)', async () => {
+    const { EventEmitter } = require('events');
+    const { createAudioProbeHelpers } = require(path.join(root, 'engine', 'audio-probe.js'));
+    const { parseSilencedetectToSpeech } = require(path.join(root, 'engine', 'media-utils.js'));
+
+    const ffStarts = [];
+    const helpers = createAudioProbeHelpers({
+      spawn: null,
+      ffmpegPath: '/fake/ffmpeg',
+      SELF: 'http://127.0.0.1:9999/tok',
+      transcodeProcs: new Set(),
+      envelopeProcs: new Set(),
+      killGroup: () => {},
+      tracksCache: { ['e'.repeat(40) + ':0']: { duration: 3300, audio: [{ ch: '5.1(side)' }] } },
+      parseSilencedetectToSpeech,
+      parseTracksFromStderr: () => ({ ok: false }),
+      makeCacheKey: (h, i) => `${h}:${i}`,
+      probeTracks: async () => ({ duration: 3300, audio: [{ ch: '5.1(side)' }] }),
+      probeKeyframe: async () => 0,
+      cors: () => {},
+      json: (res, code, body) => { res._code = code; res._body = body; res._done(); },
+      findFile: () => ({ torrent: null, file: { length: 4e9 } }),
+      getCacheEntry: () => null,
+      isDiskFileTrulyComplete: () => true,
+      isFileRangeOnDisk: () => '/tmp/fake-51.mkv',
+      prioritizeFilePieces: () => {},
+      startReadAheadPump: () => {},
+      kickTorrentWires: () => {},
+      activeMuxStart: {},
+      port: 9999,
+      token: 'tok',
+      runFF: (args) => {
+        const ssIdx = args.indexOf('-ss');
+        const ssVal = ssIdx >= 0 ? Number(args[ssIdx + 1]) : 0;
+        ffStarts.push(ssVal);
+        const em = new EventEmitter();
+        em.stderr = new EventEmitter();
+        em.kill = () => {};
+        setImmediate(() => {
+          if (ssVal >= 200) {
+            em.stderr.emit('data', Buffer.from([
+              '[silencedetect @ 0x1] silence_start: 1.0',
+              '[silencedetect @ 0x1] silence_end: 2.0 | silence_duration: 1.0',
+              '[silencedetect @ 0x1] silence_start: 5.0',
+              '[silencedetect @ 0x1] silence_end: 6.0 | silence_duration: 1.0',
+              '[silencedetect @ 0x1] silence_start: 9.0',
+              '[silencedetect @ 0x1] silence_end: 10.0 | silence_duration: 1.0',
+              '[silencedetect @ 0x1] silence_start: 13.0',
+              '[silencedetect @ 0x1] silence_end: 14.0 | silence_duration: 1.0'
+            ].join('\n')));
+          }
+          em.emit('close', 0);
+        });
+        return em;
+      }
+    });
+
+    const callSilence = (startSec) => new Promise((resolve) => {
+      const res = new EventEmitter();
+      res.destroyed = false;
+      res.headersSent = false;
+      res._done = () => resolve({ code: res._code, body: res._body });
+      helpers.serveSilencedetect({}, res, 'e'.repeat(40), 0, startSec, 75, 0);
+    });
+
+    // 1ª chamada em t=90s: falha em t=90s (FC e mix) e encontra 3+ intervalos em t=240s -> grava hintStart=240
+    const r1 = await callSilence(90);
+    assert.strictEqual(r1.code, 200);
+    assert.strictEqual(r1.body.ok, true);
+    assert.strictEqual(r1.body.usedStart, 240, '1ª chamada deve saltar para altStart=240s');
+    assert.ok(r1.body.attempts >= 3, `1ª chamada deve ter tentado janela inicial + altStart (attempts=${r1.body.attempts})`);
+
+    // 2ª chamada com startSec ligeiramente diferente (95s, miss em silenceCache): deve ir direto a hintStart=240s em 1 tentativa!
+    ffStarts.length = 0;
+    const r2 = await callSilence(95);
+    assert.strictEqual(r2.code, 200);
+    assert.strictEqual(r2.body.ok, true);
+    assert.strictEqual(r2.body.attempts, 1, `2ª chamada deve usar hintStart logo na 1ª tentativa (attempts=${r2.body.attempts})`);
+    assert.strictEqual(r2.body.usedStart, 240, 'usedStart deve reutilizar hintStart=240');
+    assert.deepStrictEqual(ffStarts, [240], 'FFmpeg deve ser lançado apenas em t=240s sem repetir a janela muda');
+  });
+
+  await test('[198] scripts/qa-real.js --loopback-seed reporta Loopback TTFB (Cold), Loopback TTFB (Warm), Seek 50%, Tail-Probe, Throughput e 0 fugas', async () => {
+    const { execFileSync } = require('child_process');
+    const beforeFiles = new Set(fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('macstream-qa-loopback-')));
+    const out = execFileSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js'), '--loopback-seed'], {
+      encoding: 'utf8',
+      timeout: 20000
+    });
+    assert.ok(out.includes('Loopback TTFB (Cold)'), 'Deve reportar Loopback TTFB (Cold)');
+    assert.ok(out.includes('Loopback TTFB (Warm)'), 'Deve reportar Loopback TTFB (Warm)');
+    assert.ok(out.includes('Loopback Seek 50%'), 'Deve reportar Loopback Seek 50%');
+    assert.ok(out.includes('Loopback Tail-Probe'), 'Deve reportar Loopback Tail-Probe');
+    assert.ok(out.includes('Loopback Throughput'), 'Deve reportar Loopback Throughput');
+    assert.ok(out.includes('0 fugas'), 'Deve confirmar 0 fugas na limpeza');
+    const afterFiles = fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('macstream-qa-loopback-') && !beforeFiles.has(f));
+    assert.strictEqual(afterFiles.length, 0, 'Não devem restar ficheiros temporários em os.tmpdir()');
+  });
+
+  await test('[199] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 304', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 304, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 304`);
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();
