@@ -7691,7 +7691,7 @@ return loadIptvStreamOnVideo;`
 
   await test('[206] Rota /report do motor devolve audioProbeCache com contadores inteiros >= 0 para envelope, silence e goodWindowStart', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t206-'));
-    const port = 19250 + Math.floor(Math.random() * 400);
+    const port = 19250 + Math.floor(Math.random() * 120);
     const tok = 't206tok1234567890';
     const eng = startEngine({ port, cacheDir: tmpDir, token: tok, ffmpegPath: '/usr/bin/true' });
     try {
@@ -7711,7 +7711,7 @@ return loadIptvStreamOnVideo;`
 
   await test('[207] killAllProcs() limpa todos os grupos e regista tags corretas sem lançar exceções quando um processo mock falha em kill(SIGKILL)', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-t207-'));
-    const port = 19300 + Math.floor(Math.random() * 400);
+    const port = 19450 + Math.floor(Math.random() * 120);
     const eng = startEngine({ port, cacheDir: tmpDir, token: 't207tok1234567890', ffmpegPath: '/usr/bin/true' });
     const origWarn = console.warn;
     const warns = [];
@@ -7865,6 +7865,170 @@ return loadIptvStreamOnVideo;`
       total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
     }
     assert.ok(total <= 250, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 250`);
+  });
+
+  console.log('\n=== GRUPO 30: v7.3 — qa:real --json, Whisper Error Resilience, Subtitles Fetch Failure & Catch <=220 (Testes 213–216) ===');
+
+  await test('[213] node scripts/qa-real.js --loopback-seed --json devolve JSON válido, summary.fail===0 e 0 fugas em os.tmpdir()', async () => {
+    const { spawnSync } = require('child_process');
+    const beforeTmp = new Set(fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('ms-qa-loopback-')));
+    const res = spawnSync(process.execPath, [path.join(root, 'scripts', 'qa-real.js'), '--loopback-seed', '--json'], {
+      encoding: 'utf8',
+      timeout: 25000
+    });
+    assert.strictEqual(res.status, 0, `qa-real --loopback-seed --json deve terminar com exit 0 (stderr=${res.stderr})`);
+    const parsed = JSON.parse(res.stdout.trim());
+    assert.ok(parsed && parsed.summary && Array.isArray(parsed.results), 'Saída --json deve conter { summary, results }');
+    assert.strictEqual(parsed.summary.fail, 0, 'summary.fail deve ser 0');
+    assert.ok(parsed.summary.pass >= 6, `summary.pass (${parsed.summary.pass}) deve ser >= 6`);
+    const checks = parsed.results.map(r => r.check);
+    for (const expected of ['Loopback TTFB (Cold)', 'Loopback TTFB (Warm)', 'Loopback Seek 50%', 'Loopback Tail-Probe', 'Loopback Throughput', 'Loopback Limpeza']) {
+      assert.ok(checks.includes(expected), `Resultado JSON deve incluir check "${expected}"`);
+    }
+    const afterTmp = fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('ms-qa-loopback-') && !beforeTmp.has(n));
+    assert.strictEqual(afterTmp.length, 0, 'Não podem ficar ficheiros temporários ms-qa-loopback-* em os.tmpdir()');
+  });
+
+  await test('[214] engine/whisper-anchor.js responde de forma controlada sem unhandledRejection quando FFmpeg/spawn falha ou lança erro síncrono', async () => {
+    const { EventEmitter } = require('events');
+    const { createWhisperAnchorHelpers } = require(path.join(root, 'engine', 'whisper-anchor.js'));
+    let unhandled = 0;
+    const onUnhandled = () => { unhandled++; };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const fakeFs = {
+        existsSync: () => true,
+        statSync: () => ({ size: 20 * 1024 * 1024 }),
+        unlinkSync: () => {},
+        readFileSync: () => '{}'
+      };
+      let response1 = null;
+      let done1;
+      const p1 = new Promise(r => { done1 = r; });
+      const wa1 = createWhisperAnchorHelpers({
+        fs: fakeFs,
+        path,
+        spawn: () => { throw new Error('spawn ENOENT'); },
+        ffmpegPath: '/usr/bin/true',
+        SELF: 'http://127.0.0.1:0',
+        DL_DIR: os.tmpdir(),
+        envelopeProcs: new Set(),
+        runFF: () => { throw new Error('ffmpeg sync crash'); },
+        killGroup: () => {},
+        tracksCache: {},
+        makeCacheKey: (h, i) => `${h}:${i}`,
+        probeTracks: async () => ({ duration: 1200, audio: [{ ch: 'stereo' }] }),
+        json: (res, code, body) => { response1 = { code, body }; done1(); },
+        findFile: () => null,
+        isFileRangeOnDisk: () => null
+      });
+      const fakeRes1 = new EventEmitter();
+      fakeRes1.destroyed = false;
+      wa1.serveWhisperAnchor({}, fakeRes1, 'a'.repeat(40), 0, 60, 20, 0);
+      await p1;
+      assert.strictEqual(response1.code, 200);
+      assert.strictEqual(response1.body.ok, false, 'Erro síncrono em runFF deve responder ok: false controlado');
+      assert.ok(String(response1.body.error || '').includes('ffmpeg sync crash'));
+
+      // Caso 2: FFmpeg conclui mas spawn do whisper-cli emite erro assíncrono
+      let response2 = null;
+      let done2;
+      const p2 = new Promise(r => { done2 = r; });
+      const wa2 = createWhisperAnchorHelpers({
+        fs: fakeFs,
+        path,
+        spawn: () => {
+          const wp = new EventEmitter();
+          wp.kill = () => {};
+          setImmediate(() => wp.emit('error', new Error('whisper crash')));
+          return wp;
+        },
+        ffmpegPath: '/usr/bin/true',
+        SELF: 'http://127.0.0.1:0',
+        DL_DIR: os.tmpdir(),
+        envelopeProcs: new Set(),
+        runFF: () => {
+          const ff = new EventEmitter();
+          ff.kill = () => {};
+          setImmediate(() => ff.emit('close', 0));
+          return ff;
+        },
+        killGroup: () => {},
+        tracksCache: {},
+        makeCacheKey: (h, i) => `${h}:${i}`,
+        probeTracks: async () => ({ duration: 1200, audio: [{ ch: 'stereo' }] }),
+        json: (res, code, body) => { response2 = { code, body }; done2(); },
+        findFile: () => null,
+        isFileRangeOnDisk: () => null
+      });
+      const fakeRes2 = new EventEmitter();
+      fakeRes2.destroyed = false;
+      wa2.serveWhisperAnchor({}, fakeRes2, 'b'.repeat(40), 0, 60, 20, 0);
+      await p2;
+      assert.strictEqual(response2.code, 200);
+      assert.strictEqual(response2.body.ok, false, 'Erro assíncrono em whisper-cli deve responder ok: false com segments: []');
+      assert.deepStrictEqual(response2.body.segments, []);
+      assert.strictEqual(unhandled, 0, 'Zero unhandledRejection em falhas do whisper-anchor');
+    } finally {
+      process.removeListener('unhandledRejection', onUnhandled);
+    }
+  });
+
+  await test('[215] renderer/js/subtitles.js mantém estado consistente quando fetch de legendas externas rejeita ou devolve resposta inválida', async () => {
+    const subSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'subtitles.js'), 'utf8');
+    const startIdx = subSrc.indexOf('async function loadOnlineSubtitles(');
+    let depth = 0, started = false, endIdx = startIdx;
+    for (let i = startIdx; i < subSrc.length; i++) {
+      if (subSrc[i] === '{') { depth++; started = true; }
+      else if (subSrc[i] === '}') { depth--; if (started && depth === 0) { endIdx = i + 1; break; } }
+    }
+    const fnSrc = subSrc.slice(startIdx, endIdx);
+    let fetchCalls = 0;
+    const mockState = {
+      isOffline: false,
+      subToken: 1,
+      engineInfo: null,
+      episodesCache: {},
+      cwMaps: {},
+      subdlApiKey: '',
+      lastSubCands: null,
+      subtitleTracks: []
+    };
+    const runWithFetch = async (mockFetch) => {
+      const fn = new Function(
+        'window', 'state', 'el', 'fetch', 'clearSubtitleTracks', 'getSeriesEpisodesMap', 'ssResolveEpisodeMapping',
+        'pad2', 'ssInspectEpisode', 'decodeSubtitleBuffer', 'convertSrtToVtt', 'ssParseCues', 'ssScoreSubtitle',
+        'appendSubtitleTrack', 'OPENSUBS_URL', 'setSubCalibBadge', 'getSubPref', 'applySelectedSubtitleTrack', 'updateSubtitleSelectUI', 'renderSubtitleTracksSelect',
+        `${fnSrc}\nreturn loadOnlineSubtitles;`
+      )(
+        {}, mockState, { subtitleTrackSelect: { value: 'off' } }, mockFetch,
+        () => {}, async () => ({}),
+        () => ({ dvdEp: 1, allowedEps: [1], baseTitle: 'Pilot', otherBaseTitles: [], isMergedPair: false }),
+        (n) => String(n).padStart(2, '0'),
+        () => ({ wrongEpisode: false }),
+        () => '', () => '', () => [], () => ({ totalScore: 0, wrongEpisode: false }),
+        () => {}, 'https://opensubtitles-v3.strem.io', () => {}, () => 'por', () => {}, () => {}, () => {}
+      );
+      await fn({ item: { imdbId: 'tt0386676', type: 'series', title: 'The Office' }, season: 1, episode: 1, episodeTitle: 'Pilot', stream: { directUrl: 'http://x' } });
+    };
+    // 1. fetch rejeita com erro de rede
+    await runWithFetch(async () => { fetchCalls++; throw new Error('ECONNREFUSED'); });
+    assert.ok(fetchCalls >= 1, 'Deve tentar fetch em modo online');
+    assert.ok(Array.isArray(mockState.subtitleTracks), 'subtitleTracks mantém integridade após rejeição de rede');
+    // 2. fetch devolve JSON inválido / HTTP 500
+    await runWithFetch(async () => ({ ok: false, status: 500, json: async () => { throw new SyntaxError('Unexpected token <'); } }));
+    assert.ok(Array.isArray(mockState.subtitleTracks), 'subtitleTracks mantém integridade após resposta inválida');
+  });
+
+  await test('[216] Guarda de regressão: catch {} silenciosos totais em engine.js, main.js, engine/*.js e renderer/js/*.js <= 220', async () => {
+    const listJs = (dir) => fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.js')).map(f => path.join(root, dir, f));
+    const files = [path.join(root, 'engine.js'), path.join(root, 'main.js'), ...listJs('engine'), ...listJs('renderer/js')];
+    let total = 0;
+    for (const f of files) {
+      const content = fs.readFileSync(f, 'utf8');
+      total += (content.match(/catch\s*(?:\([^)]*\))?\s*\{\s*\}/g) || []).length;
+    }
+    assert.ok(total <= 220, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 220`);
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

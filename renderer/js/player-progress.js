@@ -962,7 +962,7 @@
             let i = RATES.indexOf(v.playbackRate); if (i < 0) i = 2;
             i = ev.key === ']' ? Math.min(RATES.length - 1, i + 1) : (ev.key === '[' ? Math.max(0, i - 1) : 2);
             v.playbackRate = v.defaultPlaybackRate = RATES[i];
-            try { localStorage.setItem('macstream_rate', String(RATES[i])); } catch (e) {}
+            try { localStorage.setItem('macstream_rate', String(RATES[i])); } catch (e) { console.warn('[player] gravar macstream_rate falhou:', e && e.message ? e.message : e); }
             showPlayerOsd(`⏱ Velocidade ${RATES[i]}x`);
           } else if (ev.key.toLowerCase() === 'i' && !ev.metaKey && !ev.ctrlKey) {
             if (!document.getElementById('skipIntroBtn').classList.contains('hidden')) skipIntro();
@@ -1098,8 +1098,8 @@
         if (chb) chb.addEventListener('click', async () => {
           state.watchProgressMap = {};
           state.iptvHistory = [];
-          try { await CineDB.clearStore('watch_progress'); } catch (e) {}
-          try { localStorage.removeItem('macstream_history'); localStorage.removeItem('ms_recent'); } catch (e) {}
+          try { await CineDB.clearStore('watch_progress'); } catch (e) { console.warn('[player] limpar watch_progress falhou:', e && e.message ? e.message : e); }
+          try { localStorage.removeItem('macstream_history'); localStorage.removeItem('ms_recent'); } catch (e) { console.warn('[player] limpar histórico localStorage falhou:', e && e.message ? e.message : e); }
           if (!state.privateMode) syncUserStateToDisk(true);
           renderAllSections();
           if (state.appMode === 'iptv') renderIptvChannelList();
@@ -1151,7 +1151,7 @@
         }
         window.addEventListener('resize', syncHudOffset);
         window.addEventListener('beforeunload', () => {
-          if (hudResizeObs) { try { hudResizeObs.disconnect(); } catch (_) {} hudResizeObs = null; }
+          if (hudResizeObs) { try { hudResizeObs.disconnect(); } catch (e) { console.warn('[player] hudResizeObs.disconnect falhou:', e && e.message ? e.message : e); } hudResizeObs = null; }
           window.removeEventListener('resize', syncHudOffset);
         });
         let hudT;
@@ -1174,7 +1174,7 @@
           const sv = parseFloat(localStorage.getItem('macstream_volume'));
           if (isFinite(sv)) { v.volume = Math.min(1, Math.max(0, sv)); el.playerVolumeSlider.value = String(v.volume); }
         } catch (e) {}
-        v.addEventListener('volumechange', () => { try { localStorage.setItem('macstream_volume', String(v.volume)); } catch (e) {} });
+        v.addEventListener('volumechange', () => { try { localStorage.setItem('macstream_volume', String(v.volume)); } catch (e) { console.warn('[player] gravar macstream_volume falhou:', e && e.message ? e.message : e); } });
       }
       setTimeout(initPlayerExtras, 0);
       setTimeout(initCatalogFilters, 0);

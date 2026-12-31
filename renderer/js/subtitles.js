@@ -133,7 +133,7 @@
         if (patch.audioLang !== undefined) nextSeries.audioLang = patch.audioLang;
         lsSet(k, nextSeries);
         const ek = getSubEpKey(c);
-        if (ek) { try { localStorage.removeItem(ek); } catch (e) {} }
+        if (ek) { try { localStorage.removeItem(ek); } catch (e) { console.warn('[legendas] removeItem cache falhou:', e && e.message ? e.message : e); } }
       }
 
       function applySelectedSubtitleTrack(code, silent) {
@@ -188,12 +188,12 @@
       }
       function applySubtitleScale(scale) {
         const s = Math.max(0.75, Math.min(1.5, Math.round(scale * 100) / 100));
-        try { document.documentElement.style.setProperty('--ms-sub-scale', String(s)); } catch (e) {}
+        try { document.documentElement.style.setProperty('--ms-sub-scale', String(s)); } catch (e) { console.warn('[legendas] setProperty --ms-sub-scale falhou:', e && e.message ? e.message : e); }
         return s;
       }
       function adjustSubtitleScale(delta) {
         const next = applySubtitleScale(getSubtitleScale() + delta);
-        try { localStorage.setItem('ms_sub_font_scale', String(next)); } catch (e) {}
+        try { localStorage.setItem('ms_sub_font_scale', String(next)); } catch (e) { console.warn('[legendas] gravar ms_sub_font_scale falhou:', e && e.message ? e.message : e); }
         showPlayerOsd(`Tamanho das legendas: ${Math.round(next * 100)}%`);
       }
 
@@ -202,7 +202,7 @@
         const entry = state.subtitleTracks.find(t => t.code === code);
         if (!entry) { showPlayerOsd('💬 Escolhe primeiro uma legenda'); return; }
         entry.offset = Math.round((entry.offset + delta) * 100) / 100;
-        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} state._calibAbortCtrl = null; }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (e) { console.warn('[legendas] abort calibração falhou:', e && e.message ? e.message : e); } state._calibAbortCtrl = null; }
         state.calibRunId = (state.calibRunId || 0) + 1; state.activeSubCode = code; state.activeSubOffset = entry.offset; state.activeSubManual = true;
         mountSubtitleTrack(entry, true);
         saveSubPref({ offset: entry.offset });
@@ -343,7 +343,7 @@
         }
 
         const myToken = state.subToken;
-        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (_) {} }
+        if (state._calibAbortCtrl) { try { state._calibAbortCtrl.abort(); } catch (e) { console.warn('[legendas] abort calibração prévia falhou:', e && e.message ? e.message : e); } }
         const calibCtrl = new AbortController();
         state._calibAbortCtrl = calibCtrl;
         const calibSignal = calibCtrl.signal;
@@ -643,7 +643,7 @@
         const info = state.engineInfo;
 
         if (!state.isOffline && item.type === 'series' && (!state.episodesCache[item.imdbId] || !state.episodesCache[item.imdbId][sNum])) {
-          try { await getSeriesEpisodesMap(item); } catch (e) {}
+          try { await getSeriesEpisodesMap(item); } catch (e) { console.warn('[legendas] getSeriesEpisodesMap falhou:', e && e.message ? e.message : e); }
           if (myToken !== state.subToken) return;
         }
         const epMap = item.type === 'series' ? (state.episodesCache[item.imdbId] || (state.cwMaps && state.cwMaps[item.imdbId])) : null;

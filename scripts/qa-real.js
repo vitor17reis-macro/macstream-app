@@ -56,11 +56,13 @@ function parseCliArgs(argv = process.argv.slice(2), env = process.env) {
     metaTimeoutSec: 35,
     useCacheMagnet: false,
     keepTmp: false,
-    loopbackSeed: false
+    loopbackSeed: false,
+    json: false
   };
   for (const arg of argv) {
     if (arg === '--torrent') opts.torrent = true;
     else if (arg === '--loopback-seed') opts.loopbackSeed = true;
+    else if (arg === '--json') opts.json = true;
     else if (arg === '--use-cache-magnet') opts.useCacheMagnet = true;
     else if (arg === '--keep-tmp') opts.keepTmp = true;
     else if (arg.startsWith('--magnet=')) opts.magnet = arg.slice('--magnet='.length).trim();
@@ -583,7 +585,7 @@ async function runTorrentRealQa(cliOpts, results, push) {
       push('INFO', 'P2P TmpDir', `Preservado por --keep-tmp em ${redactPath(tmpDir)}`);
     }
 
-    if (detectedIssues.length) {
+    if (detectedIssues.length && !cliOpts.json) {
       console.log('\n--- Problemas P2P Detetados (P1/P2) ---');
       for (const iss of detectedIssues) {
         console.log(`  [${iss.severity}] ${iss.code}: ${redactPath(iss.message)}`);
@@ -715,13 +717,13 @@ async function main() {
 
   if (cliOpts.loopbackSeed) {
     await runLoopbackSeekBenchmark(results, push);
-    printSummary(results);
+    printSummary(results, cliOpts.json);
     process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
   }
 
   if (cliOpts.torrent) {
     await runTorrentRealQa(cliOpts, results, push);
-    printSummary(results);
+    printSummary(results, cliOpts.json);
     process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
   }
 
@@ -743,8 +745,12 @@ async function main() {
   // 2. Verificar existência da cache real (skip limpo se ausente)
   const manifestPath = path.join(CACHE_DIR, 'cache-state.json');
   if (!fs.existsSync(CACHE_DIR) || !fs.existsSync(manifestPath)) {
-    console.log(`[qa:real] skip: cache real não encontrada em ${redactPath(CACHE_DIR)}`);
-    printSummary(results);
+    if (cliOpts.json) {
+      push('INFO', 'Cache Real', `skip: cache real não encontrada em ${redactPath(CACHE_DIR)}`);
+    } else {
+      console.log(`[qa:real] skip: cache real não encontrada em ${redactPath(CACHE_DIR)}`);
+    }
+    printSummary(results, cliOpts.json);
     process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
   }
 
@@ -753,7 +759,7 @@ async function main() {
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   } catch (e) {
     push('FAIL', 'Manifesto cache-state.json', `JSON inválido: ${e.message}`);
-    printSummary(results);
+    printSummary(results, cliOpts.json);
     process.exit(1);
   }
 
@@ -763,7 +769,7 @@ async function main() {
 
   if (!completedItems.length) {
     push('INFO', 'Episódios Completos', 'Nenhum episódio 100% em disco para sondar');
-    printSummary(results);
+    printSummary(results, cliOpts.json);
     process.exit(results.some(r => r.status === 'FAIL') ? 1 : 0);
   }
 
@@ -877,17 +883,22 @@ async function main() {
     }
   }
 
-  printSummary(results);
+  printSummary(results, cliOpts.json);
   const fails = results.filter(r => r.status === 'FAIL').length;
   process.exit(fails > 0 ? 1 : 0);
 }
 
-function printSummary(results) {
+function printSummary(results, asJson = false) {
+  const c = (s) => results.filter(r => r.status === s).length;
+  if (asJson) {
+    const summary = { pass: c('PASS'), warn: c('WARN'), fail: c('FAIL'), info: c('INFO') };
+    console.log(JSON.stringify({ summary, results }));
+    return;
+  }
   console.log('\n=== MacStream QA Real (Read-Only) ===');
   for (const r of results) {
     console.log(`  [${r.status.padEnd(4)}] ${r.check}: ${r.detail}`);
   }
-  const c = (s) => results.filter(r => r.status === s).length;
   console.log(`\nResumo qa:real: ${c('PASS')} PASS | ${c('WARN')} WARN | ${c('FAIL')} FAIL | ${c('INFO')} INFO\n`);
 }
 

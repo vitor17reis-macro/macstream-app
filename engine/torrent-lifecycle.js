@@ -12,20 +12,20 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           if (s && s.from === 0 && s.to === lastPiece) torrent._selections.splice(i, 1);
         }
       }
-      try { torrent.deselect(0, torrent.pieces.length - 1, false); } catch (e) {}
+      try { torrent.deselect(0, torrent.pieces.length - 1, false); } catch (e) { console.warn('[torrent] deselect global falhou:', e && e.message ? e.message : e); }
     }
     if (keepSubIdxs && keepSubIdxs.size > 0 && torrent.files) {
       torrent.files.forEach((f, i) => {
         if (keepSubIdxs.has(i)) {
-          try { f.select(); } catch (e) {}
+          try { f.select(); } catch (e) { console.warn('[torrent] select legenda externa falhou:', e && e.message ? e.message : e); }
         }
       });
     }
     if (isMulti && typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
-      try { torrent.select(file._startPiece, file._endPiece, priority, false); } catch (e) {}
+      try { torrent.select(file._startPiece, file._endPiece, priority, false); } catch (e) { console.warn('[torrent] select peças falhou:', e && e.message ? e.message : e); }
       torrent._fullFileSelectedKey = `${file._startPiece}:${file._endPiece}`;
     } else if (typeof file.select === 'function') {
-      try { file.select(priority); } catch (e) {}
+      try { file.select(priority); } catch (e) { console.warn('[torrent] file.select falhou:', e && e.message ? e.message : e); }
       if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
         torrent._fullFileSelectedKey = `${file._startPiece}:${file._endPiece}`;
       }
@@ -121,7 +121,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
       }
       torrent = c.add(fastBuf || target, { path: torrentStorageDir, announce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
     } else if (torrent.paused && typeof torrent.resume === 'function') {
-      try { torrent.resume(); } catch (e) {}
+      try { torrent.resume(); } catch (e) { console.warn('[torrent] resume falhou:', e && e.message ? e.message : e); }
     }
 
     attachWireMetadataHelper(torrent, c, hash);
@@ -167,8 +167,8 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           settled = true;
           clearInterval(check);
           clearTimeout(to);
-          try { primaryTorrent.removeListener('ready', onReady); } catch (_) {}
-          try { primaryTorrent.removeListener('error', onError); } catch (_) {}
+          try { if (typeof primaryTorrent.removeListener === 'function') primaryTorrent.removeListener('ready', onReady); } catch (e) { console.warn('[torrent] removeListener ready falhou:', e && e.message ? e.message : e); }
+          try { if (typeof primaryTorrent.removeListener === 'function') primaryTorrent.removeListener('error', onError); } catch (e) { console.warn('[torrent] removeListener error falhou:', e && e.message ? e.message : e); }
           if (err) {
             if (hash) activeAltMap.delete(hash);
             return reject(err);
@@ -398,8 +398,8 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           settled = true;
           clearInterval(check);
           clearTimeout(to);
-          try { primaryPreload.removeListener('ready', onReady); } catch (_) {}
-          try { primaryPreload.removeListener('error', onError); } catch (_) {}
+          try { if (typeof primaryPreload.removeListener === 'function') primaryPreload.removeListener('ready', onReady); } catch (e) { console.warn('[preload] removeListener ready falhou:', e && e.message ? e.message : e); }
+          try { if (typeof primaryPreload.removeListener === 'function') primaryPreload.removeListener('error', onError); } catch (e) { console.warn('[preload] removeListener error falhou:', e && e.message ? e.message : e); }
           if (err) return reject(err);
           if (winner) torrent = winner;
           resolve();
@@ -443,7 +443,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         if (typeof file._startPiece === 'number' && typeof file._endPiece === 'number') {
           try { torrent.select(file._startPiece, file._endPiece, 0, false); } catch (e) { console.warn('[preload] select de peças falhou:', e && e.message ? e.message : e); }
         } else if (typeof file.select === 'function') {
-          try { file.select(0); } catch (e) {}
+          try { file.select(0); } catch (e) { console.warn('[preload] file.select(0) falhou:', e && e.message ? e.message : e); }
         }
       } else {
         selectOnlyFile(torrent, file, 0);

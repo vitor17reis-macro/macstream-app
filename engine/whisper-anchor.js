@@ -89,7 +89,7 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
     (async () => {
       let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
+        try { cached = await probeTracks(hash, idx); } catch (e) { console.warn('[whisper] probeTracks falhou:', e && e.message ? e.message : e); }
       }
       if (res.destroyed) return cleanup();
       let approxByte = 0;
@@ -108,8 +108,8 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
         else if (!directDiskPath) args.push('-seekable', '0');
         args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', af, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wavPath);
         const ff = runFF(args, { stdio: ['ignore', 'ignore', 'ignore'] }, envelopeProcs);
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 15000);
-        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) {} };
+        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[whisper] timeout kill ff falhou:', e && e.message ? e.message : e); } }, 15000);
+        const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) { console.warn('[whisper] close kill ff falhou:', e && e.message ? e.message : e); } };
         ff.on('error', () => { clearTimeout(to); res.removeListener('close', onClose); resolve(false); });
         ff.on('close', (code) => { clearTimeout(to); res.removeListener('close', onClose); let ok = false; try { ok = code === 0 && fs.existsSync(wavPath) && fs.statSync(wavPath).size > 16000; } catch (e) {} resolve(ok); });
         res.on('close', onClose);
@@ -125,8 +125,8 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
         const wArgs = ['-m', model, '-f', wavPath, '-t', '2', '-oj', '-of', tmpPrefix, '--no-prints'];
         const wp = spawn(bin, wArgs, { cwd: path.dirname(bin), stdio: ['ignore', 'ignore', 'ignore'] });
         envelopeProcs.add(wp);
-        const to = setTimeout(() => { try { wp.kill('SIGKILL'); } catch (e) {} }, 18000);
-        const onClose = () => { try { wp.kill('SIGKILL'); } catch (e) {} };
+        const to = setTimeout(() => { try { wp.kill('SIGKILL'); } catch (e) { console.warn('[whisper] timeout kill wp falhou:', e && e.message ? e.message : e); } }, 18000);
+        const onClose = () => { try { wp.kill('SIGKILL'); } catch (e) { console.warn('[whisper] close kill wp falhou:', e && e.message ? e.message : e); } };
         wp.on('error', () => { clearTimeout(to); envelopeProcs.delete(wp); res.removeListener('close', onClose); resolve(false); });
         wp.on('close', (code) => { clearTimeout(to); envelopeProcs.delete(wp); res.removeListener('close', onClose); resolve(code === 0 && fs.existsSync(outJsonPath)); });
         res.on('close', onClose);
@@ -137,7 +137,7 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
         try {
           const parsed = JSON.parse(fs.readFileSync(outJsonPath, 'utf8'));
           segments = parseWhisperJsonSegments(parsed, startSec);
-        } catch (e) {}
+        } catch (e) { console.warn('[whisper] JSON de transcrição inválido:', e && e.message ? e.message : e); }
       }
       cleanup();
       if (res.destroyed) return;
@@ -145,7 +145,7 @@ function createWhisperAnchorHelpers({ fs, path, spawn, ffmpegPath, SELF, DL_DIR,
       json(res, 200, { ok: segments.length >= 2, available: true, engine: 'whisper-cli', start: startSec, dur, segments });
     })().catch((e) => {
       cleanup();
-      if (!res.destroyed) { try { json(res, 200, { ok: false, available: true, error: String(e && e.message || e), segments: [] }); } catch (x) {} }
+      if (!res.destroyed) { try { json(res, 200, { ok: false, available: true, error: String(e && e.message || e), segments: [] }); } catch (x) { console.warn('[whisper] envio de resposta de erro falhou:', x && x.message ? x.message : x); } }
     });
   }
 
