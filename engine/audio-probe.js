@@ -2,6 +2,12 @@
 
 const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
 
+function buildSilenceFilterChain({ isSurround = false, useCenterChannel = true, thresholdDb = -30 } = {}) {
+  const thr = Number.isFinite(Number(thresholdDb)) ? Number(thresholdDb) : -30;
+  const base = `highpass=f=300,lowpass=f=3400,silencedetect=n=${thr}dB:d=0.30`;
+  return (isSurround && useCenterChannel) ? `pan=mono|c0=FC,${base}` : base;
+}
+
 function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, envelopeProcs, runFF, killGroup, tracksCache, parseSilencedetectToSpeech, parseTracksFromStderr, makeCacheKey, probeTracks, probeKeyframe, cors, json, findFile, getCacheEntry, isDiskFileTrulyComplete, isFileRangeOnDisk, prioritizeFilePieces, startReadAheadPump, kickTorrentWires, activeMuxStart, port, token, acquireStreamRef = () => {}, releaseStreamRef = () => {}, resolveAacEncoder = () => (process.platform === 'darwin' ? 'aac_at' : 'aac'), shouldFallbackFromAacAt = (code, aacEnc, errTail) => aacEnc === 'aac_at' && code !== 0 && code !== null && code !== undefined && /\b(aac_at|audiotoolbox|encoder|unknown encoder|error initializing output stream|cannot open|failed to open|audio encoder|avcodec_open2)\b/i.test(String(errTail || '')) }) {
   function hasAudioSignal(buf) {
     if (!buf || buf.length < 16000 * 15) return false;
@@ -35,7 +41,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     (async () => {
       let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
+        try { cached = await probeTracks(hash, idx); } catch (e) { console.warn('[audio-probe] probeTracks falhou:', e && e.message ? e.message : e); }
       }
       if (res.destroyed) return;
       if (res.headersSent) return;
@@ -86,7 +92,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       const b64 = out.toString('base64');
       setBoundedRecord(envelopeCache, envKey, b64, AUDIO_CACHE_MAX);
       if (!res.destroyed && !res.headersSent) json(res, 200, { ok: true, rate: 100, start: startSec, env: b64 });
-    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} } });
+    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) { console.warn('[audio-probe] falha ao responder 500:', x && x.message ? x.message : x); } } });
   }
 
   const silenceCache = {};
@@ -97,7 +103,10 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     const sKey = `${hash.toLowerCase()}:${idx}:${aIdx}:${Math.round(startSec)}:${Math.round(dur)}`;
     const cachedSilence = getBoundedRecord(silenceCache, sKey);
     if (cachedSilence) {
-      return json(res, 200, { ok: true, start: startSec, dur, intervals: cachedSilence, cached: true });
+      const cIntervals = Array.isArray(cachedSilence) ? cachedSilence : (cachedSilence.intervals || []);
+      const cCenter = Array.isArray(cachedSilence) ? false : Boolean(cachedSilence.centerChannel);
+      const cThr = Array.isArray(cachedSilence) ? -30 : (cachedSilence.thresholdDb ?? -30);
+      return json(res, 200, { ok: true, start: startSec, dur, intervals: cIntervals, centerChannel: cCenter, thresholdDb: cThr, attempts: 0, cached: true });
     }
     killGroup(envelopeProcs);
     const found = findFile(hash, idx);
@@ -106,7 +115,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
     (async () => {
       let cached = getBoundedRecord(tracksCache, cacheKey);
       if (!cached || !(cached.duration > 0)) {
-        try { cached = await probeTracks(hash, idx); } catch (e) {}
+        try { cached = await probeTracks(hash, idx); } catch (e) { console.warn('[audio-probe] probeTracks falhou:', e && e.message ? e.message : e); }
       }
       if (res.destroyed) return;
       if (res.headersSent) return;
@@ -117,7 +126,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
       const directDiskPath = isFileRangeOnDisk(found && found.torrent, found && found.file, hash, idx, approxByte, 3 * 1024 * 1024);
       const audioTrack = (cached && cached.audio && (cached.audio[aIdx] || cached.audio[0])) || null;
       const isSurround = /5\.1|7\.1|6\.1|quad|5\.0|side/i.test(audioTrack ? (audioTrack.ch || '') : '');
-      const baseSpeechAf = 'highpass=f=300,lowpass=f=3400,silencedetect=n=-30dB:d=0.30';
+      const MAX_STDERR_BYTES = 256 * 1024;
 
       const runSilence = (afChain) => new Promise((resolve) => {
         const args = ['-hide_banner', '-nostats', '-loglevel', 'info', '-threads', '1', '-filter_threads', '1', '-probesize', directDiskPath ? '1M' : '2M', '-analyzeduration', directDiskPath ? '1000000' : '1500000'];
@@ -126,33 +135,67 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         args.push('-i', directDiskPath || `${SELF}/stream/${hash}/${idx}?bg=1`, '-t', String(dur), '-vn', '-map', `0:a:${aIdx}?`, '-af', afChain, '-f', 'null', '-');
         const ff = runFF(args, { stdio: ['ignore', 'ignore', 'pipe'] }, envelopeProcs);
         let err = '';
-        const to = setTimeout(() => { try { ff.kill('SIGKILL'); } catch (e) {} }, 25000);
-        ff.stderr.on('data', d => { err += String(d); });
+        let done = false;
         const onClose = () => { try { ff.kill('SIGKILL'); } catch (e) {} };
-        ff.on('error', () => { clearTimeout(to); res.removeListener('close', onClose); resolve(''); });
-        ff.on('close', () => { clearTimeout(to); res.removeListener('close', onClose); resolve(err); });
-        res.on('close', onClose);
+        const finish = (val) => {
+          if (done) return;
+          done = true;
+          clearTimeout(to);
+          if (typeof res.removeListener === 'function') {
+            res.removeListener('close', onClose);
+            res.removeListener('error', onClose);
+          }
+          resolve(val);
+        };
+        const to = setTimeout(() => { onClose(); finish(err); }, 25000);
+        if (ff.stderr) {
+          ff.stderr.on('data', d => {
+            if (err.length < MAX_STDERR_BYTES) err += String(d).slice(0, MAX_STDERR_BYTES - err.length);
+          });
+        }
+        ff.on('error', () => finish(''));
+        ff.on('close', () => finish(err));
+        if (typeof res.on === 'function') {
+          res.on('close', onClose);
+          res.on('error', onClose);
+        }
       });
 
-      let usedCenterChannel = Boolean(isSurround);
-      let stderrLog = await runSilence((isSurround ? 'pan=mono|c0=FC,' : '') + baseSpeechAf);
-      let intervals = parseSilencedetectToSpeech(stderrLog, startSec, dur);
-      // Fallback automático para mistura completa se o canal central (FC) do 5.1/7.1 vier silencioso ou sem diálogo
-      if (isSurround && intervals.length < 3 && !res.destroyed) {
-        stderrLog = await runSilence(baseSpeechAf);
-        const fallbackIntervals = parseSilencedetectToSpeech(stderrLog, startSec, dur);
-        if (fallbackIntervals.length > intervals.length) {
-          intervals = fallbackIntervals;
-          usedCenterChannel = false;
+      const plan = isSurround
+        ? [
+            { useCenterChannel: true, thresholdDb: -30 },
+            { useCenterChannel: true, thresholdDb: -25 },
+            { useCenterChannel: true, thresholdDb: -22 },
+            { useCenterChannel: false, thresholdDb: -30 },
+            { useCenterChannel: false, thresholdDb: -25 }
+          ]
+        : [{ useCenterChannel: false, thresholdDb: -30 }];
+
+      let bestIntervals = [];
+      let bestThresholdDb = -30;
+      let bestUsedCenter = Boolean(isSurround);
+      let attempts = 0;
+
+      for (const step of plan) {
+        if (res.destroyed || bestIntervals.length >= 3) break;
+        attempts++;
+        const afChain = buildSilenceFilterChain({ isSurround, useCenterChannel: step.useCenterChannel, thresholdDb: step.thresholdDb });
+        const stderrLog = await runSilence(afChain);
+        const cur = parseSilencedetectToSpeech(stderrLog, startSec, dur);
+        if (cur.length > bestIntervals.length) {
+          bestIntervals = cur;
+          bestThresholdDb = step.thresholdDb;
+          bestUsedCenter = Boolean(isSurround && step.useCenterChannel);
         }
       }
-      if (intervals.length >= 3) {
-        setBoundedRecord(silenceCache, sKey, intervals, AUDIO_CACHE_MAX);
+
+      if (bestIntervals.length >= 3) {
+        setBoundedRecord(silenceCache, sKey, { intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb }, AUDIO_CACHE_MAX);
       }
       if (!res.destroyed && !res.headersSent) {
-        json(res, 200, { ok: intervals.length >= 2, start: startSec, dur, intervals, centerChannel: usedCenterChannel });
+        json(res, 200, { ok: bestIntervals.length >= 2, start: startSec, dur, intervals: bestIntervals, centerChannel: bestUsedCenter, thresholdDb: bestThresholdDb, attempts });
       }
-    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) {} } });
+    })().catch((e) => { if (!res.destroyed && !res.headersSent) { try { json(res, 500, { ok: false, error: String(e && e.message || e) }); } catch (x) { console.warn('[audio-probe] falha ao responder 500:', x && x.message ? x.message : x); } } });
   }
 
   function serveTranscode(req, res, hash, idx, startSec, audioN, found, useHwVideo = false) {
@@ -277,7 +320,7 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         release();
         console.error('[ffmpeg] falhou:', e.message);
         if (!res.headersSent) {
-          try { json(res, 502, { ok: false, error: 'Falha no transcode.' }); } catch (_) {}
+          try { json(res, 502, { ok: false, error: 'Falha no transcode.' }); } catch (x) { console.warn('[audio-probe] falha ao responder 502:', x && x.message ? x.message : x); }
         } else {
           try { res.destroy(); } catch (x) {}
         }
@@ -294,4 +337,4 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
   return { hasAudioSignal, serveEnvelope, serveSilencedetect, serveTranscode, envelopeCache, silenceCache };
 }
 
-module.exports = { createAudioProbeHelpers };
+module.exports = { createAudioProbeHelpers, buildSilenceFilterChain };

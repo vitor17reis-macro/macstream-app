@@ -15,6 +15,8 @@ const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const { selectPreferredRemuxAudio, parseTracksFromStderr, parseSilencedetectToSpeech } = require(path.join(ROOT, 'engine.js'));
+const { buildSilenceFilterChain } = require(path.join(ROOT, 'engine', 'audio-probe.js'));
+const { needsHevcHvc1Retag } = require(path.join(ROOT, 'engine', 'remux-helpers.js'));
 
 let ffmpegPath = null;
 try {
@@ -53,7 +55,7 @@ function runFfmpegCollect(args, { collectStdout = false, timeoutMs = 25000 } = {
       finish(-2);
     }, timeoutMs);
     if (collectStdout && p.stdout) p.stdout.on('data', (d) => outChunks.push(d));
-    if (p.stderr) p.stderr.on('data', (d) => { if (err.length < 131072) err += String(d); });
+    if (p.stderr) p.stderr.on('data', (d) => { if (err.length < 262144) err += String(d); });
     p.on('error', (e) => { err += String(e && e.message || e); finish(-1); });
     p.on('close', (code) => finish(code));
   });
@@ -121,6 +123,53 @@ function testLoopbackRangeTtfb(filePath) {
       });
     });
   });
+}
+
+async function runAdaptiveSilencedetect(filePath, audioIdx, isSurround, startSec, durSec) {
+  const plan = isSurround
+    ? [
+        { useCenterChannel: true, thresholdDb: -30 },
+        { useCenterChannel: true, thresholdDb: -25 },
+        { useCenterChannel: true, thresholdDb: -22 },
+        { useCenterChannel: false, thresholdDb: -30 },
+        { useCenterChannel: false, thresholdDb: -25 }
+      ]
+    : [{ useCenterChannel: false, thresholdDb: -30 }];
+
+  let best = [];
+  let bestThr = -30;
+  let bestCenter = Boolean(isSurround);
+  let totalMs = 0;
+  let attempts = 0;
+
+  for (const step of plan) {
+    if (best.length >= 3) break;
+    attempts++;
+    const afChain = buildSilenceFilterChain({
+      isSurround,
+      useCenterChannel: step.useCenterChannel,
+      thresholdDb: step.thresholdDb
+    });
+    const res = await runFfmpegCollect([
+      '-hide_banner', '-nostats', '-loglevel', 'info', '-threads', '1', '-filter_threads', '1',
+      '-ss', String(startSec), '-i', filePath, '-t', String(durSec),
+      '-vn', '-map', `0:a:${audioIdx}?`, '-af', afChain, '-f', 'null', '-'
+    ], { timeoutMs: 25000 });
+    totalMs += res.ms;
+    const cur = parseSilencedetectToSpeech(res.stderr || '', startSec, durSec);
+    if (cur.length > best.length) {
+      best = cur;
+      bestThr = step.thresholdDb;
+      bestCenter = Boolean(isSurround && step.useCenterChannel);
+    }
+  }
+  return {
+    intervals: best,
+    thresholdDb: bestThr,
+    mode: bestCenter ? 'FC' : 'mix',
+    ms: totalMs,
+    attempts
+  };
 }
 
 async function main() {
@@ -194,9 +243,9 @@ async function main() {
       push('FAIL', `Remux MP4 [${label}]`, 'remuxReady=true mas remuxMp4Path ausente/vazio');
     } else if (hasRemux) {
       const rStat = fs.statSync(item.remuxMp4Path);
-      push('PASS', `Remux MP4 [${label}]`, `Pronto (${(rStat.size / 1048576).toFixed(1)} MB, remuxAudioIdx=${Number.isInteger(item.remuxAudioIdx) ? item.remuxAudioIdx : 'não gravado'})`);
+      push('PASS', `Remux MP4 [${label}]`, `Pronto (${(rStat.size / 1048576).toFixed(1)} MB, remuxAudioIdx=${Number.isInteger(item.remuxAudioIdx) ? item.remuxAudioIdx : 'não gravado'}${item.remuxVideoTag ? `, tag=${item.remuxVideoTag}` : ''})`);
     } else {
-      push('INFO', `Remux MP4 [${label}]`, 'Sem .remux.mp4 em disco');
+      push('INFO', `Remux MP4 [${label}]`, item.remuxSkippedReason ? `Sem .remux.mp4 (adiado: ${item.remuxSkippedReason})` : 'Sem .remux.mp4 em disco');
     }
 
     // Probe real com ffmpeg-static
@@ -206,10 +255,17 @@ async function main() {
     const pixFmt = pixMatch ? pixMatch[1] : 'desconhecido';
     const audioDesc = (tracks.audio || []).map(a => `#${a.n}:${a.lang || 'und'}/${a.codec || '?'}/${a.ch || '?'}`).join(', ') || 'nenhuma';
     const pref = selectPreferredRemuxAudio(tracks);
-    push('INFO', `Probe [${label}]`, `video=${tracks.video || '?'} (${pixFmt}) | dur=${Math.round(tracks.duration || 0)}s | audio=[${audioDesc}] | pref=#${pref.audioIdx}(${pref.lang || 'und'})`);
+    push('INFO', `Probe [${label}]`, `video=${tracks.video || '?'} (${pixFmt}) | tag=${tracks.videoTag || '?'} | dur=${Math.round(tracks.duration || 0)}s | audio=[${audioDesc}] | pref=#${pref.audioIdx}(${pref.lang || 'und'})`);
 
-    if (/10le/i.test(pixFmt) && /hevc|h265/i.test(tracks.video || '')) {
-      push('WARN', `HEVC 10-bit [${label}]`, `Pixel format ${pixFmt} (atenção a descodificação HW no Intel UHD 617)`);
+    if (/hevc|h265/i.test(tracks.video || '')) {
+      const needsRetag = needsHevcHvc1Retag({ fileName: item.name, localPath: item.localPath, cachedTracks: tracks });
+      if (tracks.videoTag === 'hvc1') {
+        push('PASS', `HEVC hvc1 [${label}]`, `tag=hvc1 (${pixFmt}) — otimizado para descodificação HW Intel UHD 617`);
+      } else if (tracks.videoTag === 'hev1' || needsRetag) {
+        push('WARN', `HEVC hev1 [${label}]`, `tag=${tracks.videoTag || 'hev1'} (${pixFmt}) — candidato a re-tag lossless hvc1 para Intel UHD 617`);
+      } else if (/10le/i.test(pixFmt)) {
+        push('WARN', `HEVC 10-bit [${label}]`, `Pixel format ${pixFmt}, tag=${tracks.videoTag || '?'} (atenção a descodificação HW no Intel UHD 617)`);
+      }
     }
 
     // Verificar dual-audio rus/eng com remuxAudioIdx errado ou ausente
@@ -217,7 +273,7 @@ async function main() {
       const hasRus0 = tracks.audio[0] && /^(rus|ru)$/i.test(tracks.audio[0].lang || '');
       const hasEngAlt = tracks.audio.some((a, i) => i > 0 && /^(eng|en)$/i.test(a.lang || ''));
       if (hasRus0 && hasEngAlt && (!Number.isInteger(item.remuxAudioIdx) || item.remuxAudioIdx !== pref.audioIdx)) {
-        push('WARN', `Dual-Audio Remux [${label}]`, `remuxAudioIdx=${item.remuxAudioIdx ?? 'ausente'} mas faixa eng preferida é #${pref.audioIdx} (será re-remuxado na v6.4)`);
+        push('WARN', `Dual-Audio Remux [${label}]`, `remuxAudioIdx=${item.remuxAudioIdx ?? 'ausente'} mas faixa eng preferida é #${pref.audioIdx} (será re-remuxado em segundo plano)`);
       } else if (Number.isInteger(item.remuxAudioIdx) && item.remuxAudioIdx === pref.audioIdx) {
         push('PASS', `Dual-Audio Remux [${label}]`, `remuxAudioIdx=#${item.remuxAudioIdx} alinhado com faixa preferida (${pref.lang || 'und'})`);
       }
@@ -249,19 +305,26 @@ async function main() {
       push('FAIL', `Range 206 TTFB [${label}]`, `Falhou: ${ttfb.error || ('HTTP ' + ttfb.status)}`);
     }
 
-    // silencedetect real na faixa preferida
+    // silencedetect adaptativo real na faixa preferida (pan=mono|c0=FC + retry -30/-25/-22dB)
     const sdStart = (tracks.duration || 0) > 140 ? 90 : 0;
     const sdDur = (tracks.duration || 0) > 140 ? 45 : Math.min(20, Math.max(5, Math.floor(tracks.duration || 10)));
-    const sdRes = await runFfmpegCollect([
-      '-hide_banner', '-nostats', '-loglevel', 'info', '-threads', '1', '-filter_threads', '1',
-      '-ss', String(sdStart), '-i', item.localPath, '-t', String(sdDur),
-      '-vn', '-map', `0:a:${pref.audioIdx}?`, '-af', 'highpass=f=300,lowpass=f=3400,silencedetect=n=-30dB:d=0.30', '-f', 'null', '-'
-    ], { timeoutMs: 25000 });
-    const speech = parseSilencedetectToSpeech(sdRes.stderr || '', sdStart, sdDur);
-    if (speech.length >= 2) {
-      push('PASS', `Silencedetect [${label}]`, `${speech.length} intervalos de fala na faixa #${pref.audioIdx} em ${sdRes.ms} ms`);
+    const audioTrack = (tracks.audio && (tracks.audio[pref.audioIdx] || tracks.audio[0])) || null;
+    const isSurround = /5\.1|7\.1|6\.1|quad|5\.0|side/i.test(audioTrack ? (audioTrack.ch || '') : '');
+    const sdWin1 = await runAdaptiveSilencedetect(item.localPath, pref.audioIdx, isSurround, sdStart, sdDur);
+    let sdDetail = `t=${sdStart}s: faixa=#${pref.audioIdx} | modo=${sdWin1.mode} | thr=${sdWin1.thresholdDb}dB | intervalos=${sdWin1.intervals.length} | ms=${sdWin1.ms}`;
+    let bestCount = sdWin1.intervals.length;
+
+    if (sdWin1.intervals.length < 2 && (tracks.duration || 0) > 300) {
+      const altStart = 240;
+      const sdWin2 = await runAdaptiveSilencedetect(item.localPath, pref.audioIdx, isSurround, altStart, 45);
+      sdDetail += ` ; t=${altStart}s: modo=${sdWin2.mode} | thr=${sdWin2.thresholdDb}dB | intervalos=${sdWin2.intervals.length} | ms=${sdWin2.ms}`;
+      bestCount = Math.max(bestCount, sdWin2.intervals.length);
+    }
+
+    if (bestCount >= 2) {
+      push('PASS', `Silencedetect [${label}]`, sdDetail);
     } else {
-      push('INFO', `Silencedetect [${label}]`, `${speech.length} intervalos em ${sdDur}s (faixa #${pref.audioIdx}, ${sdRes.ms} ms)`);
+      push('INFO', `Silencedetect [${label}]`, sdDetail);
     }
   }
 

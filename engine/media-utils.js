@@ -455,10 +455,15 @@ function parseTracksFromStderr(err) {
   const audio = [];
   const subs = [];
   let video = '';
+  let videoTag = undefined;
   err.split(/\n(?=\s+Stream #)/).forEach(block => {
     const head = block.split('\n')[0];
     const vm = /Stream #\d+:\d+[^:]*: Video: (\w+)/.exec(head);
-    if (vm && !video) video = vm[1].toLowerCase();
+    if (vm && !video) {
+      video = vm[1].toLowerCase();
+      const vt = /Video:[^,]*\(([a-z0-9]{4})\s*\/\s*0x[0-9a-f]+\)/i.exec(head);
+      if (vt) videoTag = vt[1].toLowerCase();
+    }
     const am = /Stream #\d+:\d+(?:\((\w+)\))?[^:]*: Audio: (\w+)[^,]*, (\d+) Hz, ([^,]+)/.exec(head);
     if (am) {
       const tm = /title\s*:\s*(.+)/.exec(block);
@@ -508,7 +513,7 @@ function parseTracksFromStderr(err) {
       intro = { ok: true, startSec: durIntro.startSec, endSec: durIntro.endSec, duration: durIntro.duration, source: 'chapter-length' };
     }
   }
-  return { ok: duration > 0 || audio.length > 0, duration, audio, subs, video, chapters, intro };
+  return { ok: duration > 0 || audio.length > 0, duration, audio, subs, video, videoTag, chapters, intro };
 }
 
 module.exports = {

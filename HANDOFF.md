@@ -1,3 +1,20 @@
+## MacStream v6.5 — Precisão Acústica DTS 5.1, HEVC HW `hvc1` (Intel UHD 617), Guarda de Disco & Modularização de Remux
+- **Fase 1 — `silencedetect` Adaptativo para DTS 5.1 / BluRay (`engine/audio-probe.js`, `scripts/qa-real.js`):**
+  - Extraído helper puro `buildSilenceFilterChain({ isSurround, useCenterChannel, thresholdDb })` em `engine/audio-probe.js`.
+  - `serveSilencedetect` executa retry adaptativo ordenado em faixas surround (`FC @ -30dB → -25dB → -22dB → mix @ -30dB → -25dB`), abortando em `res.destroyed` ou assim que `bestIntervals.length >= 3`, preservando sempre o melhor resultado (`centerChannel`, `thresholdDb`, `attempts`), com `stderr` limitado a `256 KB` e cleanup de `close`/`error`.
+  - `scripts/qa-real.js` adota a mesma estratégia adaptativa `FC`/`mix` e testa janela alternativa `t=240s` quando `t=90s` devolve `< 2` intervalos em episódios `> 300s`.
+- **Fase 2 — Deteção de `videoTag` (`hev1` vs `hvc1`) & Modularização de Remux (`engine/media-utils.js`, `engine/remux-helpers.js`, `engine.js`, `scripts/qa-real.js`):**
+  - `parseTracksFromStderr` extrai `videoTag` (`hev1`, `hvc1`, `avc1`, ou `undefined` quando ausente).
+  - Criado módulo coeso `engine/remux-helpers.js` (`406` linhas) com `selectPreferredRemuxAudio`, `needsHevcHvc1Retag`, `shouldForceDualAudioReRemux`, `planRemuxStrategy`, `buildRemuxFfmpegArgs`, `shouldFallbackFromAacAt` e `createRemuxManager` — reduzindo `engine.js` de **`1459 → 1231` linhas** (`-228` linhas, meta `<= 1360`).
+  - Ficheiros `.mp4`/`.m4v` HEVC com tag `hev1` passam a planear `'retag-hvc1'` lossless (`-c:v copy -tag:v hvc1 -c:a copy -movflags +faststart`) para ativar descodificação HW no Intel UHD 617, gravando `entry.remuxVideoTag = 'hvc1'`.
+  - `scripts/qa-real.js` reporta `tag=` no probe e distingue `[WARN] HEVC hev1` de `[PASS] HEVC hvc1`.
+- **Fase 3 & 7 — Guarda de Espaço Livre em Disco & Observabilidade (`engine/remux-helpers.js`, `engine.js`, `engine/http-router.js`, `renderer/js/player-progress.js`):**
+  - Validação prévia de `diskFreeBytes` contra `1.5× length` (`remux`) ou `1.25× length` (`retag-hvc1`): em espaço insuficiente, adia sem lançar FFmpeg, grava `entry.remuxSkippedReason = 'low-disk'` e limpa automaticamente quando o espaço recupera.
+  - Exposto `remuxSkippedReason` / `remuxVideoTag` em `/cache-info`, resumo `cache.diskFreeBytes` / `cache.remuxSkippedLowDisk` em `/report` e na linha de telemetria de `copyDiagnosticReport()`.
+- **Fase 4 & 5 — Auditoria & Testes Comportamentais `[172]`–`[178]` (`tests/run.js`):**
+  - Confirmado `forceReRemux` diferido seguro (sem apagar `.remux.mp4` até `renameSync` atómico) e `serveTranscode` sem `pan=mono|c0=FC` na reprodução e com `-tag:v hvc1` em HEVC.
+  - Adicionados 7 testes 100% comportamentais (`[172]`–`[178]` → **`178/178`** em `tests/run.js`, `50/50` em `tests/suite50.js`, `58/58` em `tests/extra.js`); `catch {}` vazios em **`314`** (`<= 316`); invariantes preservados (`0 !important`, `0 blur`, `0 animate-ping|pulse`, `0` Tailwind hardcoded, `16` hexes fora de `tokens.css`).
+
 ## MacStream v6.4 — Qualidade Real de Visualização, Dual-Audio MP4 0ms, HUD vs Legendas & `qa:real`
 - **Dual-Audio 100% em Cache sem Re-Remux Infinito (`engine.js`, `engine/torrent-lifecycle.js`, `engine/http-router.js`, `renderer/js/player-engine.js`, `renderer/js/player-tracks.js`, `renderer/js/player-progress.js`, `renderer/js/player.js`):**
   - Adicionado `selectPreferredRemuxAudio(tracks)` (prefere `eng` sobre dobragens `rus`/etc. e diálogo sobre comentários) em `triggerAutoRemuxIfNeeded`, mapeando `-map 0:v:0 -map 0:a:<idx>?` e persistindo `remuxAudioIdx`, `remuxAudioLang` e `remuxAudioCount` no manifesto.

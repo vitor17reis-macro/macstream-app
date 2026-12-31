@@ -651,6 +651,8 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
           existsOnDisk: exists,
           remuxReady,
           remuxing: Boolean(entry.remuxing),
+          remuxSkippedReason: entry.remuxSkippedReason || null,
+          remuxVideoTag: entry.remuxVideoTag || null,
           isPrimary: cacheManifest.primaryHash === entry.infoHash,
           isPreload: cacheManifest.preloadHash === entry.infoHash,
           pieceMap: completed ? new Array(48).fill(1) : (ff && t ? computePieceMap(t, ff, 48) : [])
