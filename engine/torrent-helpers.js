@@ -228,7 +228,10 @@ function createTorrentHelpers(deps = {}) {
     notifyTorrentBufWaiters(hash, buf);
     if (!c) return true;
     const t = findExistingTorrent(c, hash);
-    if (!t || t.ready) return Boolean(t && t.ready);
+    if (!t || t.ready || t._msCreatedFromBuf || t._msMetaInjected || (Array.isArray(t.files) && t.files.length > 0)) {
+      return Boolean(t && (t.ready || (Array.isArray(t.files) && t.files.length > 0)));
+    }
+    t._msMetaInjected = true;
     const savedPeers = [];
     try {
       (t.wires || []).forEach(w => {
@@ -239,8 +242,10 @@ function createTorrentHelpers(deps = {}) {
     }
     const savedAnnounce = Array.from(new Set([...(Array.isArray(t.announce) ? t.announce : []), ...TRACKERS]));
     const tPath = t.path || getTorrentDir(hash);
+    let calledOnMeta = false;
     try {
       if (typeof t._onMetadata === 'function') {
+        calledOnMeta = true;
         t._onMetadata(buf);
         t.once('ready', () => kickTorrentWires(t));
         if (t.ready) {
@@ -249,31 +254,38 @@ function createTorrentHelpers(deps = {}) {
         }
       }
     } catch (e) {
+      calledOnMeta = false;
       console.warn('[torrent-helpers] falha em _onMetadata:', e && e.message ? e.message : e);
     }
-    setTimeout(() => {
+    const fallbackDelay = calledOnMeta ? 2500 : 180;
+    const fbTimer = setTimeout(() => {
       try {
         const cur = findExistingTorrent(c, hash);
-        if (cur && !cur.ready) {
-          try { cur.destroy({ destroyStore: false }); } catch (e) { console.warn('[torrent-helpers] destroy torrent pré-injeção falhou:', e && e.message ? e.message : e); }
-          const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
-          attachWireMetadataHelper(nt, c, hash);
-          savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) { console.warn('[torrent-helpers] restaurar peer após injeção falhou:', e && e.message ? e.message : e); } });
-          nt.once('ready', () => kickTorrentWires(nt));
+        // Nunca destrói um torrent que já está pronto ou já carregou ficheiros (ex.: pack grande a inicializar _verifyPieces)
+        if (!cur || cur.destroyed || cur.ready || cur._msCreatedFromBuf || (Array.isArray(cur.files) && cur.files.length > 0)) {
+          return;
         }
+        try { cur.destroy({ destroyStore: false }); } catch (e) { console.warn('[torrent-helpers] destroy torrent pré-injeção falhou:', e && e.message ? e.message : e); }
+        const nt = c.add(buf, { path: tPath, announce: savedAnnounce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
+        nt._msCreatedFromBuf = true;
+        attachWireMetadataHelper(nt, c, hash);
+        savedPeers.forEach(addr => { try { nt.addPeer(addr); } catch (e) { console.warn('[torrent-helpers] restaurar peer após injeção falhou:', e && e.message ? e.message : e); } });
+        nt.once('ready', () => kickTorrentWires(nt));
       } catch (e) {
         console.warn('[torrent-helpers] falha no fallback de injeção de metadados:', e && e.message ? e.message : e);
       }
-    }, 180);
+    }, fallbackDelay);
+    if (typeof fbTimer.unref === 'function') fbTimer.unref();
     return true;
   }
 
   function attachWireMetadataHelper(t, c, hash) {
     if (!t || t._msHooked) return;
     t._msHooked = true;
-    if (hash) {
+    const alreadyHasMeta = Boolean(t.ready || t._msCreatedFromBuf || (Array.isArray(t.files) && t.files.length > 0));
+    if (hash && !alreadyHasMeta) {
       fetchCachedTorrentBuffer(hash, 5000, onRequestTorrentBuf).then((buf) => {
-        if (buf && !t.ready && !t.destroyed) {
+        if (buf && !t.ready && !t.destroyed && !t._msCreatedFromBuf && !(Array.isArray(t.files) && t.files.length > 0)) {
           injectMetadataIntoTorrent(c, hash, buf);
         }
       }).catch(() => {});

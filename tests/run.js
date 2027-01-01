@@ -9006,6 +9006,54 @@ return loadIptvStreamOnVideo;`
     assert.strictEqual(launched.stream.infoHash, 'f3cc', 'Fallback de 1080p deve escolher 1080p e nunca 360p');
   });
 
+  await test('[249] injectMetadataIntoTorrent/attachWireMetadataHelper nunca entram em loop de destroy em packs grandes (ready > 180ms, files > 0)', async () => {
+    const { createTorrentHelpers } = require(path.join(root, 'engine', 'torrent-helpers.js'));
+    const h = 'f3cc0ba32c3f02e5ba531d8e5790b5fda0dd96dd';
+    const fakeBuf = Buffer.concat([Buffer.from('d4:infod4:name4:testee')]);
+    let destroys = 0;
+    let adds = 0;
+    let metaCalls = 0;
+    const t = {
+      infoHash: h, ready: false, destroyed: false, files: [], wires: [], announce: [], path: os.tmpdir(),
+      _msCreatedFromBuf: true,
+      _onMetadata() { metaCalls++; this.files = new Array(221).fill({ name: 'ep.mkv' }); },
+      once() {}, on() {},
+      destroy() { destroys++; this.destroyed = true; }
+    };
+    const fakeClient = {
+      torrents: [t],
+      add() { adds++; return t; }
+    };
+    const th = createTorrentHelpers({
+      isValidTorrentBuffer: () => true,
+      fetchCachedTorrentBuffer: async () => fakeBuf,
+      getTorrentDir: () => os.tmpdir(),
+      extractInfoHash: (x) => (typeof x === 'string' ? x.toLowerCase() : null)
+    });
+    th.attachWireMetadataHelper(t, fakeClient, h);
+    th.injectMetadataIntoTorrent(fakeClient, h, fakeBuf);
+    await new Promise(r => setTimeout(r, 260));
+    assert.strictEqual(destroys, 0, 'Pack criado com Buffer não pode ser destruído aos 180ms');
+    assert.strictEqual(adds, 0, 'Não pode recriar o torrent em loop');
+    assert.strictEqual(metaCalls, 0, 'Torrent com _msCreatedFromBuf não deve chamar _onMetadata repetidamente');
+
+    // Caso 2: magnet sem buffer que recebe _onMetadata e preenche files antes de ready
+    let destroys2 = 0;
+    let meta2 = 0;
+    const t2 = {
+      infoHash: h, ready: false, destroyed: false, files: [], wires: [], announce: [], path: os.tmpdir(),
+      _onMetadata() { meta2++; this.files = [{ name: 'ep.mkv' }]; },
+      once() {}, on() {},
+      destroy() { destroys2++; this.destroyed = true; }
+    };
+    const c2 = { torrents: [t2], add() { return t2; } };
+    th.injectMetadataIntoTorrent(c2, h, fakeBuf);
+    th.injectMetadataIntoTorrent(c2, h, fakeBuf);
+    await new Promise(r => setTimeout(r, 260));
+    assert.strictEqual(meta2, 1, '_onMetadata só deve ser invocado uma vez');
+    assert.strictEqual(destroys2, 0, 'Torrent com files preenchidos não pode ser destruído enquanto conclui ready');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

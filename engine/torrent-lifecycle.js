@@ -124,6 +124,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
         ]);
       }
       torrent = c.add(fastBuf || target, { path: torrentStorageDir, announce, deselect: true, strategy: 'sequential', uploads: 8, storeCacheSlots: 2 });
+      if (fastBuf && torrent) torrent._msCreatedFromBuf = true;
     } else if (torrent.paused && typeof torrent.resume === 'function') {
       try { torrent.resume(); } catch (e) { console.warn('[torrent] resume falhou:', e && e.message ? e.message : e); }
     }

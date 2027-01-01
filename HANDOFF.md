@@ -852,3 +852,11 @@ Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas 
   - Em auto-fallback a partir de `4K`/`1080p`/`720p`, filtra primeiro candidatos HD antes de aceitar SD/`360p`.
 - **Teste `[248]` & Validação:**
   - `node tests/run.js`: **`248/248 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**.
+
+## MacStream v8.5 — Eliminação do Loop Infinito de `destroy` (180 ms) em Mega-Packs (`injectMetadataIntoTorrent`) (sobre `a600e21`)
+- **Causa-raiz real de `HTTP 504` / `0 fontes` em `f3cc0ba3` (`QxR`, `221` ficheiros, `1.93 GB`, `125` seeders) (`engine/torrent-helpers.js`, `engine/torrent-lifecycle.js`):**
+  - Quando `ready` de um mega-pack demorava `> 180 ms` (`~637 ms` em `f3cc0ba3`), o timer de fallback `180 ms` em `injectMetadataIntoTorrent()` destruía o torrent e recriava-o com `attachWireMetadataHelper()`, que voltava a chamar `injectMetadataIntoTorrent()` a partir de `torrentBufCache` — criando um **loop infinito de destroy/recreate a cada `180 ms`** até ao timeout `HTTP 504` (`20 s`).
+  - Corrigido com `_msCreatedFromBuf`, `_msMetaInjected`, guarda `t.files.length > 0`, skip de `fetchCachedTorrentBuffer` em `attachWireMetadataHelper()` quando já tem metadados, e atraso de fallback `2500 ms` apenas quando `files.length === 0`.
+  - **Prova real ao vivo:** `GET /start` para `f3cc0ba3` passou de **`HTTP 504` (20 s)** para **`HTTP 200` em `2.5 s`** (`fileIdx: 145`, `2.07 GB`).
+- **Teste `[249]` & Validação:**
+  - `node tests/run.js`: **`249/249 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**.
