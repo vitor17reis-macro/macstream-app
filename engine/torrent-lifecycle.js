@@ -61,7 +61,11 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
                 } catch (e) { console.warn('[torrent-lifecycle] erro ao pausar torrent:', e && e.message ? e.message : e); }
               }
             }
-            releaseDownloadThrottle(findExistingTorrent(activeClient, reqHash));
+            const reqTorrent = findExistingTorrent(activeClient, reqHash);
+            if (!hasActiveNativeStream()) releaseDownloadThrottle(reqTorrent);
+            else if (reqTorrent && typeof reqTorrent.throttleDownload === 'function') {
+              try { reqTorrent.throttleDownload(getBatteryMode() ? 2000 * 1024 : 4500 * 1024); } catch (e) { console.warn('[torrent-lifecycle] throttle térmico primário falhou:', e && e.message ? e.message : e); }
+            }
             releasePreloadThrottleIfPrimaryDone(reqHash, cachedEntry.fileIdx || 0);
           }
           cachedEntry.updatedAt = Date.now();
@@ -333,7 +337,11 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
     if (!activeClient || !Array.isArray(activeClient.torrents)) return false;
     const preloadT = activeClient.torrents.find(t => t && t.infoHash && t.infoHash.toLowerCase() === pHash);
     if (!preloadT) return false;
-    releaseDownloadThrottle(preloadT);
+    if (hasActiveNativeStream() && typeof preloadT.throttleDownload === 'function') {
+      try { preloadT.throttleDownload(getBatteryMode() ? 2000 * 1024 : 4500 * 1024); } catch (e) { console.warn('[preload] manter throttle térmico falhou:', e && e.message ? e.message : e); }
+    } else {
+      releaseDownloadThrottle(preloadT);
+    }
     return true;
   }
 

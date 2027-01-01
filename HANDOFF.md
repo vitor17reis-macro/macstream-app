@@ -812,3 +812,17 @@ Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas 
   - `tests/run.js`: **`237/237 ok`** (invalidação seletiva/total das 3 caches + proteção de *Season Pack*, `/clear` a zerar todos os 5 contadores de `metaCache`, contadores inteiros `>= 0` em `GET /report`, linha `MetaCache:` + redação de privacidade em `copyDiagnosticReport()` e guarda permanente `catch {} <= 80`).
   - `tests/suite50.js`: **`50/50 ok`** (`0` asserções estáticas); `tests/extra.js`: **`58/58 ok`** (`0` estáticas); `qa-real.js --loopback-seed --json`: **`6 PASS | 0 FAIL`** (`0` fugas); invariantes CSS/HTML/DOM intactos (`0 !important`, `0 backdrop-filter: blur`, `0 animate-ping/pulse`, `0` Tailwind hardcoded).
 - **Estado:** Série de auditorias e hardening concluída — **MacStream v8.0** pronto para uso diário no MacBook Air Intel 2019 após aplicação do patch e build/instalação em macOS.
+
+## MacStream v8.1 — Áudio 5.1 `stereo-pan-v1`, Proteção de Reprodução em Disco, Compactação Pós-Remux (`remuxOnly`) & Despejo por Série/Episódio (sobre `975baaf`)
+- **Correção de atenuação `-7.7/-8.1 dB` em `aac_at` para `5.1/surround` (`engine/remux-helpers.js`, `engine/audio-probe.js`):**
+  - Introduzido `SURROUND_DOWNMIX_FILTER` (`pan=stereo|c0=FL+0.707*FC+0.707*BL+0.707*SL|c1=FR+0.707*FC+0.707*BR+0.707*SR,alimiter=limit=0.95`), `isSurroundAudioChannel()`, `getAacAtDownmixFilter()` e `AUDIO_MIX_TAG = 'stereo-pan-v1'`, aplicado em `buildRemuxFfmpegArgs` e `serveTranscode` (recupera `+8.0 dB` em DTS/EAC3 `5.1(side)` mantendo `~29%` mais velocidade face a `aac` nativo e nível `±0.1 dB` em `stereo`/`mono`).
+  - Re-remux seguro em background para `.remux.mp4` antigos sem `remuxAudioMix === 'stereo-pan-v1'` (respeitando guarda de disco `1.5×` e `isKeyActiveInStream`).
+- **Proteção de reprodução `100%` em disco durante preload de *Season Packs* (`engine/torrent-lifecycle.js`, `engine/http-router.js`, `renderer/js/player-engine.js`):**
+  - `startTorrent` (cache-hit `100%`) e `releasePreloadThrottleIfPrimaryDone` mantêm o throttle térmico (`2 MB/s` bateria / `4.5 MB/s` AC) enquanto `hasActiveNativeStream()` está ativo.
+  - `/stream` e `/transcode` deixam de chamar `releaseDownloadThrottle` quando o episódio pedido (`h:idx`) já está `completed: true`.
+  - Em `/stream-mp4/`, o badge de espera aguarda `1500 ms` e a auto-recuperação para `compat` exige `stalls >= 2` e `10 s` (eliminando interrupções por micro-stalls de I/O).
+- **Compactação pós-remux (`cleanupOriginalAfterRemux`, `remuxOnly: true`) & Despejo inteligente (`engine/remux-helpers.js`, `engine.js`):**
+  - Após `.remux.mp4` validado (`code === 0`, `> 64 KB`, `>= 40%` do original, caminho distinto não partilhado e sem `activeStreamRefs` ativo — caso contrário adiado via `pendingOrigCleanup` e limpo em `releaseStreamRef`), preserva `videoHash` + `originalName`, desseleciona/liberta o torrent para impedir re-download, remove o `.mkv` duplicado (`~52%` de espaço poupado em SSD), atualiza `localPath = mp4Path` / `length = mp4Size` / `remuxOnly = true` e limpa duplicados já validados no arranque.
+  - `enforceCachePolicy` prioriza episódios da mesma série ativa (`activeImdbId`) antes de outras séries e preserva o episódio mais baixo (`E05` antes de `E06`) em despejos por quota.
+- **Testes `[238]`–`[244]` & Validação:**
+  - `node tests/run.js`: **`244/244 ok`** (`0` falhas); `node tests/suite50.js`: **`50/50 ok`**; `node tests/extra.js`: **`58/58 ok`**; `qa-real.js --loopback-seed --json`: **`6 PASS | 0 FAIL`** (`0` fugas).

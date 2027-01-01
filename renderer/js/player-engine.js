@@ -123,6 +123,8 @@
           if (token !== state.playToken || v.paused) return;
           clearTimeout(state.bufferStatusTimer);
           clearTimeout(state.stallRecoverTimer);
+          const isMp4Cache = Boolean(url && url.includes('/stream-mp4/'));
+          const isRawEngineStream = Boolean(url && url.includes('/stream/') && state.engineInfo && state.engineInfo.ffmpeg);
           state.bufferStatusTimer = setTimeout(() => {
             if (token !== state.playToken || v.paused || v.readyState >= 3) return;
             const ctx = state.playingContext;
@@ -137,17 +139,16 @@
             const b = document.getElementById('playerFastSeekBadge');
             const bt = document.getElementById('playerFastSeekText');
             if (b && bt) { bt.textContent = describePlayerWaitStatus(); b.classList.remove('hidden'); }
-          }, 650);
-          // Auto-recuperação: se um Cache MP4 (4.5s) ou stream direto com dados em cache (6.5s após múltiplos stalls) encravar, muda para compat
-          const isMp4Cache = Boolean(url && url.includes('/stream-mp4/'));
-          const isRawEngineStream = Boolean(url && url.includes('/stream/') && state.engineInfo && state.engineInfo.ffmpeg);
+          }, isMp4Cache ? 1500 : 650);
+          // Auto-recuperação: um MP4 100% em disco não deve cair para compat por um micro-stall transitório (ex.: I/O de preload).
           if (!state.compat && (isMp4Cache || isRawEngineStream)) {
-            const waitMs = isMp4Cache ? 4500 : 6500;
+            const waitMs = isMp4Cache ? 10000 : 6500;
             state.stallRecoverTimer = setTimeout(() => {
               if (token !== state.playToken || v.paused || v.readyState >= 3 || state.compat) return;
               const ctx = state.playingContext;
               const tel = state.lastTel || {};
-              const hasData = isMp4Cache || ((tel.downloaded || 0) >= 2 * 1024 * 1024 && (ctx && (ctx._stallCount || 0) >= 2));
+              const stalls = ctx ? (ctx._stallCount || 0) : 0;
+              const hasData = isMp4Cache ? (stalls >= 2) : ((tel.downloaded || 0) >= 2 * 1024 * 1024 && stalls >= 2);
               if (ctx && hasData && !ctx._mp4FallbackTried) {
                 ctx._mp4FallbackTried = true;
                 showPlayerOsd('⚡ A recuperar reprodução (Modo Compatibilidade)…');

@@ -1,6 +1,7 @@
 "use strict";
 
 const { getBoundedRecord, setBoundedRecord } = require('./bounded-cache');
+const { getAacAtDownmixFilter, isSurroundAudioChannel } = require('./remux-helpers');
 
 function buildSilenceFilterChain({ isSurround = false, useCenterChannel = true, thresholdDb = -30 } = {}) {
   const thr = Number.isFinite(Number(thresholdDb)) ? Number(thresholdDb) : -30;
@@ -276,8 +277,16 @@ function createAudioProbeHelpers({ spawn, ffmpegPath, SELF, transcodeProcs, enve
         args.push('-c:v', 'copy');
         if (isHevc) args.push('-tag:v', 'hvc1');
       }
-      args.push('-avoid_negative_ts', 'make_zero', '-c:a', aacEnc, '-b:a', '192k', '-ac', '2',
-        '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+      const audioTrack = cached && Array.isArray(cached.audio) ? (cached.audio[audioN || 0] || cached.audio[0]) : null;
+      const isSurround = audioTrack ? isSurroundAudioChannel(audioTrack.ch) : true;
+      const downmixAf = getAacAtDownmixFilter({ aacEnc, isSurround });
+      args.push('-avoid_negative_ts', 'make_zero');
+      if (downmixAf) {
+        args.push('-af', downmixAf, '-c:a', aacEnc, '-b:a', '192k');
+      } else {
+        args.push('-c:a', aacEnc, '-b:a', '192k', '-ac', '2');
+      }
+      args.push('-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
       return { args, aacEnc };
     };
 

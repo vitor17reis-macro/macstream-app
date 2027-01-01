@@ -7,7 +7,7 @@ const { createAudioProbeHelpers } = require("./engine/audio-probe");
 const { createVadProbeHelpers } = require("./engine/vad-probe");
 const { createWhisperAnchorHelpers } = require("./engine/whisper-anchor");
 const { createDiskServeHelpers } = require('./engine/disk-serve');
-const { shouldFallbackFromAacAt, selectPreferredRemuxAudio, createRemuxManager } = require('./engine/remux-helpers');
+const { AUDIO_MIX_TAG, shouldFallbackFromAacAt, selectPreferredRemuxAudio, cleanupOriginalAfterRemux, createRemuxManager } = require('./engine/remux-helpers');
 const { getBoundedMap, setBoundedMap, getBoundedRecord, setBoundedRecord } = require('./engine/bounded-cache');
 // Motor de streaming P2P MacStream v4.0 (TCP + uTP + DHT + Cache Persistente Isolada + Fast Seek Direto em Disco + Auto-Remux MP4 + Calibração de Áudio)
 const http = require('http');
@@ -200,12 +200,15 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     const k = String(key).toLowerCase();
     activeStreamRefs.set(k, (activeStreamRefs.get(k) || 0) + 1);
   }
+  let cleanupPendingOriginalForKey = () => {};
   function releaseStreamRef(key) {
     if (!key) return;
     const k = String(key).toLowerCase();
     const cur = (activeStreamRefs.get(k) || 0) - 1;
-    if (cur <= 0) activeStreamRefs.delete(k);
-    else activeStreamRefs.set(k, cur);
+    if (cur <= 0) {
+      activeStreamRefs.delete(k);
+      try { cleanupPendingOriginalForKey(k); } catch (e) { console.warn('[remux] cleanup diferido pós-stream falhou:', e && e.message ? e.message : e); }
+    } else activeStreamRefs.set(k, cur);
   }
   function hasActiveStreamRef(key) {
     if (!key) return false;
@@ -353,6 +356,17 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
   if (!isAnyTestDir && ffmpegPath) {
     startupRemuxTimer = setTimeout(() => {
       try {
+        for (const [k, it] of Object.entries(cacheManifest.items)) {
+          if (it && it.completed && it.remuxReady && !it.remuxOnly && it.remuxMp4Path && it.localPath && it.remuxMp4Path !== it.localPath
+            && (it.remuxAudioMix === AUDIO_MIX_TAG || it.remuxAudioMix === 'copy' || it.remuxVideoTag === 'hvc1')) {
+            cleanupOriginalAfterRemux({
+              fs, path, dlDir: DL_DIR, entry: it, key: k, mp4Path: it.remuxMp4Path, cacheManifest,
+              computeOsdbHashFromDiskFile, getExistingClient: () => client,
+              isKeyActiveInStream: (rk) => (activeStreamRefs.get(String(rk || '').toLowerCase()) || 0) > 0,
+              invalidateDirSizeCache, invalidateLocalPathCache, saveCacheManifest
+            });
+          }
+        }
         const pending = Object.values(cacheManifest.items).find(it =>
           it && it.completed && !it.remuxReady && it.localPath && fs.existsSync(it.localPath)
         );
@@ -469,6 +483,21 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     if (!raw) clearTorrentBufCache();
     else if (!rawNoColon.includes(':')) clearTorrentBufCache(rawNoColon);
   }
+  const _remuxManager = createRemuxManager({
+    fs, os, spawn, ffmpegPath, DL_DIR, path,
+    transcodeProcs, iptvProcs, introProcs, envelopeProcs, remuxProcs,
+    cacheManifest, makeCacheKey, getCacheEntry, getRemuxMp4Path, saveCacheManifest,
+    getDiskFreeBytes, getBoundedRecord, setBoundedRecord,
+    getTracksCache: () => tracksCache,
+    probeTracks: (h, fIdx) => probeTracks(h, fIdx),
+    getBatteryMode: () => batteryMode,
+    hasActiveNativeStream: () => activeStreamRefs.size > 0,
+    isKeyActiveInStream: (k) => (activeStreamRefs.get(String(k || '').toLowerCase()) || 0) > 0,
+    computeOsdbHashFromDiskFile,
+    getExistingClient: () => client,
+    invalidateDirSizeCache,
+    invalidateLocalPathCache
+  });
   const {
     deferredRemuxQueue,
     hasActiveLiveFfmpeg,
@@ -477,17 +506,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
     clearDeferredRemuxQueue,
     scheduleDeferredRemux,
     triggerAutoRemuxIfNeeded
-  } = createRemuxManager({
-    fs, os, spawn, ffmpegPath, DL_DIR,
-    transcodeProcs, iptvProcs, introProcs, envelopeProcs, remuxProcs,
-    cacheManifest, makeCacheKey, getCacheEntry, getRemuxMp4Path, saveCacheManifest,
-    getDiskFreeBytes, getBoundedRecord, setBoundedRecord,
-    getTracksCache: () => tracksCache,
-    probeTracks: (h, fIdx) => probeTracks(h, fIdx),
-    getBatteryMode: () => batteryMode,
-    hasActiveNativeStream: () => activeStreamRefs.size > 0,
-    isKeyActiveInStream: (k) => (activeStreamRefs.get(String(k || '').toLowerCase()) || 0) > 0
-  });
+  } = _remuxManager;
+  cleanupPendingOriginalForKey = _remuxManager.cleanupPendingOriginalForKey;
 
   let client = null;
   function getClient() {
@@ -908,8 +928,20 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
         .sort((a, b) => {
           const ia = cacheManifest.items[a] || {};
           const ib = cacheManifest.items[b] || {};
-          // Prioriza sempre episódios 100% completos ou marcados como cache explícita
+          // 1. Prioriza sempre episódios 100% completos
           if (Boolean(ib.completed) !== Boolean(ia.completed)) return ib.completed ? 1 : -1;
+          // 2. Protege episódios da mesma série ativa (activeImdbId) face a outras séries
+          const aSameSeries = Boolean(activeImdbId && ia.imdbId && ia.imdbId === activeImdbId);
+          const bSameSeries = Boolean(activeImdbId && ib.imdbId && ib.imdbId === activeImdbId);
+          if (bSameSeries !== aSameSeries) return bSameSeries ? 1 : -1;
+          // 3. Dentro da mesma série, preserva o episódio mais baixo primeiro (ex.: S06E05 antes de S06E06)
+          if (ia.imdbId && ib.imdbId && ia.imdbId === ib.imdbId && ia.season != null && ib.season != null && ia.episode != null && ib.episode != null) {
+            const sDiff = Number(ia.season) - Number(ib.season);
+            if (sDiff !== 0) return sDiff;
+            const eDiff = Number(ia.episode) - Number(ib.episode);
+            if (eDiff !== 0) return eDiff;
+          }
+          // 4. Cache explícita antes de implícita, depois mais recente primeiro
           if (Boolean(ib.explicitCache) !== Boolean(ia.explicitCache)) return ib.explicitCache ? 1 : -1;
           return (ib.updatedAt || 0) - (ia.updatedAt || 0);
         });
@@ -1298,7 +1330,8 @@ function startEngine({ port = 11471, ffmpegPath = null, cacheDir, token = '', on
       extractedSubCache,
       keyframeCache,
       torrentBufCache,
-      clearProbeMetaCaches
+      clearProbeMetaCaches,
+      enforceCachePolicy
     };
   }
   return engineApi;

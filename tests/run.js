@@ -8591,6 +8591,280 @@ return loadIptvStreamOnVideo;`
     assert.ok(total <= 80, `Total de catch {} silenciosos (${total}) excedeu o teto permanente de 80`);
   });
 
+  await test('[238] hotfix áudio 5.1 aac_at: planRemuxStrategy/buildRemuxFfmpegArgs usam pan=stereo + alimiter e agendam re-remux para cache antiga', async () => {
+    const { SURROUND_DOWNMIX_FILTER, AUDIO_MIX_TAG, planRemuxStrategy, buildRemuxFfmpegArgs } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const dtsTracks = { ok: true, video: 'h264', audio: [{ n: 0, lang: 'eng', codec: 'dts', ch: '5.1(side)', def: true }] };
+    const planFresh = planRemuxStrategy({
+      fileName: 'shameless.us.s06e05.1080p.bluray.x264-rovers.mkv',
+      localPath: '/tmp/s06e05.mkv',
+      cachedTracks: dtsTracks,
+      diskFreeBytes: 20 * 1024 * 1024 * 1024,
+      fileSizeBytes: 4 * 1024 * 1024 * 1024,
+      aacEnc: 'aac_at'
+    });
+    assert.strictEqual(planFresh.isSurround, true, 'DTS 5.1(side) deve ser detetado como surround');
+    const argsAt = buildRemuxFfmpegArgs({ localPath: '/tmp/s06e05.mkv', tmpPath: '/tmp/out.tmp', plan: planFresh, aacEnc: 'aac_at' });
+    assert.ok(argsAt.includes('-af') && argsAt[argsAt.indexOf('-af') + 1] === SURROUND_DOWNMIX_FILTER, 'aac_at surround deve aplicar SURROUND_DOWNMIX_FILTER');
+    assert.ok(!argsAt.includes('pan=mono|c0=FC'), 'Nunca pode usar pan=mono na reprodução');
+    assert.ok(!argsAt.includes('-ac'), 'Não deve usar -ac 2 cru junto com aac_at surround');
+
+    const argsSw = buildRemuxFfmpegArgs({ localPath: '/tmp/s06e05.mkv', tmpPath: '/tmp/out.tmp', plan: planFresh, aacEnc: 'aac' });
+    assert.ok(!argsSw.includes('-af') && argsSw.includes('-ac') && argsSw[argsSw.indexOf('-ac') + 1] === '2', 'Fallback aac nativo usa -ac 2 limpo');
+
+    const planOldCache = planRemuxStrategy({
+      fileName: 'shameless.us.s06e05.1080p.bluray.x264-rovers.mkv',
+      localPath: '/tmp/s06e05.mkv',
+      cachedTracks: dtsTracks,
+      entry: { remuxReady: true, remuxing: false, remuxAudioIdx: 0 },
+      mp4ExistsValid: true,
+      diskFreeBytes: 20 * 1024 * 1024 * 1024,
+      fileSizeBytes: 4 * 1024 * 1024 * 1024,
+      aacEnc: 'aac_at'
+    });
+    assert.strictEqual(planOldCache.action, 'remux', 'Remux antigo sem remuxAudioMix deve reagendar re-remux');
+    assert.strictEqual(planOldCache.forceReRemux, true);
+    assert.strictEqual(planOldCache.reason, 'surround-downmix-fix');
+
+    const planFixedCache = planRemuxStrategy({
+      fileName: 'shameless.us.s06e05.1080p.bluray.x264-rovers.mkv',
+      localPath: '/tmp/s06e05.mkv',
+      cachedTracks: dtsTracks,
+      entry: { remuxReady: true, remuxing: false, remuxAudioIdx: 0, remuxAudioMix: AUDIO_MIX_TAG },
+      mp4ExistsValid: true,
+      diskFreeBytes: 20 * 1024 * 1024 * 1024,
+      fileSizeBytes: 4 * 1024 * 1024 * 1024,
+      aacEnc: 'aac_at'
+    });
+    assert.strictEqual(planFixedCache.action, 'skip-native', 'Remux já com remuxAudioMix=stereo-pan-v1 não pode entrar em loop');
+  });
+
+  await test('[239] hotfix áudio 5.1 aac_at (real ffmpeg-static): downmix surround mantém mean_volume alinhado com aac nativo (±1.5 dB)', async () => {
+    const ffmpegStatic = (() => { try { return require('ffmpeg-static'); } catch (_) { return null; } })();
+    if (!ffmpegStatic || process.platform !== 'darwin') return;
+    const { spawnSync } = require('child_process');
+    const { getAacAtDownmixFilter } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const af = getAacAtDownmixFilter({ aacEnc: 'aac_at', isSurround: true });
+    assert.ok(af, 'Deve devolver filtro para aac_at surround');
+    const synth = 'aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*440*t)|0.2*sin(2*PI*440*t)|0|0.1*sin(2*PI*440*t)|0.1*sin(2*PI*440*t):c=5.1(side):d=1';
+    const meanOf = (extra) => {
+      const r = spawnSync(ffmpegStatic, ['-hide_banner', '-f', 'lavfi', '-i', synth, ...extra, '-f', 'adts', 'pipe:1'], { timeout: 8000 });
+      assert.strictEqual(r.status, 0, 'encode deve terminar com 0');
+      const v = spawnSync(ffmpegStatic, ['-hide_banner', '-f', 'aac', '-i', 'pipe:0', '-af', 'volumedetect', '-f', 'null', '-'], { input: r.stdout, encoding: 'utf8', timeout: 8000 });
+      const m = /mean_volume:\s*(-?[\d.]+)\s*dB/.exec(v.stderr || '');
+      assert.ok(m, 'volumedetect deve reportar mean_volume');
+      return parseFloat(m[1]);
+    };
+    const meanAtFixed = meanOf(['-af', af, '-c:a', 'aac_at', '-b:a', '192k']);
+    const meanNative = meanOf(['-c:a', 'aac', '-b:a', '192k', '-ac', '2']);
+    assert.ok(Math.abs(meanAtFixed - meanNative) <= 1.5, `aac_at + pan (${meanAtFixed} dB) deve ficar ±1.5 dB de aac nativo (${meanNative} dB)`);
+  });
+
+  await test('[240] Episódio em disco não desliga throttle térmico de preload/Season Pack (torrent-lifecycle + http-router)', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const { createHttpRouter } = require(path.join(root, 'engine', 'http-router.js'));
+    const { EventEmitter } = require('events');
+    const hPrim = '5'.repeat(40);
+    const hNext = '6'.repeat(40);
+    const throttleCalls = [];
+    const preloadT = { infoHash: hNext, throttleDownload(bps) { throttleCalls.push(bps); } };
+    const fakeClient = { torrents: [preloadT] };
+    const mkLc = (nativeActive, batteryOn) => createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: new Map(), MAX_CACHED_EPISODES: 5, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+      hasAnyCacheForHash: () => true, getTorrentDir: () => os.tmpdir(),
+      buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+      getClient: () => fakeClient, getExistingClient: () => fakeClient,
+      findExistingTorrent: () => preloadT, kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: () => {},
+      cacheManifest: { primaryHash: hPrim, preloadHash: hNext, items: { [`${hPrim}:0`]: { completed: true } } },
+      makeCacheKey: (h, i) => `${h}:${i}`, getCacheEntry: () => null, saveCacheManifest: () => {},
+      isDiskFileTrulyComplete: () => true, pickFile: (t) => t.files[0], prioritizeFilePieces: () => {},
+      registerCacheWatchers: () => {}, enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [],
+      triggerAutoRemuxIfNeeded: () => {}, hasActiveNativeStream: () => nativeActive, getBatteryMode: () => batteryOn
+    });
+
+    mkLc(true, true).releasePreloadThrottleIfPrimaryDone(hPrim, 0);
+    assert.strictEqual(throttleCalls.pop(), 2000 * 1024, 'Com stream ativo em bateria deve manter 2 MB/s');
+    mkLc(true, false).releasePreloadThrottleIfPrimaryDone(hPrim, 0);
+    assert.strictEqual(throttleCalls.pop(), 4500 * 1024, 'Com stream ativo em AC deve manter 4.5 MB/s');
+    mkLc(false, false).releasePreloadThrottleIfPrimaryDone(hPrim, 0);
+    assert.strictEqual(throttleCalls.pop(), -1, 'Sem stream ativo deve libertar throttle (-1)');
+
+    let unthrottled = 0;
+    const router = createHttpRouter({
+      fs, path, http: require('http'), https: require('https'), zlib: require('zlib'), LOG: [],
+      introProcs: new Map(), killGroup: () => {}, killPlaybackProcs: () => {}, BACKUP_DIR: os.tmpdir(),
+      MIN_FREE_DISK_BYTES: 0, activeAltMap: new Map(), extractInfoHash: () => null,
+      fileHasConflictingEpisode: () => false, httpsJsonGet: async () => null, isValidTorrentBuffer: () => false,
+      listAutoBackups: () => [], sanitizeUserStateObject: (x) => x, writeUserStateAtomically: () => {},
+      getDiskFreeBytes: () => 1e12, prioritizeFilePieces: () => {}, startReadAheadPump: () => {},
+      kickTorrentWires: () => {}, token: 'tok240', DL_DIR: os.tmpdir(), SELF: 'http://127.0.0.1:1/tok240',
+      port: 1, ffmpegPath: null, cors: () => {}, json: (res, code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); },
+      readBodyWithLimit: async () => '', iptvHandler: () => {}, loadUserStateFromDisk: () => ({}),
+      saveUserStateToDisk: () => {}, startTorrent: async () => ({}), preloadTorrent: async () => ({}),
+      findFile: () => ({ file: { name: 'ep.mkv', length: 100 }, torrent: { infoHash: hPrim } }),
+      getClient: () => null, getClientIfAny: () => null, getBatteryMode: () => false,
+      getCacheEntry: (_h, i) => ({ completed: i === 14 }), makeCacheKey: (h, i) => `${h}:${i}`,
+      cacheManifest: { items: {} }, saveCacheManifest: () => {}, evictCacheEntry: () => {},
+      evictCacheBySeries: () => {}, pruneOrphanPackFiles: () => {}, dirSize: () => 0, invalidateDirSizeCache: () => {},
+      getRemuxMp4Path: () => '', serveDiskFileRange: () => {},
+      serveFile: (_req, res) => { res.statusCode = 200; res.end('ok'); },
+      serveTranscode: () => {}, serveEmbeddedSub: () => {}, serveEnvelope: () => {}, serveSilencedetect: () => {},
+      serveVad: () => {}, serveWhisperAnchor: () => {}, probeTracks: async () => ({}), probeKeyframe: async () => 0,
+      computeFileVideoHash: async () => null, computePieceMap: () => [], isFileRangeOnDisk: () => null,
+      isDiskFileTrulyComplete: () => false, triggerAutoRemuxIfNeeded: () => {},
+      releaseDownloadThrottle: () => { unthrottled++; }, injectMetadataIntoTorrent: () => {},
+      collectMatchingExternalSubs: () => [], detectIntroFromSilenceLog: () => null, runFF: () => {},
+      activeMuxStart: {}, isSafeIptvUrl: () => true, createSafeDnsLookup: () => () => {},
+      isPrivateOrLoopbackIp: () => false, killAllProcs: () => {}, activePumps: new Map()
+    });
+    const mkRes = () => { const r = new EventEmitter(); r.end = () => {}; r.setHeader = () => {}; r.writeHead = () => {}; return r; };
+    await router({ url: `/tok240/stream/${hPrim}/14`, method: 'GET', headers: { host: '127.0.0.1:1' }, socket: { remoteAddress: '127.0.0.1' } }, mkRes());
+    assert.strictEqual(unthrottled, 0, '/stream de episódio já completo não pode remover throttle do Season Pack');
+    await router({ url: `/tok240/stream/${hPrim}/25`, method: 'GET', headers: { host: '127.0.0.1:1' }, socket: { remoteAddress: '127.0.0.1' } }, mkRes());
+    assert.strictEqual(unthrottled, 1, '/stream de episódio incompleto deve libertar throttle');
+  });
+
+  await test('[241] player-engine.js não força fallback para compat num único stall transitório de /stream-mp4/', async () => {
+    const peSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-engine.js'), 'utf8');
+    const fnStart = peSrc.indexOf('function attachMediaSource(');
+    const fnEnd = peSrc.indexOf('\n      function audioMatchesRemux(', fnStart);
+    assert.ok(fnStart >= 0 && fnEnd > fnStart, 'attachMediaSource deve existir');
+    const fnCode = peSrc.slice(fnStart, fnEnd);
+    let switches = 0;
+    const timeouts = [];
+    const mockState = { playToken: 1, compat: null, engineInfo: { infoHash: 'a'.repeat(40), ffmpeg: true }, playingContext: {}, lastTel: { downloaded: 100e6 }, activePlayMode: 'engine' };
+    const mockVideo = { paused: false, readyState: 2, canPlayType: () => '', play: () => Promise.resolve(), load() {}, addEventListener() {}, removeAttribute() {} };
+    const mockEl = { cineVideoPlayer: mockVideo, playerLoadingOverlay: { classList: { add() {}, remove() {} } }, localEngineMissingCard: { classList: { add() {}, remove() {} } } };
+    const mockDoc = { getElementById: () => ({ classList: { add() {}, remove() {} }, textContent: '' }) };
+    const fakeSetTimeout = (fn, ms) => { const id = timeouts.length + 1; timeouts.push({ id, fn, ms }); return id; };
+    const attachMediaSource = new Function(
+      'window', 'el', 'state', 'document', 'localStorage', 'setTimeout', 'clearTimeout',
+      'showEngineHelp', 'tryNextSource', 'switchPlayerEngineMode', 'pbCur', 'showToast', 'showPlayerOsd', 'formatTime', 'describePlayerWaitStatus',
+      `${fnCode}\nreturn attachMediaSource;`
+    )({ macstreamApp: { engineUrl: 'http://127.0.0.1:1/t' } }, mockEl, mockState, mockDoc, { getItem: () => null }, fakeSetTimeout, () => {}, () => {}, async () => false, () => { switches++; }, () => 10, () => {}, () => {}, () => '0:10', () => 'ok');
+    attachMediaSource('http://127.0.0.1:1/t/stream-mp4/abc/0', 0, 1);
+    mockVideo.onwaiting();
+    const waitTimer = timeouts.find(t => t.ms === 1500);
+    const recoverTimer = timeouts.find(t => t.ms === 10000);
+    assert.ok(waitTimer, 'Badge de espera em /stream-mp4/ deve aguardar 1500ms');
+    assert.ok(recoverTimer, 'Recuperação em /stream-mp4/ deve aguardar 10000ms (não 4500ms)');
+    recoverTimer.fn();
+    assert.strictEqual(switches, 0, 'Sem stalls repetidos (_stallCount < 2), não deve interromper MP4 em disco para compat');
+    waitTimer.fn();
+    waitTimer.fn();
+    recoverTimer.fn();
+    assert.strictEqual(switches, 1, 'Apenas após stalls repetidos (>=2) e >=10s deve tentar compat');
+  });
+
+  await test('[242] cleanupOriginalAfterRemux remove .mkv após .remux.mp4 válido (guardando videoHash/remuxOnly) e respeita guardas de segurança', async () => {
+    const { cleanupOriginalAfterRemux } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-origclean-'));
+    try {
+      const h = '7'.repeat(40);
+      const subDir = path.join(tmpDir, h, 'Show');
+      fs.mkdirSync(subDir, { recursive: true });
+      const origPath = path.join(subDir, 'Shameless.S06E05.mkv');
+      const mp4Path = path.join(tmpDir, `${h}_0.remux.mp4`);
+      fs.writeFileSync(origPath, Buffer.alloc(200 * 1024, 0xaa));
+
+      // 1) Rejeita se MP4 estiver truncado (< 40% do original)
+      fs.writeFileSync(mp4Path, Buffer.alloc(70 * 1024, 0xbb));
+      const key = `${h}:0`;
+      const manifest = { items: { [key]: { infoHash: h, fileIdx: 0, name: 'Shameless.S06E05.mkv', localPath: origPath, remuxMp4Path: mp4Path, remuxReady: true, length: 200 * 1024 } } };
+      const rTrunc = cleanupOriginalAfterRemux({ fs, path, dlDir: tmpDir, entry: manifest.items[key], key, mp4Path, cacheManifest: manifest });
+      assert.strictEqual(rTrunc.cleaned, false);
+      assert.strictEqual(rTrunc.reason, 'mp4-truncated');
+      assert.strictEqual(fs.existsSync(origPath), true, 'Original não pode ser apagado quando MP4 é truncado');
+
+      // 2) Adia com pendingOrigCleanup se stream estiver ativo
+      fs.writeFileSync(mp4Path, Buffer.alloc(160 * 1024, 0xcc));
+      const rAct = cleanupOriginalAfterRemux({ fs, path, dlDir: tmpDir, entry: manifest.items[key], key, mp4Path, cacheManifest: manifest, isKeyActiveInStream: () => true });
+      assert.strictEqual(rAct.cleaned, false);
+      assert.strictEqual(rAct.deferred, true);
+      assert.strictEqual(manifest.items[key].pendingOrigCleanup, true);
+      assert.strictEqual(fs.existsSync(origPath), true, 'Original não pode ser apagado enquanto stream ativo');
+
+      // 3) Limpa em segurança quando stream inativo: guarda videoHash, liberta torrent, apaga .mkv e atualiza manifesto
+      let destroyedOpts = null;
+      const fakeClient = { torrents: [{ infoHash: h, destroy(o) { destroyedOpts = o; } }] };
+      const rOk = cleanupOriginalAfterRemux({
+        fs, path, dlDir: tmpDir, entry: manifest.items[key], key, mp4Path, cacheManifest: manifest,
+        computeOsdbHashFromDiskFile: () => '0123456789abcdef',
+        getExistingClient: () => fakeClient,
+        isKeyActiveInStream: () => false
+      });
+      assert.strictEqual(rOk.cleaned, true, 'Deve limpar original após remux válido');
+      assert.strictEqual(fs.existsSync(origPath), false, 'Ficheiro .mkv original deve ter sido removido');
+      assert.strictEqual(fs.existsSync(mp4Path), true, '.remux.mp4 deve permanecer intacto');
+      assert.strictEqual(manifest.items[key].localPath, mp4Path);
+      assert.strictEqual(manifest.items[key].length, 160 * 1024);
+      assert.strictEqual(manifest.items[key].remuxOnly, true);
+      assert.strictEqual(manifest.items[key].videoHash, '0123456789abcdef');
+      assert.strictEqual(manifest.items[key].originalName, 'Shameless.S06E05.mkv');
+      assert.deepStrictEqual(destroyedOpts, { destroyStore: false });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('[243] planRemuxStrategy devolve skip-native (remux-only) quando entry.remuxOnly=true (sem loop de re-remux)', async () => {
+    const { planRemuxStrategy } = require(path.join(root, 'engine', 'remux-helpers.js'));
+    const p = planRemuxStrategy({
+      fileName: 'Shameless.S06E05.mkv',
+      localPath: '/tmp/hash_0.remux.mp4',
+      cachedTracks: { ok: true, video: 'h264', audio: [{ n: 0, lang: 'eng', codec: 'dts', ch: '5.1(side)' }] },
+      entry: { remuxReady: true, remuxOnly: true, remuxAudioIdx: 0 },
+      mp4ExistsValid: true,
+      aacEnc: 'aac_at'
+    });
+    assert.strictEqual(p.action, 'skip-native');
+    assert.strictEqual(p.forceReRemux, false);
+    assert.strictEqual(p.reason, 'remux-only');
+  });
+
+  await test('[244] enforceCachePolicy protege mesma série ativa e mantém episódio mais baixo (E05 antes de E06) em despejo por quota', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-test-evict244-'));
+    const prevFree = process.env.MS_TEST_FREE_BYTES;
+    process.env.MS_TEST_FREE_BYTES = String(50 * 1024 * 1024 * 1024);
+    const port = 19780 + Math.floor(Math.random() * 120);
+    const eng = startEngine({ port, cacheDir: tmpDir, token: 'tok244', ffmpegPath: '/usr/bin/true' });
+    try {
+      const hAct = 'a'.repeat(40);
+      const hSh = 'b'.repeat(40);
+      const hOff = 'c'.repeat(40);
+      const cm = eng._testHooks.cacheManifest;
+      // Caso 1: Ativo = The Office (5 GB); restantes = Shameless E05 (8 GB, mais antigo) e E06 (8 GB, mais recente).
+      // Só cabe 1 dos dois Shameless dentro dos 16 GB -> TEM de manter E05 e despejar E06!
+      cm.items = {
+        [`${hAct}:0`]: { infoHash: hAct, fileIdx: 0, imdbId: 'tt0386676', season: 6, episode: 8, completed: true, length: 5 * 1024 ** 3, updatedAt: 3000 },
+        [`${hSh}:30`]: { infoHash: hSh, fileIdx: 30, imdbId: 'tt1586680', season: 6, episode: 5, completed: true, length: 8 * 1024 ** 3, updatedAt: 1000 },
+        [`${hSh}:31`]: { infoHash: hSh, fileIdx: 31, imdbId: 'tt1586680', season: 6, episode: 6, completed: true, length: 8 * 1024 ** 3, updatedAt: 2000 }
+      };
+      eng._testHooks.enforceCachePolicy(hAct, null, { imdbId: 'tt0386676' });
+      assert.ok(cm.items[`${hSh}:30`], 'Deve preservar Shameless S06E05 (episódio mais baixo)');
+      assert.ok(!cm.items[`${hSh}:31`], 'Deve despejar S06E06 em vez de S06E05 quando só cabe um');
+
+      // Caso 2: Ativo = Shameless E05 (hash diferente, 5 GB); restantes = The Office E08 (4 GB, mais recente) + E09 (4 GB) + Shameless E06 (8 GB, mais antigo).
+      // Deve proteger Shameless E06 (mesma série ativa!) antes do The Office!
+      const hSh5 = 'd'.repeat(40);
+      cm.items = {
+        [`${hSh5}:0`]: { infoHash: hSh5, fileIdx: 0, imdbId: 'tt1586680', season: 6, episode: 5, completed: false, progress: 0.05, length: 5 * 1024 ** 3, updatedAt: 4000 },
+        [`${hOff}:14`]: { infoHash: hOff, fileIdx: 14, imdbId: 'tt0386676', season: 6, episode: 8, completed: true, length: 4 * 1024 ** 3, updatedAt: 3500 },
+        [`${hOff}:25`]: { infoHash: hOff, fileIdx: 25, imdbId: 'tt0386676', season: 6, episode: 9, completed: true, length: 4 * 1024 ** 3, updatedAt: 3600 },
+        [`${hSh}:31`]: { infoHash: hSh, fileIdx: 31, imdbId: 'tt1586680', season: 6, episode: 6, completed: true, length: 8 * 1024 ** 3, updatedAt: 1000 }
+      };
+      eng._testHooks.enforceCachePolicy(hSh5, null, { imdbId: 'tt1586680' });
+      assert.ok(cm.items[`${hSh}:31`], 'Ao abrir Shameless S06E05 deve proteger Shameless S06E06 antes do The Office');
+    } finally {
+      if (prevFree === undefined) delete process.env.MS_TEST_FREE_BYTES;
+      else process.env.MS_TEST_FREE_BYTES = prevFree;
+      eng.stop();
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    }
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

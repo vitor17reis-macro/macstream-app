@@ -937,7 +937,10 @@ function createHttpRouter({ fs, path, http, https, zlib, LOG, introProcs, killGr
       const idx = parseInt(parts[2], 10);
       const found = findFile(h, idx);
       if (!found) return json(res, 404, { ok: false, error: 'Torrent não está ativo.' });
-      releaseDownloadThrottle(found.torrent);
+      const streamEntry = getCacheEntry(h, idx);
+      if (!(streamEntry && streamEntry.completed)) {
+        releaseDownloadThrottle(found.torrent);
+      }
       if (parts[0] === 'stream') return serveFile(req, res, found.file, found.torrent, h, idx);
       return serveTranscode(req, res, h, idx, parseFloat(u.searchParams.get('start') || '0') || 0, parseInt(u.searchParams.get('audio') || '0', 10) || 0, found, u.searchParams.get('hw') === '1');
     }
