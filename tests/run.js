@@ -8964,6 +8964,48 @@ return loadIptvStreamOnVideo;`
     assert.ok(peSrc.includes('if (state.playingContext && state.playingContext.manualPick) return;'), 'slowTimer não deve trocar fonte automaticamente em escolha manual');
   });
 
+  await test('[248] 360p/480p/SD nunca superam 1080p em speedScore, e tryNextSource respeita manualPick e preserva resolução HD', async () => {
+    const cdSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-detail.js'), 'utf8');
+    const plSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
+
+    const detStart = cdSrc.indexOf('function detectResolution(');
+    const detEnd = cdSrc.indexOf('\n      function buildMagnet(', detStart);
+    const detectResolution = new Function(`${cdSrc.slice(detStart, detEnd)}\nreturn detectResolution;`)();
+    assert.strictEqual(detectResolution('Shameless US S06 (360p re-webrip)'), '360p');
+    assert.strictEqual(detectResolution('Shameless S06E05 1080p BluRay x265'), '1080p');
+    assert.ok(cdSrc.includes("const resFactor = detectedRes === '360p' ? 0.12 : (detectedRes === '480p' ? 0.25 : (detectedRes === 'SD' ? 0.35 : 1.0));"), 'speedScore deve penalizar 360p/480p/SD');
+
+    const tnStart = plSrc.indexOf('async function tryNextSource(');
+    const tnEnd = plSrc.indexOf('\n      // ---- Posição e duração reais', tnStart);
+    assert.ok(tnStart >= 0 && tnEnd > tnStart, 'tryNextSource deve existir');
+    const tnCode = plSrc.slice(tnStart, tnEnd);
+    let launched = null;
+    const mkTry = (ctx, streams) => new Function(
+      'state', 'el', 'window', 'pbCur', 'showToast', 'switchPlayerEngineMode', 'isCurrentSourceHealthy',
+      'getContextStreamsKey', 'fetchStreamsFor', 'pickTopStreams', 'launchVideoPlayer', 'setTimeout', 'clearTimeout',
+      `${tnCode}\nreturn tryNextSource;`
+    )(
+      { playingContext: ctx, scrapedStreamsKey: 'k', scrapedStreams: streams, activePlayMode: 'engine', playToken: 1, lastTel: {} },
+      { cineVideoPlayer: { readyState: 0 } }, { macstreamApp: true }, () => 0, () => {}, () => {}, () => false,
+      () => 'k', async () => streams, () => [], (c) => { launched = c; }, () => 1, () => {}
+    );
+
+    // 1) Escolha manual nunca faz auto-troca
+    const manualRes = await mkTry({ item: { imdbId: 'tt1586680' }, manualPick: true, stream: { infoHash: 'f3cc', resolution: '1080p' } }, [
+      { infoHash: '7159', resolution: '360p', speedScore: 108, seeders: 67 }
+    ])('arranque', false);
+    assert.strictEqual(manualRes, false, 'tryNextSource automático não pode trocar quando ctx.manualPick=true');
+    assert.strictEqual(launched, null);
+
+    // 2) Auto-fallback a partir de 1080p nunca cai para 360p se houver alternativa 1080p/720p
+    const autoRes = await mkTry({ item: { imdbId: 'tt1586680' }, manualPick: false, stream: { infoHash: 'aaaa', resolution: '1080p' } }, [
+      { infoHash: '7159', resolution: '360p', speedScore: 108, seeders: 67 },
+      { infoHash: 'f3cc', resolution: '1080p', speedScore: 52, seeders: 125 }
+    ])('erro', false);
+    assert.strictEqual(autoRes, true);
+    assert.strictEqual(launched.stream.infoHash, 'f3cc', 'Fallback de 1080p deve escolher 1080p e nunca 360p');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

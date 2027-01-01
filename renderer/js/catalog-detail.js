@@ -289,7 +289,7 @@
       // 9. TORRENTIO P2P SCRAPER + RESOLUTION & SEEDERS AUTOMATIC SORTING
       // =======================================================================
       function detectResolution(txt) {
-        const m = String(txt || '').match(/\b(2160p|4k|uhd|1080p|720p|480p)\b/i);
+        const m = String(txt || '').match(/\b(2160p|4k|uhd|1080p|720p|480p|360p)\b/i);
         if (!m) return 'SD';
         const r = m[1].toLowerCase();
         if (r === '2160p' || r === '4k' || r === 'uhd') return '4K';
@@ -351,15 +351,17 @@
         // Mega-packs multi-temporada (ex: S01-S11, 200+ GB, peças de 16 MB) têm seeders diluídos por >100 episódios
         const packFactor = !isPack ? 1.75 : (hasExplicitIdx ? (isMultiSeasonPack ? 0.42 : 1.2) : 0.25);
         const cutFactor = isExtendedCut ? 0.12 : 1.0;
+        const detectedRes = detectResolution(blob);
+        const resFactor = detectedRes === '360p' ? 0.12 : (detectedRes === '480p' ? 0.25 : (detectedRes === 'SD' ? 0.35 : 1.0));
         const sizeBonus = isFinite(sMB) ? (sMB <= 1800 ? 1.35 : (sMB > 6000 ? 0.6 : 1.0)) : 1.0;
-        const speedScore = (directUrl ? 1000000 : 0) + ((seeders || 0) * packFactor * cutFactor * sizeBonus * (codec === 'H.264' ? 1.1 : 1.0));
+        const speedScore = (directUrl ? 1000000 : 0) + ((seeders || 0) * packFactor * cutFactor * sizeBonus * resFactor * (codec === 'H.264' ? 1.1 : 1.0));
         return {
           addon: ad.name,
           title: rawTitle || name || item.title,
           filename: bhFile,
           videoHash: /^[a-f0-9]{16}$/i.test(bhHash) ? bhHash : '',
           videoSize: bhSize,
-          resolution: detectResolution(blob),
+          resolution: detectedRes,
           seeders,
           size: sizeStr,
           codec,

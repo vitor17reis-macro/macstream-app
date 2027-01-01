@@ -204,6 +204,7 @@
       async function tryNextSource(reason, manual) {
         const ctx = state.playingContext;
         if (!ctx || !ctx.item) return false;
+        if (!manual && ctx.manualPick) return false;
         if (!manual && reason !== 'start' && !String(reason).endsWith('-stalled') && isCurrentSourceHealthy()) {
           const v = el.cineVideoPlayer;
           const t = state.lastTel || {};
@@ -243,7 +244,12 @@
         }
         const tops = pickTopStreams(streams);
         const allPool = [...tops, ...streams.filter(s => !s.isTest && !tops.includes(s))];
-        const cands = allPool.filter(x => !ctx.tried.has(x.infoHash || x.directUrl || x.title));
+        let cands = allPool.filter(x => !ctx.tried.has(x.infoHash || x.directUrl || x.title));
+        const curRes = String(cur.resolution || '').toLowerCase();
+        if (/^(4k|1080p|720p)$/.test(curRes)) {
+          const hdCands = cands.filter(x => /^(4k|1080p|720p)$/i.test(String(x.resolution || '')));
+          if (hdCands.length) cands = hdCands;
+        }
         cands.sort((a, b) => ((b.speedScore || 0) - (a.speedScore || 0)) || ((b.seeders || 0) - (a.seeders || 0)));
         const next = cands[0];
         if (!next) return false;

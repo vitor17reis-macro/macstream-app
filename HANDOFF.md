@@ -843,3 +843,12 @@ Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas 
   - Removidos `watercache.nanobytes.org` (`ENOTFOUND`) e `btcache.me` (`HTTP 403`) de `fetchCachedTorrentBuffer`.
 - **Teste `[247]` & Validação:**
   - `node tests/run.js`: **`247/247 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**.
+
+## MacStream v8.4 — Bloqueio de Downgrade para `360p` & Proteção Total de `manualPick` em `tryNextSource` (sobre `c6f9eb1`)
+- **Deteção de `360p` & penalização de resolução em `speedScore` (`renderer/js/catalog-detail.js`):**
+  - `detectResolution()` reconhece `360p` explicitamente e `speedScore` aplica `resFactor` (`360p: 0.12`, `480p: 0.25`, `SD: 0.35`), impedindo que packs `360p` (`197 MB`, `67` seeders) ultrapassem releases `1080p` (`125` seeders).
+- **`tryNextSource()` respeita `manualPick` e preserva resolução HD (`renderer/js/player.js`):**
+  - Em `manualPick: true`, `tryNextSource(..., manual=false)` retorna `false` imediatamente (cobre `startTimer`, `v.onerror` e erro de `/start` de uma só vez, mantendo o botão manual `"Outra fonte"` e o fallback `engine → compat` no mesmo ficheiro).
+  - Em auto-fallback a partir de `4K`/`1080p`/`720p`, filtra primeiro candidatos HD antes de aceitar SD/`360p`.
+- **Teste `[248]` & Validação:**
+  - `node tests/run.js`: **`248/248 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**.
