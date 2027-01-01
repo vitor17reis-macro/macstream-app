@@ -1293,7 +1293,7 @@ function get(port, p, headers) {
     const plSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player.js'), 'utf8');
     const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
     assert.ok(plSrc.includes("full: wantFull ? '1' : '0'"), 'preloadNextEpisode envia full');
-    assert.ok(ppSrc.includes('(dur - cur) <= 1800'), 'Preload arranca a 30 min do fim ou com o atual 100% em disco');
+    assert.ok(ppSrc.includes('hasRealDurForPreload && (realDur - cur) <= 1800'), 'Preload arranca a 30 min do fim (apenas com duração real) ou com o atual 100% em disco');
     assert.ok(ppSrc.includes('preloadNextEpisode(ctx, { full: true })'), 'Preload descarrega sempre o episódio completo');
     assert.ok(!ppSrc.includes('shieldPausePreload') && !ppSrc.includes('/preload-pause'), 'Escudo morto deve estar removido');
     assert.ok(ppSrc.includes('/cache-remove/${prevHash}/${prevIdx}'), 'Avançar para o próximo episódio deve apagar o anterior da cache');
@@ -8863,6 +8863,84 @@ return loadIptvStreamOnVideo;`
       eng.stop();
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
     }
+  });
+
+  await test('[245] saveCurrentPlaybackProgress nunca marca episódio como Visto quando duração real ainda é desconhecida (rawDur === 0)', async () => {
+    const ppSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-progress.js'), 'utf8');
+    const fnStart = ppSrc.indexOf('async function saveCurrentPlaybackProgress()');
+    const fnEnd = ppSrc.indexOf('\n      async function saveAndClose', fnStart);
+    assert.ok(fnStart >= 0, 'saveCurrentPlaybackProgress deve existir');
+    const nextFn = ppSrc.indexOf('\n      function ', fnStart + 20);
+    const sliceEnd = fnEnd > fnStart ? Math.min(fnEnd, nextFn > fnStart ? nextFn : fnEnd) : nextFn;
+    const fnCode = ppSrc.slice(fnStart, sliceEnd);
+    const saved = [];
+    const mockState = {
+      playingContext: { item: { imdbId: 'tt1586680', title: 'Shameless', type: 'series' }, season: 6, episode: 5, stream: { infoHash: 'a'.repeat(40), fileIdx: 0 } },
+      watchProgressMap: {},
+      episodesCache: {},
+      compat: { offset: 0, duration: 0, audio: 0 }
+    };
+    const mockEl = { cineVideoPlayer: { currentSrc: 'http://127.0.0.1/x', readyState: 2 } };
+    const saveFn = new Function(
+      'el', 'state', 'pbCur', 'pbDur', 'getProgressKey', 'CineDB', 'syncUserStateToDisk',
+      'ssResolveEpisodeMapping', 'window', 'refreshEpisodeCacheList', 'showToast', 'markEarlierEpisodesWatched',
+      `${fnCode}\nreturn saveCurrentPlaybackProgress;`
+    )(
+      mockEl, mockState, () => 12, () => 0, (id, t, s, e) => `${id}_S${s}_E${e}`,
+      { put: async (_s, r) => saved.push(r) }, () => {}, () => null, {}, () => {}, () => {}, () => {}
+    );
+    await saveFn();
+    assert.strictEqual(saved.length, 1, 'Deve guardar progresso mesmo antes de conhecer duração');
+    assert.strictEqual(saved[0].completed, false, 'Sem duração real (dur=0), nunca pode marcar completed=true aos 12s');
+  });
+
+  await test('[246] startTorrent não lança altMagnets nem troca de fonte enquanto Season Pack tem peers ativos (mesmo !ready)', async () => {
+    const { createTorrentLifecycle } = require(path.join(root, 'engine', 'torrent-lifecycle.js'));
+    const hPack = 'e'.repeat(40);
+    const hAlt = 'f'.repeat(40);
+    let altAdded = false;
+    const packTorrent = {
+      infoHash: hPack, ready: false, numPeers: 12, downloadSpeed: 0, files: [],
+      pieceLength: 1024 * 1024, _selections: [], _critical: [],
+      select() {}, deselect() {}, destroy() {}, once(ev, fn) { if (ev === 'ready') this._onReady = fn; },
+      removeListener() {}, on() {}
+    };
+    const altTorrent = {
+      infoHash: hAlt, ready: true, numPeers: 2,
+      files: [{ name: 'Shameless.S06E05.mkv', length: 5e9, progress: 0, offset: 0, select() {}, deselect() {} }],
+      pieceLength: 1024 * 1024, _selections: [], _critical: [], select() {}, deselect() {}, destroy() {}, once() {}, removeListener() {}, on() {}
+    };
+    const fakeClient = {
+      torrents: [packTorrent],
+      add(target) {
+        if (String(target).includes(hAlt)) { altAdded = true; fakeClient.torrents.push(altTorrent); return altTorrent; }
+        return packTorrent;
+      }
+    };
+    const lc = createTorrentLifecycle({
+      fs, path, ffmpegPath: null, videoHashCache: {}, MAX_CACHED_EPISODES: 6, MAX_VIDEO_FILE_BYTES: 35e9,
+      activeAltMap: new Map(), torrentBufCache: new Map(), fetchCachedTorrentBuffer: async () => null,
+      computeFileVideoHash: async () => null, computeOsdbHashFromDiskFile: () => null,
+      extractInfoHash: (m) => (String(m).match(/btih:([a-f0-9]{40})/i) || [])[1] || null,
+      hasAnyCacheForHash: () => false, getTorrentDir: () => os.tmpdir(),
+      buildCleanInput: (m) => ({ target: m, announce: [] }), fileHasConflictingEpisode: () => false,
+      getClient: () => fakeClient, getExistingClient: () => fakeClient,
+      findExistingTorrent: (c, m) => c.torrents.find(t => String(m).includes(t.infoHash)) || null,
+      kickTorrentWires: () => {}, attachWireMetadataHelper: () => {}, onRequestTorrentBuf: null,
+      cacheManifest: { primaryHash: null, primaryKey: null, preloadHash: null, items: {} },
+      makeCacheKey: (h, i) => `${h}:${i}`, getCacheEntry: () => null, saveCacheManifest: () => {},
+      isDiskFileTrulyComplete: () => false, pickFile: (t) => t.files[0], prioritizeFilePieces: () => {},
+      registerCacheWatchers: () => {}, enforceCachePolicy: () => {}, collectMatchingExternalSubs: () => [],
+      triggerAutoRemuxIfNeeded: () => {}, altDelayMs: 50
+    });
+    setTimeout(() => {
+      packTorrent.ready = true;
+      packTorrent.files = [{ name: 'Shameless.S06E05.mkv', length: 2e9, progress: 0, offset: 0, select() {}, deselect() {} }];
+      if (packTorrent._onReady) packTorrent._onReady();
+    }, 180);
+    const res = await lc.startTorrent(`magnet:?xt=urn:btih:${hPack}`, 0, [`magnet:?xt=urn:btih:${hAlt}`], 6, 5, { imdbId: 'tt1586680' });
+    assert.strictEqual(altAdded, false, 'Pack com peers ativos (numPeers=12) não deve lançar altMagnets enquanto baixa metadados');
+    assert.strictEqual(res.infoHash, hPack, 'Deve manter a escolha do utilizador (hPack) em vez de trocar para hAlt');
   });
 
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);

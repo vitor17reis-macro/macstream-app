@@ -826,3 +826,12 @@ Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas 
   - `enforceCachePolicy` prioriza episódios da mesma série ativa (`activeImdbId`) antes de outras séries e preserva o episódio mais baixo (`E05` antes de `E06`) em despejos por quota.
 - **Testes `[238]`–`[244]` & Validação:**
   - `node tests/run.js`: **`244/244 ok`** (`0` falhas); `node tests/suite50.js`: **`50/50 ok`**; `node tests/extra.js`: **`58/58 ok`**; `qa-real.js --loopback-seed --json`: **`6 PASS | 0 FAIL`** (`0` fugas).
+
+## MacStream v8.2 — Correção Falso "Visto" / Preload Precoce & Proteção de Escolha em *Season Packs* (sobre `71d0aaf`)
+- **Duração real obrigatória antes de marcar "Visto" ou disparar preload (`renderer/js/player-progress.js`):**
+  - `saveCurrentPlaybackProgress()` calcula `hasRealDur = knownDur > 0` e exige `hasRealDur` antes de avaliar `isNearEnd` (elimina falso `completed: true` aos `10–12 s` em MKVs em `compat` antes de `getTracks()` devolver a duração real).
+  - Preload de próximo episódio exige `hasRealDurForPreload = realDur >= 300` quando baseado no tempo restante `(realDur - cur) <= 1800` (mantendo arranque imediato em `primaryDiskComplete`).
+- **Proteção de *Season Packs* com peers ativos na corrida `altMagnets` (`engine/torrent-lifecycle.js`):**
+  - `altMagnets` só são lançados quando `!curPrimary || primPeers === 0` (já não substitui um *Season Pack* com peers ativos escolhido pelo utilizador apenas porque os metadados demoraram `> 4.5 s` a chegar), e o ciclo vencedor exige `at.numPeers > primPeers` quando `primPeers > 0`.
+- **Testes `[245]`–`[246]` & Validação:**
+  - Atualizado teste legado `[70]` e adicionados `[245]` e `[246]` em `tests/run.js` (**`246/246 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**).

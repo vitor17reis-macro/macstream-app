@@ -26,7 +26,11 @@
             return;
           }
         }
-        const dur = (isFinite(rawDur) && rawDur > 0) ? rawDur : ((state.compat && state.compat.duration > 0) ? state.compat.duration : Math.max(cur, 1));
+        const knownDur = (isFinite(rawDur) && rawDur > 0)
+          ? rawDur
+          : ((state.compat && state.compat.duration > 0) ? state.compat.duration : 0);
+        const hasRealDur = knownDur > 0;
+        const dur = hasRealDur ? knownDur : Math.max(cur, 1);
 
         const { item, season, episode, episodeTitle, stream } = ctx;
         if (item.type === 'series' && cur >= 10 && !ctx._prevCacheCleaned) {
@@ -77,8 +81,8 @@
         const key = getProgressKey(item.imdbId, item.type, season, episode);
         const remaining = dur - cur;
 
-        // Quando faltam <= 2 minutos (ou >= 90% em vídeos curtos) marca como "Visto"
-        const isNearEnd = (dur > 180 && remaining <= 120) || (dur <= 180 && (cur / dur) >= 0.90);
+        // Quando faltam <= 2 minutos (ou >= 90% em vídeos curtos) marca como "Visto" — apenas com duração real conhecida!
+        const isNearEnd = hasRealDur && ((dur > 180 && remaining <= 120) || (dur <= 180 && (cur / dur) >= 0.90));
 
         const prevRecord = state.watchProgressMap[key];
         const newlyCompleted = isNearEnd && !(prevRecord && prevRecord.completed);
@@ -772,15 +776,18 @@
         // Cartão "A seguir": nos últimos 25 s
         if (ctx.item.type === 'series' && dur > 600 && dur - cur <= 25 && !ctx.upNextShown) { ctx.upNextShown = true; triggerUpNextEpisodePrompt(); }
         // Preload do próximo episódio: regra única e simples.
-        // Arranca (episódio completo, sem limites) quando o atual está 100% em disco OU faltam <= 30 min.
-        if (ctx.item.type === 'series' && dur > 0 && cur >= 10) {
+        // Arranca (episódio completo, sem limites) quando o atual está 100% em disco OU faltam <= 30 min (com duração real conhecida!).
+        if (ctx.item.type === 'series' && cur >= 10) {
           const tel = state.lastTel || {};
+          const rawVideoDur = (el.cineVideoPlayer && isFinite(el.cineVideoPlayer.duration) && el.cineVideoPlayer.duration > 0) ? el.cineVideoPlayer.duration : 0;
+          const realDur = (state.compat && state.compat.duration > 0) ? state.compat.duration : (rawVideoDur || state.engineTrackDuration || 0);
+          const hasRealDurForPreload = realDur >= 300;
           const primaryDiskComplete = Boolean(
             (state.engineInfo && state.engineInfo.diskComplete) ||
             tel.remuxReady ||
             (typeof tel.progress === 'number' && tel.progress >= 0.99)
           );
-          if (!ctx.preloadStarted && !tel.remuxing && (!ctx.preloadRetryAfter || Date.now() >= ctx.preloadRetryAfter) && (primaryDiskComplete || (dur - cur) <= 1800)) {
+          if (!ctx.preloadStarted && !tel.remuxing && (!ctx.preloadRetryAfter || Date.now() >= ctx.preloadRetryAfter) && (primaryDiskComplete || (hasRealDurForPreload && (realDur - cur) <= 1800))) {
             ctx.preloadStarted = true;
             ctx.preloadFull = true;
             preloadNextEpisode(ctx, { full: true });

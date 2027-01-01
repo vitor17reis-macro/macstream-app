@@ -189,7 +189,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
           if (curPrimary && curPrimary.ready && (primPeers > 0 || cachedOk || !hasAlts)) {
             return finish(null, curPrimary);
           }
-          if (!cachedOk && !altsLaunched && hasAlts && Date.now() - startedAt >= waitDelayMs && (!curPrimary || primPeers === 0 || (!curPrimary.ready && primSpeed < 51200))) {
+          if (!cachedOk && !altsLaunched && hasAlts && Date.now() - startedAt >= waitDelayMs && (!curPrimary || primPeers === 0)) {
             altsLaunched = true;
             (altMagnets || []).slice(0, 2).forEach(altMag => {
               const ah = extractInfoHash(altMag);
@@ -212,7 +212,7 @@ function createTorrentLifecycle({ fs, path, ffmpegPath, videoHashCache, MAX_CACH
             const at = findExistingTorrent(c, ah);
             if (at && at.ready && (at.numPeers || 0) > 0) {
               const primaryHealthy = Boolean(curPrimary && curPrimary.ready && primPeers > 0);
-              if (primaryHealthy && (at.numPeers || 0) <= primPeers) continue;
+              if (primPeers > 0 && (primaryHealthy || (at.numPeers || 0) <= primPeers)) continue;
               const candFile = pickFile(at, undefined, season, episode);
               if (!candFile) continue;
               if (Number.isInteger(season) && Number.isInteger(episode) && fileHasConflictingEpisode(candFile.path || candFile.name, season, episode)) {
