@@ -8943,6 +8943,27 @@ return loadIptvStreamOnVideo;`
     assert.strictEqual(res.infoHash, hPack, 'Deve manter a escolha do utilizador (hPack) em vez de trocar para hAlt');
   });
 
+  await test('[247] Escolha manual de fonte (playScrapedStream) marca manualPick=true e impede envio de altMagnets concorrentes em /start', async () => {
+    const cdSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'catalog-detail.js'), 'utf8');
+    const peSrc = fs.readFileSync(path.join(root, 'renderer', 'js', 'player-engine.js'), 'utf8');
+    const fnStart = cdSrc.indexOf('function playScrapedStream(');
+    const fnEnd = cdSrc.indexOf('\n      }', fnStart);
+    assert.ok(fnStart >= 0 && fnEnd > fnStart, 'playScrapedStream deve existir');
+    let launchedCtx = null;
+    const playScrapedStream = new Function(
+      'state', 'getProgressKey', 'launchVideoPlayer',
+      `${cdSrc.slice(fnStart, fnEnd + 8)}\nreturn playScrapedStream;`
+    )(
+      { seriesEpisodesBySeason: { 6: [{ episode: 5, title: 'Refugees' }] }, selectedSeason: 6, selectedEpisode: 5, selectedItem: { imdbId: 'tt1586680', type: 'series', title: 'Shameless' }, watchProgressMap: {} },
+      (id, t, s, e) => `${id}_S${s}_E${e}`,
+      (c) => { launchedCtx = c; }
+    );
+    playScrapedStream({ infoHash: 'f3cc0ba32c3f02e5ba531d8e5790b5fda0dd96dd', magnetUri: 'magnet:?xt=urn:btih:f3cc0ba32c3f02e5ba531d8e5790b5fda0dd96dd' });
+    assert.strictEqual(launchedCtx.manualPick, true, 'playScrapedStream deve definir manualPick=true');
+    assert.ok(peSrc.includes('(isCachedTarget || ctx.manualPick) ? [] : getValidAltStreams('), 'player-engine.js não deve enviar altMagnets quando ctx.manualPick=true');
+    assert.ok(peSrc.includes('if (state.playingContext && state.playingContext.manualPick) return;'), 'slowTimer não deve trocar fonte automaticamente em escolha manual');
+  });
+
   console.log(`\n${passed} ok, ${failed} falhas, ${skipped} ignorados\n`);
   process.exit(failed ? 1 : 0);
 })();

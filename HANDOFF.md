@@ -835,3 +835,11 @@ Testar `dist/MacStream-4.0.0.dmg` em uso real no MacBook ou avançar para novas 
   - `altMagnets` só são lançados quando `!curPrimary || primPeers === 0` (já não substitui um *Season Pack* com peers ativos escolhido pelo utilizador apenas porque os metadados demoraram `> 4.5 s` a chegar), e o ciclo vencedor exige `at.numPeers > primPeers` quando `primPeers > 0`.
 - **Testes `[245]`–`[246]` & Validação:**
   - Atualizado teste legado `[70]` e adicionados `[245]` e `[246]` em `tests/run.js` (**`246/246 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**).
+
+## MacStream v8.3 — Respeito Estrito a Escolha Manual de Fonte & Limpeza de Caches `.torrent` Mortas (sobre `313e40b`)
+- **Escolha manual nunca é substituída por `altMagnets` (`renderer/js/catalog-detail.js`, `renderer/js/player-engine.js`):**
+  - `playScrapedStream()` marca `manualPick: true`; `switchPlayerEngineMode()` envia `altPool = []` em `/start` e `slowTimer` (12 s) deixa de auto-trocar a fonte quando o utilizador escolheu manualmente uma release específica (ex.: pack `f3cc0ba3` QxR `1.93 GB`, validado ao vivo com `29` peers e `10.1 MB/s` via `itorrents.org` em `518 ms`).
+- **Remoção de caches `.torrent` mortas (`engine/media-utils.js`):**
+  - Removidos `watercache.nanobytes.org` (`ENOTFOUND`) e `btcache.me` (`HTTP 403`) de `fetchCachedTorrentBuffer`.
+- **Teste `[247]` & Validação:**
+  - `node tests/run.js`: **`247/247 ok`**, `suite50.js`: **`50/50 ok`**, `extra.js`: **`58/58 ok`**.

@@ -607,6 +607,7 @@
           episode: state.selectedEpisode,
           episodeTitle: epObj ? epObj.title : '',
           stream: st,
+          manualPick: true,
           resumeSeconds: (savedProg && !savedProg.completed) ? savedProg.currentTime : 0
         });
       }

@@ -425,9 +425,7 @@ function fetchCachedTorrentBuffer(infoHash, timeoutMs = 4000, onRequestTorrentBu
   const H = infoHash.toUpperCase();
   const urls = [
     `https://itorrents.org/torrent/${H}.torrent`,
-    `https://watercache.nanobytes.org/get/${key}`,
-    `https://torrage.info/torrent.php?h=${H}`,
-    `https://btcache.me/torrent/${H}`
+    `https://torrage.info/torrent.php?h=${H}`
   ];
   return new Promise((resolve) => {
     let settled = false;

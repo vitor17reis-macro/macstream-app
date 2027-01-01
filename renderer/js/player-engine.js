@@ -169,8 +169,9 @@
         clearTimeout(state.startTimer);
         clearTimeout(state.slowTimer);
         state.slowTimer = setTimeout(async () => {
-          // só passa à fonte seguinte se estiver mesmo morta (0 peers e sem dados)
+          // só passa à fonte seguinte se estiver mesmo morta (0 peers e sem dados) e não for escolha manual explícita
           if (token !== state.playToken || v.readyState >= 1) return;
+          if (state.playingContext && state.playingContext.manualPick) return;
           const t = state.lastTel || {};
           if (t.peers === 0 && (t.downloaded || 0) < 64 * 1024 && (await tryNextSource('lenta'))) return;
         }, 12000);
@@ -365,7 +366,7 @@
           // Dispara em paralelo no browser a recolha e injeção do .torrent da fonte principal e apenas de alternativas válidas do MESMO episódio!
           const isCachedTarget = Boolean(stream.fromCache || findCacheEntryForItem(ctx.item && ctx.item.imdbId, ctx.season, ctx.episode, stream.infoHash)?.completed);
           if (stream.infoHash && !isCachedTarget) fetchAndInjectBrowserTorrent(E, stream.infoHash).catch(() => {});
-          const altPool = isCachedTarget ? [] : getValidAltStreams(ctx, stream).slice(0, 3);
+          const altPool = (isCachedTarget || ctx.manualPick) ? [] : getValidAltStreams(ctx, stream).slice(0, 3);
           altPool.forEach(a => fetchAndInjectBrowserTorrent(E, a.infoHash).catch(() => {}));
 
           let info;
